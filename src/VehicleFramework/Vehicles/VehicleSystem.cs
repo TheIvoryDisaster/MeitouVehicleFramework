@@ -324,11 +324,12 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     /// <summary>
     /// Changes the velocity of <paramref name="v"/>'s body by <paramref name="velocity"/> (a held body let go first; serial phases).
     /// </summary>
-    void Shove(Vehicle v, Vector3 velocity)
+    void Shove(Vehicle v, Vector3 velocity, Vector3? at = null)
     {
         Hold(v, false);
         var body = _physics!.Simulation.Bodies[v.Body];
-        body.Velocity.Linear += velocity;
+        if (at is { } point && !body.Kinematic) body.ApplyImpulse(velocity * v.Mass, point - body.Pose.Position);
+        else body.Velocity.Linear += velocity;
         body.Awake = true;
         v.StillTicks = 0;
     }
@@ -568,7 +569,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             else if (command is StowVehicleItems stow && Find(stow.Vehicle) is { Destroyed: false } stowed) Stow(stowed, stow);
             else if (command is RecoverVehicle recover && Find(recover.Vehicle) is { } flipped) Recover(world, flipped, recover.At);
             else if (command is PlaceVehicle place && Find(place.Vehicle) is { } placed) Place(placed, place);
-            else if (command is ShoveVehicle shove && Find(shove.Vehicle) is { } shoved) Shove(shoved, shove.Velocity);
+            else if (command is ShoveVehicle shove && Find(shove.Vehicle) is { } shoved) Shove(shoved, shove.Velocity, shove.At);
             else if (command is SetVehicleCombat combat && Find(combat.Vehicle) is { } fought && CombatSetting.Parse(combat.Setting) is { } setting)
                 Combat.Set(world, fought, setting);
             else if (command is InstallComponent install && Find(install.Vehicle) is { } fitted) VehicleFitting.Install(world, this, _physics!, fitted, install);
