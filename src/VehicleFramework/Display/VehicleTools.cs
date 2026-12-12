@@ -24,7 +24,7 @@ sealed class VehicleTools(VehicleFrameworkMod framework, VehicleDisplay display)
     internal void Register(ModContext mod)
     {
         mod.AddConsoleCommand("vehicle-debug", "vehicle-debug [on|off]", "the vehicles' test tools (the test keys, vehicle-spawn, "
-            + "vehicle-recover, vehicle-despawn, the cheats, the vehicle command's damage, tip and launch) allowed or refused (off also ends the cheats); on at every start; "
+            + "vehicle-recover, vehicle-despawn, the cheats, the vehicle command's damage, fuel, tip and launch) allowed or refused (off also ends the cheats); on at every start; "
             + "without on or off it tells", c =>
             {
                 string told = VehicleDebug.Set(Word(c, "vehicle-debug [on|off]"));

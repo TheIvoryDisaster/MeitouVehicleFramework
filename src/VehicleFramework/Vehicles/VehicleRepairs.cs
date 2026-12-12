@@ -19,9 +19,11 @@ internal sealed class VehicleRepairs(VehicleSystem vehicles) : Ai.IJobSource
     /// </summary>
     const string WorkClip = "medic";
     /// <summary>
-    /// How near the body's footprint a repairer works (units), and how far beside the body it is sent.
+    /// How far beside the body a worker is sent (units), and how near its footprint it works: as far out as a walk to that point stops short
+    /// of it where another body stands on it (the engine's <see cref="Movement.MovementSystem.ArriveRadius"/>). A player's move order ends
+    /// further off (<see cref="Arrives"/>).
     /// </summary>
-    const float Reach = 16, WalkGap = 6;
+    const float WalkGap = 6, Reach = WalkGap + Movement.MovementSystem.ArriveRadius;
     /// <summary>
     /// The share of the vehicle's health a repairer mends a second per point of Engineering, and the least (engine choice: 2.3% a second
     /// at 100, 1.15% at 50, 0.02% unskilled: under a minute, a minute and a half, over an hour for a whole vehicle).
@@ -33,7 +35,18 @@ internal sealed class VehicleRepairs(VehicleSystem vehicles) : Ai.IJobSource
     /// </summary>
     internal static float Rate(float skill) => MathF.Max(LeastShare, SharePerSkill * Math.Clamp(skill, 0, 100));
 
-    readonly record struct Job(CharacterId Character, VehicleId Vehicle, bool Listed = false);
+    /// <summary>
+    /// One repairer's work: the vehicle, whether it is the Engineer job's, and the point its move order goes to and whether the engine took
+    /// that walk for arrived (<see cref="Arrives"/>).
+    /// </summary>
+    sealed class Job(CharacterId character, VehicleId vehicle, bool listed = false)
+    {
+        public CharacterId Character { get; } = character;
+        public VehicleId Vehicle { get; } = vehicle;
+        public bool Listed { get; } = listed;
+        public Vector3? Walked;
+        public bool Arrived;
+    }
 
     /// <summary>
     /// The row of a repair done for the Engineer job (a task type number of the framework's own) and its name on the HUD's Goal line.
@@ -74,8 +87,9 @@ internal sealed class VehicleRepairs(VehicleSystem vehicles) : Ai.IJobSource
             Forget(id);
             if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { Riding: null } cold) continue;
 
-            _jobs.Add(new Job(id, v.Id));
-            if (!Near(v, table.Next[slot].Position, cold)) world.GiveOrder(id, TaskType.MoveCusOrdered, point: WalkPoint(v, table.Next[slot].Position));
+            var job = new Job(id, v.Id);
+            _jobs.Add(job);
+            job.Walked = Send(world, id, v, table.Next[slot].Position, cold);
         }
     }
 
@@ -106,7 +120,7 @@ internal sealed class VehicleRepairs(VehicleSystem vehicles) : Ai.IJobSource
                 continue;
             }
 
-            bool near = Near(v, table.Next[slot].Position, cold);
+            bool near = Reached(world, slot, cold, v, job.Walked, ref job.Arrived);
             if (job.Listed)
             {
                 // The job's task (its walk, then its stand at the work): replaced by anything else, or the vehicle driven off, it ends.
@@ -131,7 +145,7 @@ internal sealed class VehicleRepairs(VehicleSystem vehicles) : Ai.IJobSource
     /// <summary>
     /// Whether <paramref name="v"/> stands to be repaired by the job: damaged but not destroyed, on no closed deck, still and going nowhere, not under water (<see cref="Submerged"/>).
     /// </summary>
-    static bool Standing(Vehicle v) =>
+    internal static bool Standing(Vehicle v) =>
         v is { Destroyed: false, Carrier: null, Airborne: false, Route.Goal: null } && v.GroundSpeed <= VehicleExits.ExitSpeed && !Submerged(v);
 
     /// <summary>
@@ -221,7 +235,7 @@ internal sealed class VehicleRepairs(VehicleSystem vehicles) : Ai.IJobSource
         var request = near
             ? new Ai.TaskRequest(Movement.CharacterTask.Idle, Row, Ai.TaskSource.Job) { Job = k }
             : new Ai.TaskRequest(Movement.CharacterTask.GoTo, Row, Ai.TaskSource.Job) { Job = k, Goal = new Vector2(to.X, to.Z) };
-        if (Ai.TaskStart.Start(world, slot, request) == Ai.StartResult.Started) _jobs.Add(new Job(id, v.Id, Listed: true));
+        if (Ai.TaskStart.Start(world, slot, request) == Ai.StartResult.Started) _jobs.Add(new Job(id, v.Id, listed: true));
         else _retry[id] = world.Tick + (long)(RetrySeconds / world.TickSeconds);
     }
 
@@ -245,7 +259,7 @@ internal sealed class VehicleRepairs(VehicleSystem vehicles) : Ai.IJobSource
     /// <summary>
     /// Whether the character stands where it repairs <paramref name="v"/>: on its deck, or within <see cref="Reach"/> of its footprint.
     /// </summary>
-    static bool Near(Vehicle v, Vector3 at, CharacterCold cold)
+    internal static bool Near(Vehicle v, Vector3 at, CharacterCold cold)
     {
         if (cold.Deck?.Vehicle == v.Id) return true;
 
@@ -256,9 +270,41 @@ internal sealed class VehicleRepairs(VehicleSystem vehicles) : Ai.IJobSource
     }
 
     /// <summary>
+    /// Whether the engine takes the move order of the character in <paramref name="slot"/> to <paramref name="point"/> for arrived: the move's
+    /// own test (its row's <see cref="StateType.IsAtLocation"/>), which ends a player's move short of its point, while the move runs. Asked of
+    /// a character not walking it holds wherever it stands, so only while its move order is the running task.
+    /// </summary>
+    internal static bool Arrives(World world, int slot, Vector3 point) =>
+        world.Characters.Cold(slot) is { Running.Row: TaskType.MoveCusOrdered }
+        && Ai.RowStates.Holds(world, slot, StateType.IsAtLocation, new Ai.RowTarget(CharacterId.None, null, point)) == true;
+
+    /// <summary>
+    /// Whether the character in <paramref name="slot"/> is where it works at <paramref name="v"/>: <see cref="Near"/>, or the engine took its
+    /// move order to <paramref name="walked"/> for arrived (remembered in <paramref name="arrived"/> for that walk).
+    /// </summary>
+    internal static bool Reached(World world, int slot, CharacterCold cold, Vehicle v, Vector3? walked, ref bool arrived)
+    {
+        if (walked is { } point && Arrives(world, slot, point)) arrived = true;
+        return arrived || Near(v, world.Characters.Next[slot].Position, cold);
+    }
+
+    /// <summary>
+    /// Sends <paramref name="id"/> standing at <paramref name="at"/> to <paramref name="v"/>'s side by a move order unless it is near; the
+    /// point it is sent to (null: none).
+    /// </summary>
+    internal static Vector3? Send(World world, CharacterId id, Vehicle v, Vector3 at, CharacterCold cold)
+    {
+        if (Near(v, at, cold)) return null;
+
+        var point = WalkPoint(v, at);
+        world.GiveOrder(id, TaskType.MoveCusOrdered, point: point);
+        return point;
+    }
+
+    /// <summary>
     /// Where a repairer is sent: beside the body's side nearest it.
     /// </summary>
-    static Vector3 WalkPoint(Vehicle v, Vector3 from)
+    internal static Vector3 WalkPoint(Vehicle v, Vector3 from)
     {
         var local = Vector3.Transform(from - v.Position, Quaternion.Conjugate(v.Rotation));
         var half = v.Definition.Size / 2;

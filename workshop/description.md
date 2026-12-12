@@ -13,12 +13,12 @@ The framework has no vehicles of its own: it is the base that vehicle mods are b
 - The injured and animals can be carried to a seat and driven away; closed seats keep the weather out
 - Decks and ramps that carry characters, other vehicles and buildings; chests, turrets, beds, chairs and lights built on a deck work under way
 - Cargo, and vehicles built from parts that are real items
+- Fuel that runs out: refuelled with the game's fuel cans by order or the Refuelling job (Shift with Refuel), from what the worker carries, the vehicle's storage or another vehicle near, a can poured by the litre and keeping what is left; tanks that keep their fuel when moved to another vehicle; transport tanks that workers refuel other vehicles from, and switches on each tank: whether the engine uses it, whether workers may take its fuel and whether they refuel it; a helicopter that runs dry comes down
 - Crashes, damage, repairs through the Engineer job, explosions and wrecks; some of a destroyed vehicle's light cargo survives, thrown out round the wreck
 - Synthesized engine sounds, lights, smoke, wakes, tyre tracks and walkers' footprints
 
 ## Limitations of the preview
 - Vehicles are not part of the world yet: they come from the console (`vehicle-spawn`) or the debug menu (F10)
-- There is no fuel: every vehicle runs forever
 - NPCs can't use vehicles and have no good weapons against them
 
 ## Feedback

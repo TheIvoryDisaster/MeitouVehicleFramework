@@ -211,6 +211,34 @@ public sealed record VehicleSnapshot(VehicleId Id, VehicleDefinition Definition,
     /// What it carries on top of its definition's mass, in kilograms.
     /// </summary>
     public float Load { get; init; }
+    /// <summary>
+    /// The litres of fuel in the tanks its engine burns (<see cref="Vehicle.Fuel"/>), what its engine burns now (litres an in-game hour),
+    /// whether it needs fuel and has none in them, and whether workers would refuel it now as it stands, either kind of tank
+    /// (<see cref="VehicleRefuels.Refuelable"/>: its menu offers Refuel).
+    /// </summary>
+    public float Fuel { get; init; }
+    public float FuelBurn { get; init; }
+    /// <summary>
+    /// What its engine burns averaged over the last seconds (litres an in-game hour, <see cref="VehicleFuel.Rate"/>; negative: none yet),
+    /// the figure its window shows.
+    /// </summary>
+    public float FuelRate { get; init; }
+    public bool Dry { get; init; }
+    public bool Refuelable { get; init; }
+    /// <summary>
+    /// The litres in its transport tanks (of its definition's <see cref="VehicleDefinition.FuelCargoCapacity"/>), and in its regular tanks its
+    /// engine does not use.
+    /// </summary>
+    public float FuelCargo { get; init; }
+    public float FuelUnused { get; init; }
+    /// <summary>
+    /// The switches of each of its definition's <see cref="VehicleDefinition.FuelSlots"/>' tanks (<see cref="Vehicle.Taps"/>).
+    /// </summary>
+    public FuelTap[] Taps { get; init; } = [];
+    /// <summary>
+    /// Each of its tanks with its litres, in <see cref="FuelTanks.Of(Vehicle)"/>'s order.
+    /// </summary>
+    public TankView[] Tanks { get; init; } = [];
 
     /// <summary>
     /// The tick its driver last sounded the horn (negative: never).
@@ -341,6 +369,12 @@ public static class VehicleSnapshots
 public readonly record struct SlotView(SlotDefinition Slot, ComponentDefinition? Component);
 
 /// <summary>
+/// One of a vehicle's tanks as the display reads it: its fuel slot's index (negative: the chassis' own), whether it is a transport tank, the
+/// litres it holds when full and now, and its switches.
+/// </summary>
+public readonly record struct TankView(int Slot, bool Transport, float Capacity, float Litres, FuelTap Tap);
+
+/// <summary>
 /// A vehicle as a save keeps it (<see cref="Saving.VehicleSave"/>): its definition's id, pose, each seat's rider by lasting id, whether its ramp is
 /// down, the damage it has taken, its components and its inventory.
 /// </summary>
@@ -385,6 +419,23 @@ internal readonly record struct SavedVehicle(string Definition, Vector3 Position
     /// A walker's legs and gait (<see cref="WalkerSave"/>; null: none, or one from an older save: it stands on its feet where it is).
     /// </summary>
     public float[]? Walk { get; init; }
+    /// <summary>
+    /// The litres in the chassis' own regular and transport tanks (null: full, and empty). A fuel slot's tank keeps its litres in its item.
+    /// </summary>
+    public float? OwnFuel { get; init; }
+    public float? OwnCargo { get; init; }
+    /// <summary>
+    /// The litres in all its regular tanks and in all its transport tanks, as a save of the unreleased pooled fuel had them (null: a save of
+    /// tanks of their own): put into the tanks once, in their order (<see cref="FuelTanks.Fill"/>).
+    /// </summary>
+    public float? Fuel { get; init; }
+    public float? FuelCargo { get; init; }
+    /// <summary>
+    /// Its fuel slots whose tank the engine uses, gives fuel and takes fuel (<see cref="FuelTap"/>; null: as their components say).
+    /// </summary>
+    public string[]? Uses { get; init; }
+    public string[]? Gives { get; init; }
+    public string[]? Takes { get; init; }
     /// <summary>
     /// Its engine (null: off and not idling, or an older save): whether it ran, the ticks since its last start began, the ticks it
     /// had idled and whether it had a driver (<see cref="VehicleEngines"/>).

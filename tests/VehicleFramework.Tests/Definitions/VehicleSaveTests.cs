@@ -24,6 +24,11 @@ public class VehicleSaveTests
         FlightMode = FlightMode.Hover,
         Flying = true,
         SeatJobs = [LastingId.None, Rider],
+        OwnFuel = 12.5f,
+        OwnCargo = 150,
+        Uses = ["tank"],
+        Gives = ["rack"],
+        Takes = ["rack", "tank"],
     };
 
     [Fact]
@@ -50,6 +55,27 @@ public class VehicleSaveTests
         Assert.True(read.LightsOff);
         Assert.Equal(FlightMode.Hover, read.FlightMode);
         Assert.True(read.Flying);
+        Assert.Equal((saved.OwnFuel, saved.OwnCargo, (float?)null), (read.OwnFuel, read.OwnCargo, read.Fuel));
+        Assert.Equal(saved.Uses, read.Uses);
+        Assert.Equal(saved.Gives, read.Gives);
+        Assert.Equal(saved.Takes, read.Takes);
+    }
+
+    [Fact]
+    public void TheFuelChargesMarkIsWrittenAndAnOlderFileHasNone()
+    {
+        using var stream = new MemoryStream();
+        VehicleSave.Write(stream, []);
+        stream.Position = 0;
+        Assert.True(VehicleSave.Read(stream).FuelCharges);
+
+        using var old = new MemoryStream(Encoding.UTF8.GetBytes("{\"Notice\":0,\"Vehicles\":[]}"));
+        Assert.False(VehicleSave.Read(old).FuelCharges);
+        using var plain = new MemoryStream();
+        VehicleSave.Write(plain, [new SavedVehicle("test-car", Vector3.Zero, Quaternion.Identity, [LastingId.None], false, 0)]);
+        plain.Position = 0;
+        var vehicle = Assert.Single(VehicleSave.Read(plain).Vehicles).Vehicle;
+        Assert.Equal((null, null, null), (vehicle.Uses, vehicle.Gives, vehicle.Takes));
     }
 
     static Meitou.Simulation.Items.Inventory Holding(string record)

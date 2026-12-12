@@ -5,7 +5,8 @@ namespace VehicleFramework.Vehicles;
 
 /// <summary>
 /// A vehicle's own item storage: the grids its definition gives (<see cref="InventoryDefinition"/>, one or <see cref="InventoryDefinition.Count"/>;
-/// without stacking every item a cell of its own), each opened as a container by its key (<see cref="Key(VehicleId, int)"/>, resolved by
+/// without stacking every item a cell of its own, unless <see cref="InventoryDefinition.StackMult"/> gives a cell more; only the items of
+/// <see cref="InventoryDefinition.Only"/> where it names any), each opened as a container by its key (<see cref="Key(VehicleId, int)"/>, resolved by
 /// <see cref="GroundBags.Find"/> as a ground bag's is: a fixture made for each ask, never registered, its contents one of the vehicle's own
 /// inventories), and made again when a component changes them, what no longer fits dropped beside the vehicle.
 /// </summary>
@@ -63,7 +64,8 @@ public static class VehicleInventories
     /// Empty inventories of <paramref name="definition"/>, one a grid (null: none).
     /// </summary>
     internal static Inventory[] Make(InventoryDefinition? definition) => definition is null ? []
-        : [.. Enumerable.Range(0, definition.Count).Select(_ => new Inventory(definition.Width, definition.Height) { Limited = !definition.Stacks })];
+        : [.. Enumerable.Range(0, definition.Count).Select(_ => new Inventory(definition.Width, definition.Height)
+            { Limited = !definition.Stacks, StackBonusMult = definition.StackMult })];
 
     /// <summary>
     /// The container <paramref name="site"/> names when it is a vehicle inventory's key and the vehicle has one: owned by the player's faction (it
@@ -107,15 +109,17 @@ public static class VehicleInventories
         var beside = Beside(world, v);
         for (int grid = 0; grid < old.Length; grid++)
             foreach (var item in old[grid].Items.ToArray())
-                if (!Put(made, grid, item)) world.GroundItems.Drop(item, beside, 0);
+                if (!Put(made, grid, item, v.Definition.Inventory)) world.GroundItems.Drop(item, beside, 0);
     }
 
     /// <summary>
     /// <paramref name="item"/> added to grid <paramref name="grid"/> of <paramref name="grids"/> where it is there and has room, else to the
-    /// first other with room; false when some of it fits in none (what is left of it stays in <paramref name="item"/>).
+    /// first other with room; false when some of it fits in none or <paramref name="definition"/> does not take it at all
+    /// (<see cref="InventoryDefinition.Only"/>; what is left of it stays in <paramref name="item"/>).
     /// </summary>
-    static bool Put(Inventory[] grids, int grid, ItemInstance item)
+    static bool Put(Inventory[] grids, int grid, ItemInstance item, InventoryDefinition? definition)
     {
+        if (definition is not null && !definition.Takes(item.Record)) return false;
         if (grid < grids.Length && grids[grid].Add(item)) return true;
 
         for (int other = 0; other < grids.Length; other++)
@@ -126,21 +130,24 @@ public static class VehicleInventories
 
     /// <summary>
     /// A loaded vehicle's inventories filled from its save, each grid's items as the engine's container save wrote them (<paramref name="texts"/>,
-    /// null: none): see <see cref="Settle"/>. Returns what found no room (a storage smaller now), for the ground beside the vehicle.
+    /// null: none): see <see cref="Settle"/>, each item first given to <paramref name="read"/> (null: none; the container save keeps no item
+    /// marks, so the caller marks its items again). Returns what found no room (a storage smaller now), for the ground beside the vehicle.
     /// </summary>
-    internal static List<ItemInstance> Load(IReadOnlyList<string?> texts, Inventory[] grids, ItemFactory factory)
+    internal static List<ItemInstance> Load(IReadOnlyList<string?> texts, Inventory[] grids, ItemFactory factory, InventoryDefinition? definition,
+        Action<ItemInstance>? read = null)
     {
         if (grids.Length == 0) return [];
 
         var saved = new List<IReadOnlyList<ItemInstance>>();
         foreach (var text in texts)
         {
-            var read = new Inventory(grids[0].Width, grids[0].Height) { Limited = grids[0].Limited };
-            if (text is not null) Locks.ContainerSave.Read(text, read, factory);
-            saved.Add(read.Items);
+            var grid = new Inventory(grids[0].Width, grids[0].Height) { Limited = grids[0].Limited, StackBonusMult = grids[0].StackBonusMult };
+            if (text is not null) Locks.ContainerSave.Read(text, grid, factory);
+            if (read is not null) foreach (var item in grid.Items) read(item);
+            saved.Add(grid.Items);
         }
 
-        var rest = Settle(saved, grids);
+        var rest = Settle(saved, grids, definition);
         if (rest.Count > 0) Console.Error.WriteLine($"vehicles  {rest.Count} saved storage items found no room in the vehicle: put on the ground beside it");
         return rest;
     }
@@ -148,15 +155,15 @@ public static class VehicleInventories
     /// <summary>
     /// Saved items put back, <paramref name="saved"/> by the grid they were in: first each at its own cell of its own grid where that is inside
     /// it and free (as it was saved), then the rest as <see cref="Refit"/> puts items (a storage changed since: grids smaller or fewer). Returns
-    /// the items that found no room at all.
+    /// the items that found no room at all or that <paramref name="definition"/> does not take (<see cref="InventoryDefinition.Only"/>).
     /// </summary>
-    internal static List<ItemInstance> Settle(IReadOnlyList<IReadOnlyList<ItemInstance>> saved, Inventory[] grids)
+    internal static List<ItemInstance> Settle(IReadOnlyList<IReadOnlyList<ItemInstance>> saved, Inventory[] grids, InventoryDefinition? definition = null)
     {
         var rest = new List<(int Grid, ItemInstance Item)>();
         for (int grid = 0; grid < saved.Count; grid++)
             foreach (var item in saved[grid])
             {
-                if (grid < grids.Length && grids[grid] is var into && item.Section == Main && item.X >= 0 && item.Y >= 0
+                if (definition?.Takes(item.Record) != false && grid < grids.Length && grids[grid] is var into && item.Section == Main && item.X >= 0 && item.Y >= 0
                     && item.X + item.Width <= into.Width && item.Y + item.Height <= into.Height && into.IsFree(Main, item.X, item.Y, item.Width, item.Height))
                     into.Items.Add(item);
                 else rest.Add((grid, item));
@@ -166,7 +173,7 @@ public static class VehicleInventories
         foreach (var (grid, item) in rest)
         {
             item.Section = Main;
-            if (!Put(grids, grid, item)) left.Add(item);
+            if (!Put(grids, grid, item, definition)) left.Add(item);
         }
 
         return left;

@@ -39,7 +39,6 @@ msgstr "{1} x {2}, 아이템 {3}개"
 msgid "Exit vehicle"
 msgstr "탈것에서 내리기"
 
-
 msgid "Lower ramp"
 msgstr "경사판 내리기"
 
@@ -361,11 +360,107 @@ msgstr "부품"
 msgid "Overview"
 msgstr "개요"
 
-msgid "Capacity"
-msgstr "적재"
-
 msgid "Drive"
 msgstr "구동"
 
 msgid "In use"
 msgstr "사용 중"
+
+msgid "{1} can't move: it is out of fuel."
+msgstr "{1}은(는) 움직일 수 없습니다. 연료가 떨어졌습니다."
+
+msgid "No fuel for {1}: none carried, in its storage or in a vehicle standing near."
+msgstr "{1}에 넣을 연료가 없습니다. 가진 것도, 보관함에도, 근처에 멈춘 차량에도 없습니다."
+
+msgid "Somebody is refuelling {1} already."
+msgstr "누군가 이미 {1}에 연료를 넣고 있습니다."
+
+msgid "Refuelling"
+msgstr "급유 중"
+
+msgid "Refuel"
+msgstr "급유"
+
+msgid "Fuel"
+msgstr "연료"
+
+msgid "{1} / {2} l"
+msgstr "{1} / {2} L"
+
+msgid "Consumption"
+msgstr "소비"
+
+msgid "{1} l/h"
+msgstr "{1} L/시"
+
+msgid "Lasts"
+msgstr "지속"
+
+msgid "{1} h"
+msgstr "{1}시간"
+
+msgid "Tank"
+msgstr "탱크"
+
+msgid "{1} l"
+msgstr "{1} L"
+
+msgid "Drawing fuel"
+msgstr "연료 받는 중"
+
+msgid "Transport tank"
+msgstr "수송 탱크"
+
+msgid "{1} l a charge"
+msgstr "충전당 {1} l"
+
+msgid "Several workers at once"
+msgstr "여러 일꾼이 동시에"
+
+msgid "Built-in tanks"
+msgstr "내장 탱크"
+
+msgid "Internal tanks"
+msgstr "내부 탱크"
+
+msgid "Transport tanks"
+msgstr "수송 탱크"
+
+msgid "{1} / {2} l, not for its engine"
+msgstr "{1} / {2} L, 자체 엔진용 아님"
+
+msgid "{1} more tanks"
+msgstr "탱크 {1}개 더"
+
+msgid "Gives"
+msgstr "공급"
+
+msgid "Takes"
+msgstr "수급"
+
+msgid "{1}'s tanks that lack fuel do not take fuel."
+msgstr "{1}의 연료가 부족한 탱크는 연료를 받지 않습니다."
+
+msgid "{1}'s tanks that lack fuel take only spare fuel, and other vehicles still need it."
+msgstr "{1}의 연료가 부족한 탱크는 남는 연료만 받으며, 다른 차량에 아직 연료가 필요합니다."
+
+msgid "Gives fuel when fitted"
+msgstr "장착 시 연료 공급"
+
+msgid "Takes no fuel when fitted"
+msgstr "장착 시 연료 수급 안 함"
+
+msgid "Use"
+msgstr "사용"
+
+msgid "{1} can't move: it is out of fuel in the tanks its engine uses."
+msgstr "{1}은(는) 움직일 수 없다: 엔진이 쓰는 탱크에 연료가 없다."
+
+msgid "{1}: its engine burns this tank. {2}: workers may take its fuel for other tanks. {3}: workers refuel it, with {2} on only from spare fuel."
+msgstr "{1}: 엔진이 이 탱크의 연료를 태운다. {2}: 작업자가 다른 탱크를 위해 연료를 빼 갈 수 있다. {3}: 작업자가 급유한다({2}이(가) 켜져 있으면 남는 연료로만)."
+
+msgid "{1}: workers may take its fuel for other tanks. {2}: workers refuel it, with {1} on only from spare fuel."
+msgstr "{1}: 작업자가 다른 탱크를 위해 연료를 빼 갈 수 있다. {2}: 작업자가 급유한다({1}이(가) 켜져 있으면 남는 연료로만)."
+
+msgid "Not used by the engine when fitted"
+msgstr "장착해도 엔진이 쓰지 않음"

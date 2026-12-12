@@ -110,7 +110,7 @@ internal sealed class Vehicle(VehicleId id, VehicleDefinition definition, BodyHa
     /// <summary>
     /// Takes <paramref name="next"/> as its definition (other components), its seats' arrays sized to it (riders of seats past its count must
     /// have left them); the inventory is the caller's (<see cref="VehicleInventories.Refit"/>). Another number of wheels (a component
-    /// that replaces them, a slot left empty) starts each at its rest.
+    /// that replaces them, a slot left empty) starts each at its rest. A tank's fuel goes with its item; the chassis' own keeps what it still holds.
     /// </summary>
     internal void Redefine(VehicleDefinition next)
     {
@@ -123,16 +123,54 @@ internal sealed class Vehicle(VehicleId id, VehicleDefinition definition, BodyHa
         Array.Copy(Passive, passive, keep);
         Array.Copy(Sheltering, sheltering, keep);
         Array.Copy(Dead, dead, keep);
+        var kept = Definition.FuelSlots.ToList();
         (Definition, Riders, SeatedAt, Passive, Sheltering, Dead) = (next, riders, seated, passive, sheltering, dead);
+        OwnFuel = MathF.Min(OwnFuel, FuelTanks.Own(next, FuelPool.Tanks));
+        OwnCargo = MathF.Min(OwnCargo, FuelTanks.Own(next, FuelPool.Cargo));
+        // A tank kept keeps its switches; one put in (or another in its place) has them as its component says.
+        var taps = Taps;
+        Taps = [.. next.FuelSlots.Select(slot => kept.FindIndex(s => s.Slot == slot.Slot && s.Component == slot.Component) is >= 0 and var i ? taps[i] : slot.Default)];
         if (next.Wheels.Count != Wheels.Length) Wheels = [.. next.Wheels.Select(w => new WheelState { Compression = w.Rest * w.Travel })];
         LoadKey = -1;
     }
     /// <summary>
     /// What it carries on top of its definition's mass, in kilograms (<see cref="VehicleWeights"/>): its riders, its deck
-    /// passengers and its inventory. Not saved: counted again on the first tick after a load.
+    /// passengers, its inventory and its fuel. Not saved: counted again on the first tick after a load.
     /// </summary>
     public float Load { get; set; }
     public float Mass => Definition.Mass + Load;
+    /// <summary>
+    /// The litres in the chassis' own regular tank (a new vehicle's is full) and its own transport tank (empty), which have no item; saved and
+    /// hashed. A fuel slot's tank keeps its litres in its item (<see cref="FuelTanks"/>).
+    /// </summary>
+    public float OwnFuel { get; set; } = FuelTanks.Own(definition, FuelPool.Tanks);
+    public float OwnCargo { get; set; }
+    /// <summary>
+    /// The litres in the tanks its engine burns (<see cref="FuelTanks.Used"/>), and in its transport tanks.
+    /// </summary>
+    public float Fuel => FuelTanks.Used(this);
+    public float FuelCargo => FuelTanks.Total(this, FuelPool.Cargo);
+    /// <summary>
+    /// What its engine burnt at the last tick (litres an in-game hour, <see cref="VehicleFuel"/>; not saved).
+    /// </summary>
+    public float FuelBurn { get; set; }
+    /// <summary>
+    /// The switches of each of its <see cref="VehicleDefinition.FuelSlots"/>' tanks, by index (saved and hashed; a tank put in starts as its
+    /// component says, <see cref="FuelSlot.Default"/>): what the engine and workers do with it (<see cref="FuelTanks"/>, <see cref="VehicleRefuels"/>).
+    /// </summary>
+    public FuelTap[] Taps { get; set; } = [.. definition.FuelSlots.Select(s => s.Default)];
+    /// <summary>
+    /// <see cref="FuelBurn"/> averaged to be read (<see cref="VehicleFuel.Rate"/>; negative: none yet), and the burn summed over the window
+    /// under way and its seconds. Shown only: not saved or hashed.
+    /// </summary>
+    public float FuelRate { get; set; } = -1;
+    internal float RateSum { get; set; }
+    internal float RateSeconds { get; set; }
+    /// <summary>
+    /// Whether it needs fuel and has none in the tanks its engine burns (no tank at all included): its engine does not run and it takes no move
+    /// order.
+    /// </summary>
+    public bool Dry => Definition.Fuelled && !(Fuel > 0);
     /// <summary>
     /// Who was aboard at the last count (<see cref="VehicleWeights"/>): a change of rider or deck passenger counts the load again at once.
     /// </summary>

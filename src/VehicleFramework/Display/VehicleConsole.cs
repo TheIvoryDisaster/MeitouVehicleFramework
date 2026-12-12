@@ -25,7 +25,7 @@ static class VehicleConsole
     /// </summary>
     const float TipLift = 10, UnitsPerMetre = 10;
 
-    const string Usage = "vehicle board <vehicle> [seat] | vehicle put <vehicle> <seat> | vehicle job <vehicle> <seat> | vehicle engineer | vehicle leave | vehicle ramp <vehicle> up|down | vehicle repair <vehicle> | vehicle "
+    const string Usage = "vehicle board <vehicle> [seat] | vehicle put <vehicle> <seat> | vehicle job <vehicle> <seat> | vehicle engineer | vehicle leave | vehicle ramp <vehicle> up|down | vehicle repair <vehicle> | vehicle refuel <vehicle> | vehicle refuelling | vehicle tap <vehicle> <slot> use|gives|takes on|off | vehicle fuel <vehicle> <litres> [slot] | vehicle stow <vehicle> <item record> [count] | vehicle "
         + "damage <vehicle> <amount> | vehicle break <vehicle> | vehicle slots <vehicle> | vehicle install <vehicle> <slot> <component> [ground] | vehicle remove <vehicle> <slot> | vehicle lights <vehicle> auto|off | vehicle mode <vehicle> land|hover | vehicle recover <vehicle> | vehicle tip <vehicle> [degrees] | vehicle "
         + "launch <vehicle> <degrees> <m/s> [seconds] [--yaw <degrees>] | vehicle shove <vehicle> <m/s> [degrees] | vehicle wheels <vehicle> | vehicle ground <vehicle> [cells] | vehicle far <vehicle> [cells] | vehicle sea <vehicle> [cells] | vehicle info <vehicle>";
 
@@ -33,12 +33,12 @@ static class VehicleConsole
     {
         mod.AddConsoleCommand("vehicles", "vehicles", "every vehicle: id, definition, position, speed, held, goal and the path points ahead, its "
             + "wheels on the ground of all and how many spin, its riders (~: one who does nothing from its seat, an animal or one who is down), how many stand on its closed deck, its ramp (down or up, how far lowered, its stretch), "
-            + "health (0..1, broken, down, flipped), its up, its mass and load (kg), its components by slot (and whether it is inoperable), its inventory's items and size and the tick its horn last sounded (read-only)", List);
+            + "health (0..1, broken, down, flipped), its up, its mass and load (kg), its components by slot (and whether it is inoperable), its fuel (litres in the tanks its engine uses and its burn now in litres an hour, dry: none left there), each tank's litres of what it holds and its switches (tanks: by slot, chassis and chassis-cargo the chassis' own; u its engine uses it, g it gives fuel, t it takes fuel, - none), its inventory's items and size and the tick its horn last sounded (read-only)", List);
         mod.AddConsoleCommand("vehicle", Usage, "board: the selected characters walk to vehicle <vehicle> (its number in vehicles) and get in, the "
             + "first to seat [seat] (from 0) when given, as a right click on it does; put: the first selected character that carries somebody puts it in "
             + "that seat, as its menu row does; job: the first selected character holds that seat as a job, as its row chosen with Shift does; engineer: "
             + "the selected characters take the Engineer job, as Repair chosen with Shift does; leave: the selected characters get out; ramp: the ramp goes "
-            + "down or up, as its driver's menu row does; repair: the selected characters repair it, as its Repair row does; damage (a test): it "
+            + "down or up, as its driver's menu row does; repair: the selected characters repair it, as its Repair row does; refuel: the selected characters refuel its tanks and then its transport tank, as its Refuel row does; refuelling: the selected characters take the Refuelling job, as Refuel chosen with Shift does; tap: switches the tank in that slot being used (its engine burns it; a regular tank's only), giving fuel (workers may take its fuel for other tanks) or taking fuel (workers refuel it) on or off, as its tick buttons on the window's Fuel tab do; fuel (a test): the tank in that slot holds that many litres (no more than it takes), without a slot its regular tanks in their order, the chassis' own first; stow (a test): that many items of that record go into its storage, as put there by hand; damage (a test): it "
             + "takes that damage; break (a test): it takes the damage that breaks it; slots (read-only): its slots with their kind, size and component, and what it lacks to work; install: the component of that id goes from the first selected character's inventory (with ground: the nearest such item lying on the ground) into that slot; remove: the slot's component goes to the first selected character's inventory, or beside the vehicle; lights: its lights on auto or off, as its menu row does; mode: what an air vehicle does where it is sent, as its menu row does; recover: a flipped one back on its "
             + "wheels; tip (a test): rolled about its length (180: upside down) a metre up; launch (a test): pitched and thrown ahead; shove (a test): a blow that changes its speed by that much, ahead or [degrees] to the right of its heading; wheels "
             + "(read-only): its speed, slope, driver's input and each wheel's tyre forces; info: opens its window, as its menu row does", c => Order(c, info));
@@ -68,6 +68,8 @@ static class VehicleConsole
         if (v.Slots.Count > 0) health += " components " + string.Join(',', v.Slots.Select(s => s.Slot.Id + "=" + (s.Component?.Id ?? "-")));
         if (!v.Operable) health += " inoperable";
         if (v.Definition.Powerless) health += " powerless";
+        if (v.Definition.Fuelled) health += string.Create(CultureInfo.InvariantCulture, $" fuel {v.Fuel:0.#} burn {v.FuelBurn:0.##}{(v.Dry ? " dry" : "")}");
+        if (v.Tanks.Length > 0) health += " tanks " + string.Join(',', v.Tanks.Select(t => Tank(v.Definition, t)));
         if (v.Definition.Power.Generates > 0 || v.ElectricAsked > 0 || v.DeckMakes > 0)
             health += string.Create(CultureInfo.InvariantCulture, $" electricity {v.ElectricLoad:0.#}/{v.Definition.Power.Generates + v.DeckMakes:0.#} asked {v.ElectricAsked:0.#} batteries {v.DeckFlow:+0.#;-0.#;0}");
         if (v.Definition.Lights.Count > 0) health += " lights " + (v.LightsOff ? "off" : v.LightsLit ? "lit" : "auto");
@@ -79,6 +81,17 @@ static class VehicleConsole
         return string.Create(CultureInfo.InvariantCulture, $"{v.Id.Value} {v.Definition.Id} at {p.X:0.0},{p.Y:0.0},{p.Z:0.0} "
             + $"speed {v.Speed:0.0} held {v.Held} goal {goal} path {v.PathLeft} wheels {grounded}/{v.Wheels.Length} spinning {spinning} riders {riders} "
             + $"aboard {v.Aboard.Length}{ramp}{health}");
+    }
+
+    /// <summary>
+    /// A tank in the listing: its slot (chassis, chassis-cargo: the chassis' own), its litres of what it holds and its switches (u used, g gives,
+    /// t takes, - none): "rack=62/100:ut".
+    /// </summary>
+    static string Tank(VehicleDefinition d, TankView t)
+    {
+        string name = t.Slot >= 0 ? d.FuelSlots[t.Slot].Slot : t.Transport ? "chassis-cargo" : "chassis";
+        string taps = (t.Tap.Use ? "u" : "") + (t.Tap.Gives ? "g" : "") + (t.Tap.Takes ? "t" : "");
+        return string.Create(CultureInfo.InvariantCulture, $"{name}={t.Litres:0.#}/{t.Capacity:0.#}:{(taps.Length > 0 ? taps : "-")}");
     }
 
     /// <summary>
@@ -112,6 +125,15 @@ static class VehicleConsole
                 (new SeatBodyOrder([], v, (int)seat) { Tick = c.Tick }, "put issued"),
             "engineer" when a.Count == 1 => (new EngineerJobOrder([]) { Tick = c.Tick }, "engineer job issued"),
             "repair" when a.Count == 2 && Id(a, 1) is { } v => (new RepairVehicleOrder([], v) { Tick = c.Tick }, "repair issued"),
+            "refuel" when a.Count == 2 && Id(a, 1) is { } v => (new RefuelVehicleOrder([], v) { Tick = c.Tick }, "refuel issued"),
+            "refuelling" when a.Count == 1 => (new RefuelJobOrder([]) { Tick = c.Tick }, "refuelling job issued"),
+            "tap" when a.Count == 5 && Id(a, 1) is { } v && a[3] is "use" or "gives" or "takes" && a[4] is "on" or "off" =>
+                (new SetFuelTap(v, a[2], a[3] switch { "use" => FuelSwitch.Use, "gives" => FuelSwitch.Gives, _ => FuelSwitch.Takes }, a[4] == "on") { Tick = c.Tick },
+                    "tap " + a[3] + " " + a[4] + " issued"),
+            "fuel" when VehicleDebug.Allowed() && a.Count is 3 or 4 && Id(a, 1) is { } v && Num(a[2]) is >= 0 and var litres =>
+                (new SetVehicleFuel(v, litres) { Slot = a.Count == 4 ? a[3] : null, Tick = c.Tick }, "fuel issued"),
+            "stow" when VehicleDebug.Allowed() && a.Count is 3 or 4 && Id(a, 1) is { } v && (a.Count == 3 ? 1 : Num(a[3])) is >= 1 and var count =>
+                (new StowVehicleItems(v, a[2], (int)count) { Tick = c.Tick }, "stow issued"),
             "damage" when VehicleDebug.Allowed() && a.Count == 3 && Id(a, 1) is { } v && Num(a[2]) is > 0 and var amount =>
                 (new DamageVehicle(v, amount) { Tick = c.Tick }, "damage issued"),
             "break" when VehicleDebug.Allowed() && a.Count == 2 && Find(c, a) is { } v && VehicleDisplay.Hit(v, destroy: false, c.Tick) is { } hit =>

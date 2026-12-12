@@ -2,7 +2,7 @@ namespace VehicleFramework.Vehicles;
 
 /// <summary>
 /// A vehicle's load: its riders and deck passengers, each its body (<see cref="MaleBody"/> or <see cref="FemaleBody"/>) and
-/// everything in its inventory (what it wears included), its own inventory's items, and the vehicles held on its closed deck, each its whole
+/// everything in its inventory (what it wears included), its own inventory's items (fuel items by their litres, tanks with theirs), the fuel in its tanks (<see cref="VehicleDefinition.FuelDensity"/>), and the vehicles held on its closed deck, each its whole
 /// mass with its own load (<see cref="VehicleLoads"/>: held, they push nothing on it; one on an open deck stands on it through its wheels
 /// already). Counted once a second, each vehicle on its own tick of
 /// the second so the counts spread out, and at once when someone gets on or off; the body takes the new mass when it changes. Serial phases.
@@ -26,13 +26,14 @@ internal static class VehicleWeights
     /// Before the step: <paramref name="v"/>'s load counted when its second comes round, who is aboard changed or it has a new definition (an
     /// component), and its body given the new mass.
     /// </summary>
-    public static void Update(World world, VehiclePhysics physics, Vehicle v, IReadOnlyList<Vehicle> all)
+    public static void Update(World world, VehiclePhysics physics, Vehicle v, IReadOnlyList<Vehicle> all, IReadOnlyDictionary<string, float> fuels,
+        IReadOnlyDictionary<string, ComponentDefinition> components)
     {
         int key = Aboard(v, all);
         if (key == v.LoadKey && (world.Tick + v.Id.Value) % Every != 0) return;
 
         v.LoadKey = key;
-        float load = Count(world, v, all);
+        float load = Count(world, v, all, fuels, components);
         if (MathF.Abs(load - v.Load) >= Least) v.Load = load;
         if (v.Held || MathF.Abs(v.Mass - v.BodyMass) < Least) return;
 
@@ -64,13 +65,24 @@ internal static class VehicleWeights
     }
 
     /// <summary>
-    /// The load now: every rider's and deck passenger's weight, the items in each of its inventories, and each carried vehicle's mass (its load as last
-    /// counted).
+    /// The load now: every rider's and deck passenger's weight, the items in each of its inventories, the fuel in its tanks, and each carried vehicle's
+    /// mass (its load as last counted). A fuel item (<paramref name="fuels"/>) in its own storage weighs what its litres left do, not its record's
+    /// weight: fuel's load is the same in a tank and in cans; a tank (<paramref name="components"/>) lying there weighs its record's weight and its
+    /// fuel's.
     /// </summary>
-    static float Count(World world, Vehicle v, IReadOnlyList<Vehicle> all)
+    internal static float Count(World world, Vehicle v, IReadOnlyList<Vehicle> all, IReadOnlyDictionary<string, float> fuels,
+        IReadOnlyDictionary<string, ComponentDefinition> components)
     {
-        float load = 0;
-        foreach (var inventory in v.Inventories) load += inventory.ContentWeight();
+        float load = FuelTanks.Of(v).Sum(t => FuelTanks.Litres(v, t)) * VehicleDefinition.FuelDensity;
+        foreach (var inventory in v.Inventories)
+        {
+            load += inventory.ContentWeight();
+            foreach (var item in inventory.Items)
+                if (fuels.TryGetValue(item.Record, out float litres))
+                    load += FuelItems.Litres(item, litres) * VehicleDefinition.FuelDensity - item.Quantity * item.UnitWeight;
+                else if (components.TryGetValue(item.Record, out var tank) && tank.Fuel + tank.FuelCargo is > 0 and var holds)
+                    load += ((item.Quantity - 1) * holds + FuelTanks.Litres(item, holds)) * VehicleDefinition.FuelDensity;
+        }
         for (int s = 0; s < v.Riders.Length; s++)
             if (!v.Definition.Seats[s].Walks) load += Person(world, v.Riders[s]);   // a walker carries itself
         foreach (var a in v.Aboard) load += Person(world, a);

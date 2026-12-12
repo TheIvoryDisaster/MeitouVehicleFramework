@@ -7,7 +7,8 @@ namespace VehicleFramework.Vehicles;
 /// drivers ask for is the definition's <see cref="VehicleDefinition.TopSpeed"/>, which <see cref="VehicleDefinition.WithInstalled"/>
 /// sets from here. An engine's is worked out of its power: on wheels against the rolling of the laden weight and the chassis'
 /// <see cref="VehicleDefinition.Resistance"/>, on water against the hull's drag, under a rotor from what hovering leaves, under
-/// gas from the propeller's push against the drag. Everything is in the world's units (10 to a metre) but the powers, in watts.
+/// gas from the propeller's push against the drag. The laden weight is the definition's <see cref="VehicleDefinition.DesignMass"/>: its
+/// design load and its tanks full. Everything is in the world's units (10 to a metre) but the powers, in watts.
 /// </summary>
 public static class TopSpeeds
 {
@@ -43,7 +44,7 @@ public static class TopSpeeds
 
     static float Engine(VehicleDefinition d)
     {
-        float watts = d.Power.Watts, laden = d.Mass + d.DesignLoad;
+        float watts = d.Power.Watts, laden = d.DesignMass;
         switch (d.Medium)
         {
             case VehicleMedium.Water:
@@ -69,7 +70,7 @@ public static class TopSpeeds
     {
         if (d.Power.Source != PowerSource.Engine || !(d.Resistance > 0)) return null;
 
-        float watts = d.Power.Watts, laden = d.Mass + d.DesignLoad, rolling = Rolling(d), bare = d.Bare.Resistance;
+        float watts = d.Power.Watts, laden = d.DesignMass, rolling = Rolling(d), bare = d.Bare.Resistance;
         if (!Climbs(d.LeastClimb, rolling, watts, PullSpeed(d), laden)) return null;
 
         var limits = new GroundLimits(Ground(rolling, d.Resistance, watts, laden), Cap(d), bare > 0 ? d.Resistance / bare : 1);
@@ -167,7 +168,7 @@ public static class TopSpeeds
 /// <summary>
 /// What a ground vehicle's top speed is made of (<see cref="TopSpeeds.Limits"/>): speeds in units per second.
 /// </summary>
-/// <param name="Power">What its power alone gives against its rolling and its resistance, laden with its design load.</param>
+/// <param name="Power">What its power alone gives against its rolling and its resistance, laden with its design load and full tanks.</param>
 /// <param name="Gearbox">Its gearing's top speed (<see cref="Gearing.TopSpeed"/>) or a walker's pace (<see cref="WalkerDefinition.Pace"/>), the lower, or null without either.</param>
 /// <param name="Drag">Its <see cref="VehicleDefinition.Resistance"/> as fitted over the bare chassis' (1: as the chassis has it).</param>
 public sealed record GroundLimits(float Power, float? Gearbox, float Drag)

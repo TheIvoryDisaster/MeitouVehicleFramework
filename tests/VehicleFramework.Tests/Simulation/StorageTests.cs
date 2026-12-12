@@ -165,4 +165,84 @@ public class StorageTests
         Assert.Equal(before, sim.World.GroundItems.Count);
         Assert.Null(VehicleInventories.Find(sim.World, VehicleInventories.Key(id, 1)));
     }
+
+    [Fact]
+    public void AStorageForSomeItemsOnlyIsGivenNoOthers()
+    {
+        var only = new InventoryDefinition(4, 4) { Only = ["test-can"] };
+        var grids = VehicleInventories.Make(only);
+        var can = Goods("test-can", 1, 3);
+        var rock = Goods("test-rock", 1, 3);
+        can.X = rock.X = -1;
+
+        var left = VehicleInventories.Settle([[can, rock]], grids, only);
+
+        Assert.Equal([rock], left);
+        Assert.Equal([can], grids[0].Items);
+    }
+
+    [Theory]
+    [InlineData(false, 1, 1)]
+    [InlineData(false, 5, 5)]
+    [InlineData(false, 5.5f, 5)]
+    [InlineData(true, 1, 10)]
+    [InlineData(true, 2, 20)]
+    public void ACellHoldsWhatTheMultiplierGives(bool stacks, float mult, int holds)
+    {
+        var grid = VehicleInventories.Make(new InventoryDefinition(1, 1) { Stacks = stacks, StackMult = mult })[0];
+        var stack = new ItemInstance { Record = "test-can", Name = "test-can", Type = FcsRecordType.Item, Width = 1, Height = 1, StackLimit = 10, Quantity = 100 };
+
+        Assert.Equal(holds, grid.LimitOf(stack));
+        grid.Add(stack);
+        Assert.Equal(holds, grid.Items.Sum(i => i.Quantity));
+    }
+
+    [Fact]
+    public void TheMultiplierHoldsThroughASave()
+    {
+        var defs = new Dictionary<string, VehicleDefinition>(TestVehicles.All)
+        {
+            [TestVehicles.Car] = TestVehicles.CarDefinition with { Inventory = new InventoryDefinition(2, 2) { Stacks = false, StackMult = 4 } },
+        };
+        using var sim = new SimWorld(definitions: defs);
+        var id = sim.Spawn(TestVehicles.Car);
+        sim.Run(1);
+
+        using var loaded = new SimWorld(definitions: defs, save: sim.Save());
+        var grid = loaded.Get(id).Inventories[0];
+        Assert.Equal(4, grid.LimitOf(Goods("test-can", 1, 1)));
+    }
+
+    [Fact]
+    public void FuelItemsInItsStorageWeighWhatTheirLitresDo()
+    {
+        using var sim = new SimWorld(definitions: Stored);
+        var id = sim.Spawn(TestVehicles.Car);
+        Put(sim, id, 0, Goods(VehicleFrameworkMod.GameFuel, 12, 3));
+        Put(sim, id, 1, Goods("test-iron", 5, 2));
+        sim.RunSeconds(2);
+
+        Assert.Equal(3 * VehicleFrameworkMod.GameFuelLitres * VehicleDefinition.FuelDensity + 2 * 5, sim.Get(id).Load, 0.5f);
+    }
+
+    [Fact]
+    public void AnItemItsStorageDoesNotTakeIsPutOutBesideTheVehicleAtTheNextStep()
+    {
+        var defs = new Dictionary<string, VehicleDefinition>(TestVehicles.All)
+        {
+            [TestVehicles.Car] = TestVehicles.CarDefinition with { Inventory = new InventoryDefinition(4, 4) { Only = ["test-can"] } },
+        };
+        using var sim = new SimWorld(definitions: defs);
+        var id = sim.Spawn(TestVehicles.Car);
+        var can = Goods("test-can", 1, 2);
+        var rock = Goods("test-rock", 1, 2);
+        int before = sim.World.GroundItems.Count;
+
+        // As a player's drag through the engine's container puts them: straight into the grid.
+        sim.InTick(_ => Assert.True(sim.Get(id).Inventories[0].Add(can) && sim.Get(id).Inventories[0].Add(rock)));
+        sim.Run(1);
+
+        Assert.Equal([can], sim.Get(id).Inventories[0].Items);
+        Assert.Equal(before + 1, sim.World.GroundItems.Count);
+    }
 }

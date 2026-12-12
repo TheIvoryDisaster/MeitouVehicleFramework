@@ -39,7 +39,6 @@ msgstr "{1} x {2}, {3} objets"
 msgid "Exit vehicle"
 msgstr "Quitter le véhicule"
 
-
 msgid "Lower ramp"
 msgstr "Abaisser la rampe"
 
@@ -361,11 +360,107 @@ msgstr "Pièces"
 msgid "Overview"
 msgstr "Aperçu"
 
-msgid "Capacity"
-msgstr "Capacité"
-
 msgid "Drive"
 msgstr "Propulsion"
 
 msgid "In use"
 msgstr "Utilisé"
+
+msgid "{1} can't move: it is out of fuel."
+msgstr "{1} ne peut pas bouger : plus de carburant."
+
+msgid "No fuel for {1}: none carried, in its storage or in a vehicle standing near."
+msgstr "Pas de carburant pour {1} : ni sur soi, ni dans son stockage, ni dans un véhicule à l'arrêt à proximité."
+
+msgid "Somebody is refuelling {1} already."
+msgstr "Quelqu'un fait déjà le plein de {1}."
+
+msgid "Refuelling"
+msgstr "Fait le plein"
+
+msgid "Refuel"
+msgstr "Faire le plein"
+
+msgid "Fuel"
+msgstr "Carburant"
+
+msgid "{1} / {2} l"
+msgstr "{1} / {2} l"
+
+msgid "Consumption"
+msgstr "Consommation"
+
+msgid "{1} l/h"
+msgstr "{1} l/h"
+
+msgid "Lasts"
+msgstr "Autonomie"
+
+msgid "{1} h"
+msgstr "{1} h"
+
+msgid "Tank"
+msgstr "Réservoir"
+
+msgid "{1} l"
+msgstr "{1} l"
+
+msgid "Drawing fuel"
+msgstr "Prélèvement de carburant"
+
+msgid "Transport tank"
+msgstr "Citerne"
+
+msgid "{1} l a charge"
+msgstr "{1} l par charge"
+
+msgid "Several workers at once"
+msgstr "Plusieurs ouvriers à la fois"
+
+msgid "Built-in tanks"
+msgstr "Réservoirs intégrés"
+
+msgid "Internal tanks"
+msgstr "Réservoirs internes"
+
+msgid "Transport tanks"
+msgstr "Réservoirs de transport"
+
+msgid "{1} / {2} l, not for its engine"
+msgstr "{1} / {2} l, pas pour son moteur"
+
+msgid "{1} more tanks"
+msgstr "{1} réservoirs de plus"
+
+msgid "Gives"
+msgstr "Donne"
+
+msgid "Takes"
+msgstr "Reçoit"
+
+msgid "{1}'s tanks that lack fuel do not take fuel."
+msgstr "Les réservoirs de {1} à qui il manque du carburant n'en reçoivent pas."
+
+msgid "{1}'s tanks that lack fuel take only spare fuel, and other vehicles still need it."
+msgstr "Les réservoirs de {1} à qui il manque du carburant ne reçoivent que le carburant en trop, et d'autres véhicules en ont encore besoin."
+
+msgid "Gives fuel when fitted"
+msgstr "Donne du carburant une fois monté"
+
+msgid "Takes no fuel when fitted"
+msgstr "Ne reçoit pas de carburant une fois monté"
+
+msgid "Use"
+msgstr "Utilisé"
+
+msgid "{1} can't move: it is out of fuel in the tanks its engine uses."
+msgstr "{1} ne peut pas bouger : plus de carburant dans les réservoirs qu'utilise son moteur."
+
+msgid "{1}: its engine burns this tank. {2}: workers may take its fuel for other tanks. {3}: workers refuel it, with {2} on only from spare fuel."
+msgstr "{1} : son moteur brûle ce réservoir. {2} : les ouvriers peuvent prendre son carburant pour d'autres réservoirs. {3} : les ouvriers le remplissent, avec {2} seulement de carburant en trop."
+
+msgid "{1}: workers may take its fuel for other tanks. {2}: workers refuel it, with {1} on only from spare fuel."
+msgstr "{1} : les ouvriers peuvent prendre son carburant pour d'autres réservoirs. {2} : les ouvriers le remplissent, avec {1} seulement de carburant en trop."
+
+msgid "Not used by the engine when fitted"
+msgstr "Monté, pas utilisé par le moteur"

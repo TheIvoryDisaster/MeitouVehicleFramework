@@ -195,14 +195,15 @@ internal static class FlightPilot
         (f.Velocity, f.Rise) = (Vector2.Zero, 0);
         f.Above = v.Position.Y + FlightSpots.Bottom(v.Definition) - FlightSpots.Surface(world, physics, v, v.Position.X, v.Position.Z);
 
-        // Broken in the air its engine fails by the second; its pilot keeps the controls while enough of it is left.
-        // Gas does not fail with the engine: a broken airship stays its pilot's until it is destroyed.
+        // Broken or out of fuel in the air its engine fails by the second; its pilot keeps the controls while enough of it is left.
+        // Gas does not fail with the engine: a broken airship stays its pilot's until it is destroyed, one out of fuel drifts.
         var gas = flight.Gas;
-        if (!v.Broken || gas is not null) f.Power = 1;
+        bool dry = v.Dry, failed = v.Broken || dry && gas is null;
+        if (!failed || gas is not null) f.Power = 1;
         else if (f.Airborne) f.Power = MathF.Max(0, f.Power - PowerLoss * dt);
-        bool failing = v.Broken && (gas is null ? f.Power >= PowerLeast : !v.Destroyed)
+        bool failing = failed && (gas is null ? f.Power >= PowerLeast : !v.Destroyed)
             && f.Phase is not (FlightPhase.Parked or FlightPhase.Spool or FlightPhase.Falling);
-        bool crewed = !v.Driver.IsNone && v.Definition.Operable && (!v.Broken || failing);
+        bool crewed = !v.Driver.IsNone && v.Definition.Operable && !(dry && gas is not null) && (!failed || failing);
         bool turning = crewed && f.Phase is not (FlightPhase.Parked or FlightPhase.Falling);
         // Falling, the air keeps it turning longer.
         float down = f.Phase == FlightPhase.Falling ? FallSpool : SpoolDown;
@@ -733,7 +734,7 @@ internal static class FlightPilot
     const float PowerAhead = 2, EmergencySink = 3;
 
     /// <summary>
-    /// An emergency landing: broken in the air, the pilot heads for where its way
+    /// An emergency landing: broken or out of fuel in the air, the pilot heads for where its way
     /// over the ground can be stopped, whatever lies there, and comes down at once: fast while the lift it will still have near the
     /// ground can brake that, else with all the lift there is. On its wheels the flight has ended.
     /// </summary>

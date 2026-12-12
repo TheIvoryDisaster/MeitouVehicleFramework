@@ -39,7 +39,6 @@ msgstr "{1} x {2}, предметов: {3}"
 msgid "Exit vehicle"
 msgstr "Выйти из транспорта"
 
-
 msgid "Lower ramp"
 msgstr "Опустить трап"
 
@@ -361,11 +360,107 @@ msgstr "Детали"
 msgid "Overview"
 msgstr "Обзор"
 
-msgid "Capacity"
-msgstr "Вместимость"
-
 msgid "Drive"
 msgstr "Привод"
 
 msgid "In use"
 msgstr "Используется"
+
+msgid "{1} can't move: it is out of fuel."
+msgstr "{1} не может ехать: кончилось топливо."
+
+msgid "No fuel for {1}: none carried, in its storage or in a vehicle standing near."
+msgstr "Нет топлива для {1}: ни с собой, ни в его хранилище, ни в стоящем рядом транспорте."
+
+msgid "Somebody is refuelling {1} already."
+msgstr "{1} уже кто-то заправляет."
+
+msgid "Refuelling"
+msgstr "Заправка"
+
+msgid "Refuel"
+msgstr "Заправить"
+
+msgid "Fuel"
+msgstr "Топливо"
+
+msgid "{1} / {2} l"
+msgstr "{1} / {2} л"
+
+msgid "Consumption"
+msgstr "Расход"
+
+msgid "{1} l/h"
+msgstr "{1} л/ч"
+
+msgid "Lasts"
+msgstr "Хватит на"
+
+msgid "{1} h"
+msgstr "{1} ч"
+
+msgid "Tank"
+msgstr "Бак"
+
+msgid "{1} l"
+msgstr "{1} л"
+
+msgid "Drawing fuel"
+msgstr "Набор топлива"
+
+msgid "Transport tank"
+msgstr "Цистерна"
+
+msgid "{1} l a charge"
+msgstr "{1} л за заряд"
+
+msgid "Several workers at once"
+msgstr "Несколько рабочих сразу"
+
+msgid "Built-in tanks"
+msgstr "Встроенные баки"
+
+msgid "Internal tanks"
+msgstr "Внутренние баки"
+
+msgid "Transport tanks"
+msgstr "Транспортные баки"
+
+msgid "{1} / {2} l, not for its engine"
+msgstr "{1} / {2} л, не для своего двигателя"
+
+msgid "{1} more tanks"
+msgstr "Ещё баков: {1}"
+
+msgid "Gives"
+msgstr "Отдаёт"
+
+msgid "Takes"
+msgstr "Берёт"
+
+msgid "{1}'s tanks that lack fuel do not take fuel."
+msgstr "Баки {1}, которым не хватает топлива, не принимают топливо."
+
+msgid "{1}'s tanks that lack fuel take only spare fuel, and other vehicles still need it."
+msgstr "Баки {1}, которым не хватает топлива, принимают только лишнее топливо, а другим машинам оно ещё нужно."
+
+msgid "Gives fuel when fitted"
+msgstr "Отдаёт топливо после установки"
+
+msgid "Takes no fuel when fitted"
+msgstr "Не принимает топливо после установки"
+
+msgid "Use"
+msgstr "Расход"
+
+msgid "{1} can't move: it is out of fuel in the tanks its engine uses."
+msgstr "{1} не может двигаться: в баках, которые использует двигатель, кончилось топливо."
+
+msgid "{1}: its engine burns this tank. {2}: workers may take its fuel for other tanks. {3}: workers refuel it, with {2} on only from spare fuel."
+msgstr "{1}: двигатель сжигает топливо из этого бака. {2}: рабочие могут брать его топливо для других баков. {3}: рабочие заправляют его, при {2} только лишним топливом."
+
+msgid "{1}: workers may take its fuel for other tanks. {2}: workers refuel it, with {1} on only from spare fuel."
+msgstr "{1}: рабочие могут брать его топливо для других баков. {2}: рабочие заправляют его, при {1} только лишним топливом."
+
+msgid "Not used by the engine when fitted"
+msgstr "Установленный, двигатель его не использует"

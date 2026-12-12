@@ -93,23 +93,31 @@ internal static class VehicleFitting
     }
 
     /// <summary>
-    /// A new vehicle's components: each slot's stock one, as a new item.
+    /// A new vehicle's components: each slot's stock one, as a new item; a regular tank full, a transport one empty.
     /// </summary>
-    public static void Stock(VehicleSystem system, Vehicle v)
+    public static void Stock(VehicleSystem system, Vehicle v, long tick)
     {
         foreach (var slot in v.Definition.Bare.Slots)
-            if (slot.Stock is { } stock) VehicleComponents.Put(v.Components, slot.Id, VehicleComponents.Item(system.Data?.Items, stock));
+            if (slot.Stock is { } stock) VehicleComponents.Put(v.Components, slot.Id, VehicleComponents.Item(system.Factory, stock));
+        foreach (var tank in FuelTanks.Of(v).Where(t => t.Pool == FuelPool.Cargo && !t.Own)) FuelTanks.Set(v, tank, 0, tick);
     }
 
     /// <summary>
     /// Fits <paramref name="v"/> to what lies in its components inventory, when that is not what it is fitted with. An item that
     /// is in no slot's section, is no component, is not kept there (<see cref="VehicleDefinition.Kept"/>: it does not fit its slot, or
-    /// its slot is a component's that is gone) or is a slot's second is put out beside the vehicle first.
+    /// its slot is a component's that is gone) or is a slot's second is put out beside the vehicle first, and so is an item in its storage
+    /// that the storage does not take (<see cref="InventoryDefinition.Only"/>: the engine can't refuse a drop into a container's main grid).
     /// A wreck stays as it was destroyed.
     /// </summary>
     public static void Sync(World world, VehicleSystem system, VehiclePhysics physics, Vehicle v)
     {
         if (v.Destroyed) return;
+
+        int out_ = 0;
+        if (v.Definition.Inventory is { Only.Count: > 0 } storage)
+            foreach (var grid in v.Inventories)
+                for (int i = grid.Items.Count - 1; i >= 0; i--)
+                    if (!storage.Takes(grid.Items[i].Record)) PutOut(world, v, grid, grid.Items[i], out_++);
 
         var bare = v.Definition.Bare;
         if (bare.Slots.Count == 0 && v.Components.Items.Count == 0) return;
@@ -121,13 +129,12 @@ internal static class VehicleFitting
 
         // What the slots keep (a component's own slots' only while it is there) stays; the rest, and a slot's second, goes out.
         var found = bare.Kept(given).Kept;
-        int out_ = 0;
         foreach (var item in v.Components.Items.ToArray())
         {
             if (found.TryGetValue(item.Section, out var kept) && kept.Id == item.Record && VehicleComponents.In(v.Components, item.Section) == item)
                 continue;
 
-            PutOut(world, v, item, out_++);
+            PutOut(world, v, v.Components, item, out_++);
         }
 
         var now = v.Definition.Installed;
@@ -140,7 +147,7 @@ internal static class VehicleFitting
             Console.Error.WriteLine($"vehicles  {bare.Id}#{v.Id.Value} cannot take its components: {problem}");
             foreach (var (slot, component) in found)
                 if (!(now.TryGetValue(slot, out var has) && has.Id == component.Id) && VehicleComponents.In(v.Components, slot) is { } item)
-                    PutOut(world, v, item, out_++);
+                    PutOut(world, v, v.Components, item, out_++);
 
             return;
         }
@@ -152,9 +159,9 @@ internal static class VehicleFitting
         if (worked && (!next.Operable || next.Powerless)) system.Stopped(v);
     }
 
-    static void PutOut(World world, Vehicle v, ItemInstance item, int k)
+    static void PutOut(World world, Vehicle v, Inventory from, ItemInstance item, int k)
     {
-        v.Components.Items.Remove(item);
+        from.Items.Remove(item);
         item.Section = "main";
         world.GroundItems.Drop(item, VehicleComponents.Beside(world, v, k), 0);
     }

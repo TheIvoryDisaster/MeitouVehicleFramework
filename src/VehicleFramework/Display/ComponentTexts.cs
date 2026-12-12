@@ -8,8 +8,8 @@ namespace VehicleFramework.Display;
 /// <summary>
 /// What the game shows of a component's item: its name and description in the player's language (the engine doesn't translate a
 /// record a mod adds, so they go through the component's own <see cref="ComponentDefinition.Translate"/>), and in its tooltip what
-/// it is (<see cref="Figures"/>) and the vehicles whose slots take it (<see cref="SlotDefinition.Takes"/>), of every mod, in the order they were registered. Host thread; it
-/// only reads the registered definitions.
+/// it is (<see cref="Figures"/>) and the vehicles whose slots take it (<see cref="SlotDefinition.Takes"/>), of every mod, in the order they were registered; in a fuel
+/// item's and a tank's tooltip the litres a charge holds (the game's own Charges row and bar show how much is in it). Host thread; it only reads the registered definitions.
 /// </summary>
 sealed class ComponentTexts(VehicleFrameworkMod framework) : IUiExtension
 {
@@ -39,12 +39,21 @@ sealed class ComponentTexts(VehicleFrameworkMod framework) : IUiExtension
 
     IEnumerable<UiItemTooltipLine> Lines(UiItemTooltipContext context)
     {
+        if (framework.Fuels.TryGetValue(context.Record, out float litres)) return [FuelLine(litres, framework.ChargesOf(context.Record))];
         if (!framework.Components.TryGetValue(context.Record, out var component)) return [];
         if (!_takers.TryGetValue(component.Id, out var takers)) _takers[component.Id] = takers = Takers(component);
         // Marked and closed like the game's own rows ("-Weight:").
-        return [.. Figures(component).Select(f => new UiItemTooltipLine($"-{f.Label}:", f.Value)),
+        float holds = component.Fuel + component.FuelCargo;
+        return [.. Figures(component).Select(f => new UiItemTooltipLine($"-{f.Label}:", f.Value)), .. holds > 0 ? [FuelLine(holds, holds)] : Array.Empty<UiItemTooltipLine>(),
             .. takers.Length == 0 ? [] : Rows("-" + Texts.Tr("Fits:"), takers).Select(row => new UiItemTooltipLine(row))];
     }
+
+    /// <summary>
+    /// A fuel item's row: the litres a charge holds, a full unit holding <paramref name="litres"/> in <paramref name="charges"/> (its record's);
+    /// the game's own Charges row beside it says how many are left.
+    /// </summary>
+    internal static UiItemTooltipLine FuelLine(float litres, float charges) =>
+        new($"-{Texts.Tr("Fuel")}:", Texts.Tr("{1} l a charge", (litres / MathF.Max(charges, 1)).ToString("0.##", CultureInfo.InvariantCulture)));
 
     /// <summary>
     /// The names of the vehicles whose slots take <paramref name="component"/>; for one fitted to other components (an engine's
@@ -59,13 +68,24 @@ sealed class ComponentTexts(VehicleFrameworkMod framework) : IUiExtension
     }
 
     /// <summary>
-    /// What the component is, as rows of a label and a value: an engine's power and what its generator makes, a turret's draw, the seats, turrets and storage it brings, a gearbox's top speed, then the
+    /// What the component is, as rows of a label and a value: an engine's power, what its generator makes and what it burns at full power, a tank's litres (and its switches as it starts where they differ from the usual, used by the engine, taking fuel and giving none, and whether several workers may work at it), a turret's draw, the seats, turrets and storage it brings, a gearbox's top speed, then the
     /// mod's own <see cref="ComponentDefinition.Details"/>.
     /// </summary>
     internal static IEnumerable<(string Label, string Value)> Figures(ComponentDefinition component)
     {
         if (component.Watts > 0) yield return (Texts.Tr("Power"), VehicleWindow.Power(component.Watts));
         if (component.Generates > 0) yield return (Texts.Tr("Generates"), component.Generates.ToString("0.#", CultureInfo.InvariantCulture));
+        if (component.Burn > 0) yield return (Texts.Tr("Consumption"), Texts.Tr("{1} l/h", component.Burn.ToString("0.#", CultureInfo.InvariantCulture)));
+        if (component.Fuel > 0) yield return (Texts.Tr("Tank"), Texts.Tr("{1} l", component.Fuel.ToString("0.#", CultureInfo.InvariantCulture)));
+        if (component.FuelCargo > 0)
+            yield return (Texts.Tr("Transport tank"), Texts.Tr("{1} l", component.FuelCargo.ToString("0.#", CultureInfo.InvariantCulture)));
+        if (component.Fuel + component.FuelCargo > 0)
+        {
+            if (component.Fuel > 0 && !component.FuelUsed) yield return (Texts.Tr("Not used by the engine when fitted"), "");
+            if (component.FuelGives) yield return (Texts.Tr("Gives fuel when fitted"), "");
+            if (!component.FuelTakes) yield return (Texts.Tr("Takes no fuel when fitted"), "");
+            if (component.FuelShared) yield return (Texts.Tr("Several workers at once"), "");
+        }
         if (component.Turret is { Draw: > 0 } gun) yield return (Texts.Tr("Electricity"), gun.Draw.ToString("0.#", CultureInfo.InvariantCulture));
         int turrets = component.Seats.Count(s => s.Turret is not null);
         if (component.Seats.Count > turrets) yield return (Texts.Tr("Seats"), (component.Seats.Count - turrets).ToString(CultureInfo.InvariantCulture));

@@ -10,7 +10,7 @@ namespace VehicleFramework.Display;
 /// vehicle): one per seat ("Sit: " and its name; unavailable while the seat is taken or the vehicle broken or overturned; chosen with Shift
 /// held it gives the seat as a job, as the game's rows do; for one who carries somebody, "Put in: " for each free seat instead), its ramp's
 /// for its driver, its lights' for one with lights, Repair while it
-/// is damaged (with Shift held: the Engineer job), Recover while it lies flipped, Exit vehicle for the selected characters in it, Inventory for one with its own storage and Vehicle
+/// is damaged (with Shift held: the Engineer job), Refuel while it stands and its tanks or transport tank take fuel (with Shift held: the Refuelling job), Recover while it lies flipped, Exit vehicle for the selected characters in it, Inventory for one with its own storage and Vehicle
 /// info. The panel: its name, its speed over the ground, its engine's speed (one with an engine) and its status (Broken, else Normal), and its Condition bar.
 /// </summary>
 sealed class VehicleMenus(ModContext mod, VehicleDisplay display, EngineRevs revs) : IUiExtension
@@ -130,6 +130,15 @@ sealed class VehicleMenus(ModContext mod, VehicleDisplay display, EngineRevs rev
             verbs.Add(new(Texts.Tr("Repair"), () => enqueue(shift()
                 ? new EngineerJobOrder([.. selected]) { Tick = tick }
                 : new RepairVehicleOrder([.. selected], vehicle.Id) { Tick = tick })));
+        }
+
+        // Refuel: the selected characters not seated refuel it, its own tanks and then its fuel cargo, as their switches let them.
+        // With Shift held it is the Refuelling job instead.
+        if (vehicle.Refuelable)
+        {
+            verbs.Add(new(Texts.Tr("Refuel"), () => enqueue(shift()
+                ? new RefuelJobOrder([.. selected]) { Tick = tick }
+                : new RefuelVehicleOrder([.. selected], vehicle.Id) { Tick = tick })));
         }
 
         // Recover: a tilted vehicle is set upright nearby, a hull that touches the ground or lies capsized on the water.

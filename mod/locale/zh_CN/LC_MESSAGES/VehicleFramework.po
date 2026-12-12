@@ -39,7 +39,6 @@ msgstr "{1} x {2}，{3} 件物品"
 msgid "Exit vehicle"
 msgstr "下车"
 
-
 msgid "Lower ramp"
 msgstr "放下坡道"
 
@@ -361,11 +360,107 @@ msgstr "部件"
 msgid "Overview"
 msgstr "概况"
 
-msgid "Capacity"
-msgstr "载量"
-
 msgid "Drive"
 msgstr "驱动"
 
 msgid "In use"
 msgstr "使用中"
+
+msgid "{1} can't move: it is out of fuel."
+msgstr "{1}无法移动：燃料耗尽。"
+
+msgid "No fuel for {1}: none carried, in its storage or in a vehicle standing near."
+msgstr "没有可给{1}加的燃料：身上、它的储物里和附近停着的载具里都没有。"
+
+msgid "Somebody is refuelling {1} already."
+msgstr "已经有人在给{1}加油了。"
+
+msgid "Refuelling"
+msgstr "加油中"
+
+msgid "Refuel"
+msgstr "加油"
+
+msgid "Fuel"
+msgstr "燃料"
+
+msgid "{1} / {2} l"
+msgstr "{1} / {2} 升"
+
+msgid "Consumption"
+msgstr "油耗"
+
+msgid "{1} l/h"
+msgstr "{1} 升/小时"
+
+msgid "Lasts"
+msgstr "可用"
+
+msgid "{1} h"
+msgstr "{1} 小时"
+
+msgid "Tank"
+msgstr "油箱"
+
+msgid "{1} l"
+msgstr "{1} 升"
+
+msgid "Drawing fuel"
+msgstr "正在取油"
+
+msgid "Transport tank"
+msgstr "运输油罐"
+
+msgid "{1} l a charge"
+msgstr "每次{1}升"
+
+msgid "Several workers at once"
+msgstr "可多名工人同时作业"
+
+msgid "Built-in tanks"
+msgstr "内置油箱"
+
+msgid "Internal tanks"
+msgstr "内部油箱"
+
+msgid "Transport tanks"
+msgstr "运输油箱"
+
+msgid "{1} / {2} l, not for its engine"
+msgstr "{1} / {2} 升，不供自身引擎"
+
+msgid "{1} more tanks"
+msgstr "另有 {1} 个油箱"
+
+msgid "Gives"
+msgstr "供出"
+
+msgid "Takes"
+msgstr "接收"
+
+msgid "{1}'s tanks that lack fuel do not take fuel."
+msgstr "{1}缺油的油箱不接收燃料。"
+
+msgid "{1}'s tanks that lack fuel take only spare fuel, and other vehicles still need it."
+msgstr "{1}缺油的油箱只接收多余的燃料，而其他车辆仍然需要燃料。"
+
+msgid "Gives fuel when fitted"
+msgstr "安装后供出燃料"
+
+msgid "Takes no fuel when fitted"
+msgstr "安装后不接收燃料"
+
+msgid "Use"
+msgstr "使用"
+
+msgid "{1} can't move: it is out of fuel in the tanks its engine uses."
+msgstr "{1}无法移动：发动机使用的油箱里没有燃料了。"
+
+msgid "{1}: its engine burns this tank. {2}: workers may take its fuel for other tanks. {3}: workers refuel it, with {2} on only from spare fuel."
+msgstr "{1}：发动机燃烧这个油箱的燃料。{2}：工人可以取出它的燃料给其他油箱。{3}：工人为它加油（{2}开启时只用多余的燃料）。"
+
+msgid "{1}: workers may take its fuel for other tanks. {2}: workers refuel it, with {1} on only from spare fuel."
+msgstr "{1}：工人可以取出它的燃料给其他油箱。{2}：工人为它加油（{1}开启时只用多余的燃料）。"
+
+msgid "Not used by the engine when fitted"
+msgstr "安装后发动机不使用"

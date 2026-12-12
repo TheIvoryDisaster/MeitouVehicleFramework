@@ -6,8 +6,8 @@ namespace VehicleFramework.Vehicles;
 
 /// <summary>
 /// The framework's part of the mod sidecar file (<see cref="VehicleSystem"/> is its <c>IModSaveData</c>): a JSON object with the number of the
-/// last notice read and the list of the vehicles (a save from before the notices' number is that list alone), each with its definition, pose, riders (by lasting id, seated again at the first step once they are in
-/// the world), ramp, damage, components (each slot's component id, and their items as one container in the engine's format, each in its slot's section), how it stood or moved (wheel compressions, velocity, parked) and its inventory's items (the engine's container format; a storage of several grids
+/// last notice read, whether the world's fuel items were given their charges (<see cref="FuelItems.TopUp"/>; absent in an older save) and the list of the vehicles (a save from before the notices' number is that list alone), each with its definition, pose, riders (by lasting id, seated again at the first step once they are in
+/// the world), ramp, damage, the chassis' own tanks' litres and the tanks' switches, components (each slot's component id, and their items as one container in the engine's format, each in its slot's section; a tank's litres are its item's charges), how it stood or moved (wheel compressions, velocity, parked) and its inventory's items (the engine's container format; a storage of several grids
 /// the first's there and the others' in <c>MoreItems</c>, absent with one). Those on its deck and its cargo are not kept:
 /// they are taken aboard again where they stand.
 /// </summary>
@@ -50,6 +50,22 @@ static class VehicleSave
         public bool Held { get; init; }
         public bool Down { get; init; }
         public float[]? Walk { get; init; }
+        /// <summary>
+        /// The litres in the chassis' own regular and transport tanks (absent: full, and empty); a fuel slot's tank's are its item's charges.
+        /// </summary>
+        public float? OwnFuel { get; init; }
+        public float? OwnCargo { get; init; }
+        /// <summary>
+        /// The litres of all its regular and all its transport tanks in a save of the unreleased pooled fuel (never written now).
+        /// </summary>
+        public float? Fuel { get; init; }
+        public float? FuelCargo { get; init; }
+        /// <summary>
+        /// Its fuel slots whose tank the engine uses, gives fuel and takes fuel (<see cref="FuelTap"/>; absent: as their components say).
+        /// </summary>
+        public string[]? Uses { get; init; }
+        public string[]? Gives { get; init; }
+        public string[]? Takes { get; init; }
     }
 
     /// <summary>
@@ -60,14 +76,21 @@ static class VehicleSave
     /// <summary>
     /// The file as written: the last notice read and the vehicles.
     /// </summary>
-    sealed record File(int Notice, List<Entry> Vehicles);
+    sealed record File(int Notice, List<Entry> Vehicles)
+    {
+        public bool FuelCharges { get; init; }
+    }
 
     /// <summary>
-    /// What a save holds: the number of the last notice read (0: none) and the vehicles, each with its inventory's items as written (null: none).
+    /// What a save holds: the number of the last notice read (0: none), the vehicles, each with its inventory's items as written (null: none),
+    /// and whether its fuel items have their charges.
     /// </summary>
-    public sealed record Saved(int NoticeRead, IReadOnlyList<(SavedVehicle Vehicle, string? Items)> Vehicles);
+    public sealed record Saved(int NoticeRead, IReadOnlyList<(SavedVehicle Vehicle, string? Items)> Vehicles)
+    {
+        public bool FuelCharges { get; init; }
+    }
 
-    public static void Write(Stream stream, IEnumerable<SavedVehicle> vehicles, int noticeRead = 0)
+    public static void Write(Stream stream, IEnumerable<SavedVehicle> vehicles, int noticeRead = 0, bool fuelCharges = true)
     {
         var entries = vehicles.Select(v => new Entry(v.Definition,
             [v.Position.X, v.Position.Y, v.Position.Z, v.Rotation.X, v.Rotation.Y, v.Rotation.Z, v.Rotation.W],
@@ -88,8 +111,13 @@ static class VehicleSave
             Held = v.Held,
             Down = v.Down,
             Walk = v.Walk,
+            OwnFuel = v.OwnFuel,
+            OwnCargo = v.OwnCargo,
+            Uses = v.Uses,
+            Gives = v.Gives,
+            Takes = v.Takes,
         }).ToList();
-        JsonSerializer.Serialize(stream, new File(noticeRead, entries));
+        JsonSerializer.Serialize(stream, new File(noticeRead, entries) { FuelCharges = fuelCharges });
     }
 
     /// <summary>
@@ -102,7 +130,7 @@ static class VehicleSave
         if (root.ValueKind == JsonValueKind.Array) return new Saved(0, [.. Vehicles(root.Deserialize<List<Entry>>() ?? [])]);
 
         var file = root.Deserialize<File>();
-        return new Saved(file?.Notice ?? 0, [.. Vehicles(file?.Vehicles ?? [])]);
+        return new Saved(file?.Notice ?? 0, [.. Vehicles(file?.Vehicles ?? [])]) { FuelCharges = file?.FuelCharges ?? false };
     }
 
     static IEnumerable<(SavedVehicle Vehicle, string? Items)> Vehicles(List<Entry> entries)
@@ -131,6 +159,13 @@ static class VehicleSave
                 Held = e.Held,
                 Down = e.Down,
                 Walk = e.Walk,
+                OwnFuel = e.OwnFuel,
+                OwnCargo = e.OwnCargo,
+                Fuel = e.Fuel,
+                FuelCargo = e.FuelCargo,
+                Uses = e.Uses,
+                Gives = e.Gives,
+                Takes = e.Takes,
             }, e.Items);
         }
     }

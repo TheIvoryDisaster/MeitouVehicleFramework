@@ -5,8 +5,8 @@ namespace VehicleFramework.Vehicles;
 /// sent somewhere and when something aboard asks for electricity (<see cref="VehicleElectrics.Wanted"/>), and stops after standing
 /// for a time of its own (<see cref="IdleFor"/>) with nowhere to go and nothing to supply. A start takes
 /// <see cref="StartSeconds"/> (an air vehicle's <see cref="AirStartSeconds"/>, before its rotor's own run-up), and the vehicle
-/// does not drive until it is over. With nobody driving it stays as it was left, running or not; broken or inoperable
-/// (<see cref="VehicleDefinition.Operable"/>) it is off, and an air vehicle's never stops off the ground. A vehicle that is
+/// does not drive until it is over. With nobody driving it stays as it was left, running or not; broken, inoperable
+/// (<see cref="VehicleDefinition.Operable"/>) or out of fuel (<see cref="Vehicle.Dry"/>) it is off, and an air vehicle's never stops off the ground. A vehicle that is
 /// not driven by an engine runs whenever it is crewed. Saved with the vehicle.
 /// </summary>
 internal static class VehicleEngines
@@ -46,7 +46,7 @@ internal static class VehicleEngines
     public static bool Step(World world, Vehicle v)
     {
         var d = v.Definition;
-        bool works = !v.Broken && d.Operable;
+        bool works = !v.Broken && d.Operable && !v.Dry;
         var driver = works ? v.Driver : CharacterId.None;
         // The driver a loaded vehicle had is not a new one: its engine stays as it was saved.
         bool boarded = !driver.IsNone && driver != v.EngineDriver && !v.EngineResumed;

@@ -90,6 +90,34 @@ public sealed record LeaveVehicleOrder(IReadOnlyList<CharacterId> Characters) : 
 public sealed record RepairVehicleOrder(IReadOnlyList<CharacterId> Characters, VehicleId Vehicle) : OrderCommand;
 
 /// <summary>
+/// Sets a vehicle's fuel to <see cref="Litres"/>: with <see cref="Slot"/> that fuel slot's tank's, no more than it holds, else its regular
+/// tanks' in their order, the chassis' own first (the console's <c>vehicle fuel</c>, a test tool; <see cref="FuelTanks.Fill"/>).
+/// </summary>
+public sealed record SetVehicleFuel(VehicleId Vehicle, float Litres) : SimCommand
+{
+    public string? Slot { get; init; }
+}
+
+/// <summary>
+/// Puts <see cref="Count"/> items of <see cref="Record"/> into a vehicle's storage as a hand does, whatever the storage takes (the console's
+/// <c>vehicle stow</c>, a test tool).
+/// </summary>
+public sealed record StowVehicleItems(VehicleId Vehicle, string Record, int Count) : SimCommand;
+
+/// <summary>
+/// Refuel on a vehicle whose tanks lack fuel they take (<see cref="VehicleRefuels"/>): each character (the selection when none named) not
+/// seated refuels it, its own tanks first and then its fuel cargo, from what it carries, the vehicle's own storage, another standing vehicle's
+/// or a standing vehicle's tanks that give fuel.
+/// </summary>
+public sealed record RefuelVehicleOrder(IReadOnlyList<CharacterId> Characters, VehicleId Vehicle) : OrderCommand;
+
+/// <summary>
+/// The Refuelling job given to each of the player's characters named (the selection when none named; the vehicle menu's Refuel chosen
+/// with Shift held): it refuels every standing vehicle in its range that takes fuel (<see cref="VehicleRefuels"/>).
+/// </summary>
+public sealed record RefuelJobOrder(IReadOnlyList<CharacterId> Characters) : OrderCommand;
+
+/// <summary>
 /// Damage dealt to a vehicle (a mod's explosion, the agent's test): it takes <see cref="Damage"/> as a besieger's blow
 /// does, and breaks when that uses up its health.
 /// </summary>
@@ -185,6 +213,22 @@ public sealed record RemoveComponent(VehicleId Vehicle, string Slot) : SimComman
 /// <param name="Vehicle">The vehicle.</param>
 /// <param name="Off">Off; false: auto.</param>
 public sealed record VehicleLightsOrder(VehicleId Vehicle, bool Off) : SimCommand, IPausedCommand;
+
+/// <summary>
+/// Switches one of a vehicle's fuel slot's tank's switches on or off (Use only on a regular tank) (<see cref="FuelTap"/>, <see cref="Vehicle.Taps"/>): its Fuel tab's tick
+/// buttons, the console's <c>vehicle tap</c>. Taken while paused too.
+/// </summary>
+public sealed record SetFuelTap(VehicleId Vehicle, string Slot, FuelSwitch Switch, bool On) : SimCommand, IPausedCommand;
+
+/// <summary>
+/// One of a tank's three switches (<see cref="FuelTap"/>).
+/// </summary>
+public enum FuelSwitch
+{
+    Use,
+    Gives,
+    Takes,
+}
 
 /// <summary>
 /// Sets what an air vehicle does where it is sent: its menu's mode row. Taken while paused too.

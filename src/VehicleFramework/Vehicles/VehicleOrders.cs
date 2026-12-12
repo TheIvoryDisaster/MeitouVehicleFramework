@@ -104,6 +104,22 @@ internal sealed class VehicleOrders(VehicleSystem vehicles)
             return null;
         }
 
+        if (command is RefuelVehicleOrder refuel)
+        {
+            changed = true;
+            vehicles.Refuels.Order(world, Recipients(world, refuel.Characters), refuel.Vehicle);
+            return null;
+        }
+
+        if (command is RefuelJobOrder refuelling)
+        {
+            changed = true;
+            foreach (var id in Recipients(world, refuelling.Characters))
+                if (world.Characters.TryResolveNext(id, out int slot) && world.Characters.Next[slot].Alive && world.Characters.Cold(slot) is { IsPlayer: true } cold)
+                    Production.PermaJobs.GiveOffered(cold, VehicleRefuels.Type, VehicleRefuels.Site);
+            return null;
+        }
+
         if (command is LeaveVehicleOrder leave)
         {
             changed = true;
@@ -172,6 +188,7 @@ internal sealed class VehicleOrders(VehicleSystem vehicles)
         _boarding.RemoveAll(b => b.Character == id);
         vehicles.Exits.Forget(id);
         vehicles.Repairs.Forget(id);
+        vehicles.Refuels.Forget(world, id);
         if (!world.Characters.TryResolveNext(id, out int slot)) return;
 
         // On a closed deck: the order walks it there, or is dropped.
@@ -204,6 +221,7 @@ internal sealed class VehicleOrders(VehicleSystem vehicles)
             world.Post(Texts.Tr("{1} can't move without: {2}.", d.Text(d.Name), string.Join(", ", d.Missing.Select(s => d.Text(s.Name.Length > 0 ? s.Name : s.Id)))));
         }
         else if (drives && command is MoveOrder && v.Definition.Powerless) world.Post(VehicleSystem.PowerlessText(v.Definition));
+        else if (drives && command is MoveOrder && v.Dry) world.Post(VehicleSystem.DryText(v.Definition, FuelTanks.Of(v).Any(t => FuelTanks.Litres(v, t) > 0)));
         else if (drives && command is MoveOrder)
         {
             if (!moved.Contains(v)) moved.Add(v);   // several of a team told at once

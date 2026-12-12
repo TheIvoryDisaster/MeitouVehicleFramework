@@ -8,8 +8,9 @@ namespace VehicleFramework.Tests.Simulation;
 
 /// <summary>
 /// A world for the simulation tests: flat ground (<see cref="FlatGround"/>), movement for the riders and a <see cref="VehicleSystem"/> over the
-/// test definitions (<see cref="TestVehicles"/>), stepped tick by tick as the game does, without game data (no population data: no items,
-/// no injuries from the game's races).
+/// test definitions (<see cref="TestVehicles"/>), stepped tick by tick as the game does, without game data (no population data: no injuries
+/// from the game's races); the components' items are made from records of their own (<see cref="Records"/>), as the framework's data phase
+/// makes them, so they go through a save as the game's do.
 /// </summary>
 sealed class SimWorld : IDisposable
 {
@@ -35,7 +36,8 @@ sealed class SimWorld : IDisposable
         Walk = new FlatGround(Ground, lakeBed);
         // The crash rolls' purpose is the mod's own in the game: any one does here.
         Vehicles = new VehicleSystem(definitions, new TerrainEnvironment(Walk), null, synchronousPaths: true, data: null, RngPurpose.Spawn, listeners,
-            TestVehicles.Components);
+            TestVehicles.Components, items: Records(definitions.Values.SelectMany(d => d.Slots).Select(s => s.Stock).OfType<ComponentDefinition>()
+                .Concat(TestVehicles.Components.Values)));
         var movement = new MovementSystem(new PathService(Walk, synchronous: true));
         // The game's carrying only where a test asks for it (a body put in a seat).
         Meitou.Simulation.ITickSystem[] systems = carrying
@@ -49,6 +51,26 @@ sealed class SimWorld : IDisposable
         }
 
         World.TellReady(fromSave: save is not null);
+    }
+
+    /// <summary>
+    /// An item factory over an ITEM record for each of <paramref name="components"/>, with the fields the framework's data phase gives it
+    /// (<see cref="VehicleComponents.Describe"/>).
+    /// </summary>
+    internal static Meitou.Simulation.Items.ItemFactory Records(IEnumerable<ComponentDefinition> components)
+    {
+        const uint NewRecord = 0x10;
+        var file = new Meitou.Data.Fcs.FcsFile();
+        foreach (var c in components.DistinctBy(c => c.Id))
+        {
+            var record = new Meitou.Data.Fcs.FcsRecord { StringId = c.Id, Name = c.Name, RecordType = Meitou.Data.Fcs.FcsRecordType.Item, Flags = NewRecord };
+            VehicleComponents.Describe(record, c, shipped: false);
+            file.Records.Add(record);
+        }
+
+        var db = new Meitou.Data.GameDatabase();
+        db.Apply(file, "test.mod");
+        return new Meitou.Simulation.Items.ItemFactory(db, Meitou.Data.Gameplay.GameConstants.Default);
     }
 
     /// <summary>
@@ -104,14 +126,24 @@ sealed class SimWorld : IDisposable
     /// Puts a new item of <paramref name="component"/> (null: nothing) into <paramref name="slot"/> of vehicle <paramref name="id"/>'s
     /// components inventory in place of what is there, as anything that moves items would, and runs the tick that fits the vehicle to it.
     /// </summary>
-    public void Fit(VehicleId id, string slot, ComponentDefinition? component)
+    public void Fit(VehicleId id, string slot, ComponentDefinition? component) =>
+        Swap(id, slot, component is null ? null : VehicleComponents.Item(Vehicles.Factory, component));
+
+    /// <summary>
+    /// Puts <paramref name="item"/> (null: nothing) into <paramref name="slot"/> of vehicle <paramref name="id"/>'s components inventory in place
+    /// of what is there, and runs the tick that fits the vehicle to it; the item that was there (null: none).
+    /// </summary>
+    public Meitou.Simulation.Items.ItemInstance? Swap(VehicleId id, string slot, Meitou.Simulation.Items.ItemInstance? item)
     {
+        Meitou.Simulation.Items.ItemInstance? was = null;
         InTick(_ =>
         {
             var components = Get(id).Components;
+            was = VehicleComponents.In(components, slot);
             components.Items.RemoveAll(i => i.Section == slot);
-            if (component is not null) VehicleComponents.Put(components, slot, VehicleComponents.Item(null, component));
+            if (item is not null) VehicleComponents.Put(components, slot, item);
         });
+        return was;
     }
 
     /// <summary>
@@ -119,7 +151,7 @@ sealed class SimWorld : IDisposable
     /// </summary>
     public Meitou.Simulation.Items.ItemInstance Give(CharacterId character, ComponentDefinition component)
     {
-        var item = VehicleComponents.Item(null, component);
+        var item = VehicleComponents.Item(Vehicles.Factory, component);
         InTick(world => Assert.True(world.Characters.TryResolveNext(character, out int slot) && world.Characters.Cold(slot)!.Inventory!.Add(item)));
         return item;
     }

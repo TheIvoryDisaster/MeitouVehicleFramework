@@ -41,6 +41,27 @@ public enum PowerSource : byte
 }
 
 /// <summary>
+/// A slot whose installed component is a tank (<see cref="VehicleDefinition.FuelSlots"/>): the component's id, the litres it holds of regular
+/// fuel (<see cref="Fuel"/>, which an engine may burn) or of transport fuel (<see cref="Cargo"/>), never both, and the switches it starts
+/// with (<see cref="ComponentDefinition.FuelUsed"/>, <see cref="ComponentDefinition.FuelGives"/>, <see cref="ComponentDefinition.FuelTakes"/>).
+/// Its fuel lies in the component's item (<see cref="FuelTanks"/>).
+/// </summary>
+public sealed record FuelSlot(string Slot, string Component, float Fuel, float Cargo, FuelTap Default)
+{
+    /// <summary>
+    /// The litres it holds, of whichever kind.
+    /// </summary>
+    public float Capacity => Fuel + Cargo;
+}
+
+/// <summary>
+/// A tank's three switches, set by the player per vehicle (<see cref="Vehicle.Taps"/>): <see cref="Use"/>, the engine burns its fuel (a regular
+/// tank's only); <see cref="Gives"/>, workers may take its fuel for other tanks; <see cref="Takes"/>, workers refuel it. With both of the last
+/// two it is refuelled only with spare fuel and never from another tank with both (<see cref="FuelTanks"/>).
+/// </summary>
+public readonly record struct FuelTap(bool Use, bool Gives, bool Takes);
+
+/// <summary>
 /// A ground vehicle's gearing (a gearbox's): no simulated gears, only what they make of the drive. <see cref="TopSpeed"/> caps the
 /// vehicle's top speed (the engine at its fastest in top gear); under <see cref="PullSpeed"/> the drive no longer grows as power over
 /// speed (first gear's: the lower, the harder it pulls from rest and up a slope); <see cref="Gears"/> are heard only.
@@ -637,12 +658,31 @@ public sealed record InventoryDefinition(int Width, int Height)
     /// grids that each fit on a screen. Each is its own container (<see cref="VehicleInventories.Key(VehicleId, int)"/>).
     /// </summary>
     public int Count { get; init; } = 1;
+    /// <summary>
+    /// The only items it takes, by record id (null or empty: any item): a tank of fuel cans, a rack for one kind of goods. The framework puts
+    /// nothing else into it (a refit, a save loaded), and anything else the player drags in is put out beside the vehicle at once
+    /// (<see cref="VehicleFitting.Sync"/>): the engine asks a mod nothing about its container's main grid, so the drop can't be refused.
+    /// </summary>
+    public IReadOnlyList<string>? Only { get; init; }
+    /// <summary>
+    /// How much more a cell holds (1 or more): an item's own stack times it where <see cref="Stacks"/>, else exactly this many of any item
+    /// (rounded down). The engine's storage bonus (<see cref="Items.Inventory.StackBonusMult"/>).
+    /// </summary>
+    public float StackMult { get; init; } = 1;
+
+    /// <summary>
+    /// Whether it takes <paramref name="record"/>'s items (<see cref="Only"/>).
+    /// </summary>
+    public bool Takes(string record) => Only is not { Count: > 0 } || Only.Contains(record);
 
     /// <summary>
     /// What is wrong with it, or null.
     /// </summary>
     internal string? Problem() =>
-        Width > 0 && Height > 0 && Count is >= 1 and <= MostGrids ? null : $"An inventory needs a positive width and height and 1 to {MostGrids} grids.";
+        !(Width > 0 && Height > 0 && Count is >= 1 and <= MostGrids) ? $"An inventory needs a positive width and height and 1 to {MostGrids} grids."
+        : !(StackMult >= 1) || !float.IsFinite(StackMult) ? "An inventory's stack multiplier must be 1 or more."
+        : Only is not null && Only.Any(string.IsNullOrWhiteSpace) ? "An inventory's accepted items need record ids."
+        : null;
 }
 
 /// <summary>
@@ -860,6 +900,36 @@ public sealed record ComponentDefinition(string Id)
     /// </summary>
     public float Generates { get; init; }
     /// <summary>
+    /// The litres of regular fuel it holds (a tank's; 0: none): added to the vehicle's <see cref="VehicleDefinition.FuelCapacity"/>. The fuel
+    /// lies in its item, as a kit's charges (<see cref="FuelTanks"/>): a tank keeps it out of the vehicle and in another one.
+    /// </summary>
+    public float Fuel { get; init; }
+    /// <summary>
+    /// The litres of fuel it carries as cargo (a transport tank's; 0: none; not with <see cref="Fuel"/>): added to the vehicle's
+    /// <see cref="VehicleDefinition.FuelCargoCapacity"/>, which its engine never burns. Kept in its item as <see cref="Fuel"/> is.
+    /// </summary>
+    public float FuelCargo { get; init; }
+    /// <summary>
+    /// Whether any number of workers may pour into and take from the fuel it adds (its <see cref="Fuel"/> or its <see cref="FuelCargo"/>)
+    /// at once, else one at a time: makes that pool of the vehicle shared (<see cref="VehicleDefinition.FuelShared"/>,
+    /// <see cref="VehicleDefinition.FuelCargoShared"/>).
+    /// </summary>
+    public bool FuelShared { get; init; }
+    /// <summary>
+    /// The switches its tank starts with where it is installed (<see cref="FuelTap"/>, <see cref="Vehicle.Taps"/>; the player switches them):
+    /// whether the engine burns its fuel (on by default; a regular tank's only, off makes it a store that workers move fuel out of), whether
+    /// workers may take its fuel for other tanks (off by default; on for a tank meant to be drawn from, such as a transport tank), and whether
+    /// they refuel it (on by default). Only for a tank.
+    /// </summary>
+    public bool FuelUsed { get; init; } = true;
+    public bool FuelGives { get; init; }
+    public bool FuelTakes { get; init; } = true;
+    /// <summary>
+    /// The litres of fuel an engine burns an in-game hour at its full rated power (0: it needs none): added to the vehicle's
+    /// <see cref="VehicleDefinition.Burn"/>. An engine's upgrades change it through its <see cref="Tune"/>.
+    /// </summary>
+    public float Burn { get; init; }
+    /// <summary>
     /// The turret it is (null: none): installed in a slot a seat's mount names (<see cref="TurretSeat.Slot"/>), that seat's rider mans it.
     /// </summary>
     public TurretGun? Turret { get; init; }
@@ -921,6 +991,9 @@ public sealed record ComponentDefinition(string Id)
         if (Width is < 1 or > MaxWidth || Height is < 1 or > MaxHeight) return $"A component's footprint is 1 to {MaxWidth} wide and 1 to {MaxHeight} high.";
         if (!(Weight >= 0) || !float.IsFinite(Weight) || Value < 0 || !(Watts >= 0) || !(Generates >= 0))
             return "A component's weight, value, power and electricity cannot be negative.";
+        if (!(Fuel >= 0) || !float.IsFinite(Fuel) || !(FuelCargo >= 0) || !float.IsFinite(FuelCargo) || !(Burn >= 0) || !float.IsFinite(Burn))
+            return "A component's fuel, fuel cargo and burn cannot be negative.";
+        if (Fuel > 0 && FuelCargo > 0) return "A tank holds regular fuel or transport fuel, not both.";
         if (Seats.Any(s => s.Driver)) return "A component's seat cannot be the driver's.";
         if (Seats.Any(s => s.Turret is { } turret && turret.Problem() is not null || s.Walks && s.Turret is not null))
             return "A turret seat needs its turret's building or its slot, no negative draw, and does not walk.";
@@ -1578,9 +1651,56 @@ public sealed record VehicleDefinition(string Id)
     /// </summary>
     public float DesignLoad { get; init; }
     /// <summary>
-    /// The mass the springs, brakes and buoyancy are set for: <see cref="Mass"/> and <see cref="DesignLoad"/>.
+    /// The mass it is laden with by design, what the springs, brakes, buoyancy and the top speed are set for: <see cref="Mass"/>,
+    /// <see cref="DesignLoad"/> and its tanks full (<see cref="FuelMass"/>).
     /// </summary>
-    public float DesignMass => Mass + DesignLoad;
+    public float DesignMass => Mass + DesignLoad + FuelMass;
+    /// <summary>
+    /// A litre of fuel's mass (kg).
+    /// </summary>
+    public const float FuelDensity = 0.8f;
+    /// <summary>
+    /// The litres of fuel its tanks hold: as the mod gives it, the chassis' own; as a vehicle has it (<see cref="WithInstalled"/>), with
+    /// every installed component's <see cref="ComponentDefinition.Fuel"/>.
+    /// </summary>
+    public float FuelCapacity { get; init; }
+    /// <summary>
+    /// The litres of fuel its engine burns an in-game hour at its full rated power (0: it needs no fuel): as the mod gives it, the
+    /// chassis' own; as a vehicle has it, with every installed component's <see cref="ComponentDefinition.Burn"/>. At idle it burns
+    /// <see cref="VehicleFuel.IdleShare"/> of that, at full load all of it.
+    /// </summary>
+    public float Burn { get; init; }
+    /// <summary>
+    /// The chassis' own multiplier on what its engine burns (1: as the engine's figure).
+    /// </summary>
+    public float FuelUse { get; init; } = 1;
+    /// <summary>
+    /// Whether it needs fuel: an engine's that burns some. Without fuel its engine does not run (<see cref="Vehicle.Dry"/>).
+    /// </summary>
+    public bool Fuelled => Burn > 0 && Power.Source == PowerSource.Engine;
+    /// <summary>
+    /// The mass of its tanks' fuel when they are full (kg).
+    /// </summary>
+    public float FuelMass => FuelCapacity * FuelDensity;
+    /// <summary>
+    /// The litres of fuel it carries as cargo (transport tanks): as the mod gives it, the chassis' own; as a vehicle has it, with every
+    /// installed component's <see cref="ComponentDefinition.FuelCargo"/>. Its engine never burns it, workers refuel it and draw from it as its
+    /// tanks' switches say (<see cref="FuelTanks"/>), and its weight is load, not part of the <see cref="DesignMass"/>.
+    /// </summary>
+    public float FuelCargoCapacity { get; init; }
+    /// <summary>
+    /// Whether any number of workers may pour into and take from its tanks and its fuel cargo at once (else one at a time): as the mod gives
+    /// it, the chassis' own; as a vehicle has it, also true where any installed component that adds to that pool is
+    /// <see cref="ComponentDefinition.FuelShared"/>.
+    /// </summary>
+    public bool FuelShared { get; init; }
+    public bool FuelCargoShared { get; init; }
+    /// <summary>
+    /// The slots whose installed component is a tank, with what it holds and the switches it starts with (as a vehicle has it,
+    /// <see cref="WithInstalled"/>; none as the mod gives it): the tanks the player sets the switches of (<see cref="Vehicle.Taps"/>). The
+    /// chassis' own tank is no slot's and has no item: refuelled, never drawn from, burnt last (<see cref="FuelTanks"/>).
+    /// </summary>
+    public IReadOnlyList<FuelSlot> FuelSlots { get; init; } = [];
     /// <summary>
     /// The centre of mass in the vehicle's space (lower is steadier).
     /// </summary>
@@ -1781,7 +1901,7 @@ public sealed record VehicleDefinition(string Id)
     /// </summary>
     public Gearing? Gearing { get; init; }
     /// <summary>
-    /// The slope (degrees) a ground vehicle's pull from rest must take on dirt with its <see cref="Mass"/> and <see cref="DesignLoad"/>
+    /// The slope (degrees) a ground vehicle's pull from rest must take on dirt with its <see cref="DesignMass"/>
     /// for it to move at all (0: none): its power over its gearing's <see cref="Gearing.PullSpeed"/> against the slope's share of
     /// its weight and its rolling. With less it does not move as fitted (<see cref="Powerless"/>), however slowly it would crawl
     /// on the flat. The ground's grip is not counted: that is the ground's, the same for any engine.
@@ -1804,7 +1924,7 @@ public sealed record VehicleDefinition(string Id)
     /// <summary>
     /// Whether its engine makes no way with what is fitted: it works (<see cref="Operable"/>) but its top speed is none
     /// (<see cref="TopSpeeds.Of"/>: what the components take leaves no power, or a rotor that does not lift what is fitted with the
-    /// <see cref="DesignLoad"/>). Its engine runs, and it takes no move order.
+    /// <see cref="DesignMass"/>). Its engine runs, and it takes no move order.
     /// </summary>
     public bool Powerless => Operable && Power.Source == PowerSource.Engine && !(TopSpeed > 0);
     /// <summary>
@@ -1911,7 +2031,8 @@ public sealed record VehicleDefinition(string Id)
     /// <paramref name="installed"/> (by slot id; a slot not named, or named with what it does not take: empty; what is kept is
     /// <see cref="Kept"/>'s). First what the components are (each tuned by its fittings, <see cref="ComponentDefinition.Tune"/>, and
     /// as its slot has it, <see cref="SlotDefinition.Adapt"/>), the slots in their order: their weights
-    /// added to the mass, their <see cref="ComponentDefinition.Watts"/> to the power, the most powerful one's engine sound, their
+    /// added to the mass, their <see cref="ComponentDefinition.Watts"/> to the power, their <see cref="ComponentDefinition.Fuel"/> and
+    /// <see cref="ComponentDefinition.Burn"/> to the tanks and the burn, the most powerful one's engine sound, their
     /// seats after the vehicle's own, their meshes at the mounts, and the first inventory instead of the vehicle's. Then what
     /// they do, again in the slots' order: each component's <see cref="ComponentDefinition.Apply"/> and its slot's
     /// <see cref="SlotDefinition.Fit"/> and its fittings' <see cref="ComponentDefinition.Apply"/>, or an empty slot's
@@ -1951,6 +2072,15 @@ public sealed record VehicleDefinition(string Id)
                 Parts = [.. d.Parts, .. parts],
                 Inventory = grid ? d.Inventory : component.Inventory ?? bare.Inventory,
                 Mass = d.Mass + component.Weight,
+                FuelCapacity = d.FuelCapacity + component.Fuel,
+                FuelCargoCapacity = d.FuelCargoCapacity + component.FuelCargo,
+                FuelShared = d.FuelShared || component.Fuel > 0 && component.FuelShared,
+                FuelCargoShared = d.FuelCargoShared || component.FuelCargo > 0 && component.FuelShared,
+                FuelSlots = component.Fuel > 0 || component.FuelCargo > 0
+                    ? [.. d.FuelSlots, new FuelSlot(slot.Id, component.Id, component.Fuel, component.FuelCargo,
+                        new FuelTap(component.Fuel > 0 && component.FuelUsed, component.FuelGives, component.FuelTakes))]
+                    : d.FuelSlots,
+                Burn = d.Burn + component.Burn,
                 Power = component.Watts > 0 && d.Power.Source == PowerSource.Engine
                     ? d.Power with { Watts = d.Power.Watts + component.Watts, Generates = d.Power.Generates + component.Generates }
                     : d.Power,
@@ -2209,6 +2339,10 @@ public sealed record VehicleDefinition(string Id)
     {
         if (Inventory?.Problem() is { } inventoryProblem) return inventoryProblem;
         if (!(DesignLoad >= 0)) return "The design load cannot be negative.";
+        if (!(FuelCapacity >= 0) || !float.IsFinite(FuelCapacity) || !(FuelCargoCapacity >= 0) || !float.IsFinite(FuelCargoCapacity) || !(Burn >= 0)
+            || !float.IsFinite(Burn))
+            return "The fuel capacity, the fuel cargo capacity and the burn cannot be negative.";
+        if (!(FuelUse > 0) || !float.IsFinite(FuelUse)) return "The fuel use must be positive.";
         if (EngineSound?.Problem() is { } soundProblem) return soundProblem;
         if (Horn is { } horn && !(horn.Pitch is > 20 and < 4000 && horn.Interval is >= 1 and <= 4 && horn.Harmonics is >= 1 and <= 32 && horn.Reach > 0))
             return "A horn needs a pitch from 20 to 4000 Hz, an interval from 1 to 4, 1 to 32 harmonics and a positive reach.";
