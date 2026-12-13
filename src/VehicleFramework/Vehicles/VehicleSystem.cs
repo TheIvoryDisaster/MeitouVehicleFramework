@@ -178,6 +178,8 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     internal VehicleSpaces Spaces { get; } = new();
     internal VehicleHorns Horns { get; }
     internal VehicleColumns Columns { get; } = new();
+    internal VehicleCombat Combat => _combat ??= new VehicleCombat(this);
+    VehicleCombat? _combat;
     internal FlightWedges Wedges { get; } = new();
     /// <summary>
     /// What stands on the ground far ahead, for the pilots (<see cref="FlightSurvey"/>; made once the environment is there).
@@ -379,7 +381,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
 
         Listeners.Removed(world, id);
         for (int s = 0; s < v.Riders.Length; s++)
-            if (!v.Riders[s].IsNone) VehicleRiders.Leave(world, v, s, world.Characters.TryResolveNext(v.Riders[s], out int slot) ? slot : -1);
+            if (!v.Riders[s].IsNone) VehicleRiders.Leave(world, v, s, world.Characters.TryResolveNext(v.Riders[s], out int slot) ? slot : -1, LeaveReason.Removed);
 
         VehicleDecks.LeaveAll(world, v);
         VehicleCargo.Unload(world, v);
@@ -427,13 +429,18 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     /// <summary>
     /// Puts <paramref name="character"/> out of its seat, beside its vehicle (serial phases); false when it sits in none.
     /// </summary>
-    public bool Unseat(World world, CharacterId character)
+    public bool Unseat(World world, CharacterId character) => Unseat(world, character, LeaveReason.Other);
+
+    /// <summary>
+    /// <see cref="Unseat(World, CharacterId)"/> for <paramref name="why"/>.
+    /// </summary>
+    internal bool Unseat(World world, CharacterId character, LeaveReason why)
     {
         ArgumentNullException.ThrowIfNull(world);
         if (!world.Characters.TryResolveNext(character, out int slot) || world.Characters.Cold(slot)?.Riding is not { } riding) return false;
         if (Find(riding.Vehicle) is not { } v) return false;
 
-        VehicleRiders.Leave(world, v, riding.Seat, slot);
+        VehicleRiders.Leave(world, v, riding.Seat, slot, why);
         return true;
     }
 
@@ -475,8 +482,12 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             else if (command is RemoveVehicle remove) Remove(world, remove.Vehicle);
             else if (command is RampOrder ramp && Find(ramp.Vehicle) is { } rampVehicle) VehicleRamps.Order(world, rampVehicle, ramp.Lower);
             else if (command is VehicleLightsOrder lights && Find(lights.Vehicle) is { } lit) lit.LightsOff = lights.Off;
-            else if (command is FlightModeOrder mode && Find(mode.Vehicle) is { Flight: { } flight }) SetMode(flight, mode.Mode);
-            else if (command is DamageVehicle hit && Find(hit.Vehicle) is { } hurt && hit.Damage > 0) Hurt(world, hurt, hit.Damage);
+            else if (command is FlightModeOrder mode && Find(mode.Vehicle) is { Flight: { } flight } flown)
+            {
+                Combat.Ordered(world, flown, mode.Mode);
+                SetMode(flight, mode.Mode);
+            }
+            else if (command is DamageVehicle hit && Find(hit.Vehicle) is { } hurt && hit.Damage > 0) Hurt(world, hurt, hit.Damage, DamageCause.Command);
             else if (command is SetVehicleFuel fill && Find(fill.Vehicle) is { Destroyed: false } filled && float.IsFinite(fill.Litres))
                 FuelTanks.Fill(filled, fill.Litres, fill.Slot, world.Tick);
             else if (command is SetFuelTap tap && Find(tap.Vehicle) is { Destroyed: false } tapped
@@ -487,6 +498,8 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             else if (command is RecoverVehicle recover && Find(recover.Vehicle) is { } flipped) Recover(world, flipped, recover.At);
             else if (command is PlaceVehicle place && Find(place.Vehicle) is { } placed) Place(placed, place);
             else if (command is ShoveVehicle shove && Find(shove.Vehicle) is { } shoved) Shove(shoved, shove.Velocity);
+            else if (command is SetVehicleCombat combat && Find(combat.Vehicle) is { } fought && CombatSetting.Parse(combat.Setting) is { } setting)
+                Combat.Set(world, fought, setting);
             else if (command is InstallComponent install && Find(install.Vehicle) is { } fitted) VehicleFitting.Install(world, this, _physics!, fitted, install);
             else if (command is RemoveComponent strip && Find(strip.Vehicle) is { } stripped) VehicleFitting.Remove(world, this, _physics!, stripped, strip);
             else if (command is TiltVehicle tilt && Find(tilt.Vehicle) is { } tilted) tilted.Tilt = new VehicleTilt(tilt, tilted.Position, TiltTurn(tilt, tilted));
@@ -595,7 +608,9 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         Spaces.Publish(world, _vehicles, Horns);   // where the bodies ended last tick, for this tick's movement
         if (_vehicles.Count == 0) return;
 
+        long started = CombatTrace.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         Sieges.Step(world);
+        if (CombatTrace.On) CombatTrace.SiegeTime += System.Diagnostics.Stopwatch.GetTimestamp() - started;
         Repairs.Step(world);
         Refuels.Step(world);
 
@@ -606,6 +621,10 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         // An order given up when a search answered: its column stops with it, before the column would take the vehicle out.
         foreach (var v in _vehicles)
             if (v.Route.Failure != RouteFailure.None) GiveUp(world, v);
+
+        started = CombatTrace.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+        Combat.Step(world, _vehicles, v => v.Definition.Medium == VehicleMedium.Ground ? _paths.MapFor(v, _vehicles) : null);
+        if (CombatTrace.On) CombatTrace.AiTime += System.Diagnostics.Stopwatch.GetTimestamp() - started;
 
         foreach (var lost in Columns.Step(world, _paths.Map, _paths.TerrainAt, world.TickSeconds))
             world.Post(Texts.Tr("The convoy stopped: {1} lost its driver.", lost.Definition.Text(lost.Definition.Name)));
@@ -825,9 +844,11 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     void GiveUp(World world, Vehicle v)
     {
         var why = v.Route.Failure;
+        if (CombatTrace.On) CombatTrace.State(world, v, "give-up", why.ToString());
         v.Route.Failure = RouteFailure.None;
         bool convoy = Columns.Cancel(v).Count > 0;
-        if (why == RouteFailure.Cancelled) return;
+        // The combat AI's own near search (a walker's way to open ground) ends unheard: the AI asks again.
+        if (why == RouteFailure.Cancelled || v.Combat is { Engaged: true, Seeking: true }) return;
         if (!world.Characters.TryResolveNext(v.Driver, out int slot) || world.Characters.Cold(slot) is not { IsPlayer: true }) return;
 
         string who = Who(world, v);
@@ -857,15 +878,19 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
 
     /// <summary>
     /// <paramref name="damage"/> taken by <paramref name="v"/>: from <see cref="VehicleDefinition.BrokenAt"/> of its health
-    /// it is broken (<see cref="Break"/>), at all of it destroyed (<see cref="Destroy"/>), at once when one hit takes it there. Serial phases.
+    /// it is broken (<see cref="Break"/>), at all of it destroyed (<see cref="Destroy"/>), at once when one hit takes it there; from
+    /// <paramref name="cause"/>, by <paramref name="by"/> when somebody did it. Serial phases.
     /// </summary>
-    internal void Hurt(World world, Vehicle v, float damage)
+    internal void Hurt(World world, Vehicle v, float damage, DamageCause cause = DamageCause.Other, CharacterId? by = null)
     {
         if (_cheats.Contains(VehicleCheat.NoDamage) || v.Destroyed) return;
 
         float health = v.Definition.Health, before = v.Damage;
         v.Damage = MathF.Min(v.Damage + damage, health);
+        if (CombatTrace.On) CombatTrace.Damage(world, v, v.Damage - before, cause, by);
         if (v.Damage > before) Listeners.Damaged(world, v.Id, v.Damage - before);
+        if (v.Damage > before && by is { IsNone: false } attacker && cause is DamageCause.Bash or DamageCause.Strike or DamageCause.Collateral
+            && Array.IndexOf(v.Riders, attacker) < 0) VehicleCombat.Hurt(world, v);
         if (v.Destroyed) return;   // by a listener's own blow
 
         bool destroyed = v.Damage >= health;
@@ -908,7 +933,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     void Burn(World world, Vehicle v)
     {
         if (v.Broken && !v.Destroyed && v.Definition.Explosion is not null)
-            Hurt(world, v, Vehicle.BurnShare * v.Definition.Health * world.TickSeconds);
+            Hurt(world, v, Vehicle.BurnShare * v.Definition.Health * world.TickSeconds, DamageCause.Burn);
     }
 
     /// <summary>
@@ -983,7 +1008,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         if (d.Walker is not null || d.Wheels.Count == 0)
         {
             float over = WorldWater.Height - (v.Position.Y + MathF.Abs(Vector3.Transform(Vector3.UnitY, v.Rotation).Y) * d.Size.Y / 2);
-            if (over > 0) Hurt(world, v, (CabinFlood + (FloodMost - CabinFlood) * MathF.Min(1, over / (FloodDeepest * d.Size.Y))) * world.TickSeconds);
+            if (over > 0) Hurt(world, v, (CabinFlood + (FloodMost - CabinFlood) * MathF.Min(1, over / (FloodDeepest * d.Size.Y))) * world.TickSeconds, DamageCause.Flood);
             return;
         }
 
@@ -1000,7 +1025,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         if (share < 1) return;
 
         float rate = FloodLeast + (FloodMost - FloodLeast) * (MathF.Min(share, FloodDeepest) - 1) / (FloodDeepest - 1);
-        Hurt(world, v, rate * world.TickSeconds);
+        Hurt(world, v, rate * world.TickSeconds, DamageCause.Flood);
     }
 
     /// <summary>
@@ -1152,14 +1177,16 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             bool gunner = v.Mans(s);
             // One whose list has a job to do elsewhere (not its seat's) gets out for it as for a fight, once it may.
             bool called = seated && !down && cold!.Running is { Source: Ai.TaskSource.Job, Implicit: false } job && job.Row != VehicleSeatJobs.Type;
-            bool leaves = seated && !down && (called || cold!.InCombat && !gunner) && VehicleExits.MayLeave(world, v, s, ordered: false);
+            // Under the combat AI nobody gets out to fight or for a job: the vehicle fights for them.
+            bool leaves = seated && !down && !VehicleCombat.Holds(v) && (called || cold!.InCombat && !gunner) && VehicleExits.MayLeave(world, v, s, ordered: false);
             bool stays = !wrecked && seated && !leaves;
             if (stays) continue;
 
             // Out of one in the air (dead): it falls from its seat.
             int own = found && cold?.Riding?.Vehicle == v.Id ? slot : -1;
-            if (own >= 0 && v.Aloft) Drop(world, v, s, own, cold!);
-            else VehicleRiders.Leave(world, v, s, own);
+            var why = !mine ? LeaveReason.Gone : !seated ? LeaveReason.Down : !leaves ? LeaveReason.Wrecked : called ? LeaveReason.Job : LeaveReason.Fight;
+            if (own >= 0 && v.Aloft) Drop(world, v, s, own, cold!, why);
+            else VehicleRiders.Leave(world, v, s, own, why);
         }
     }
 
@@ -1183,7 +1210,11 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
 
     public void HitResolved(World world, in Combat.CombatHit hit) => Sieges.Collateral(world, hit);
 
-    public void HitLanding(World world, ref Combat.PendingHit hit) => VehicleSieges.Shut(world, ref hit);
+    public void HitLanding(World world, ref Combat.PendingHit hit)
+    {
+        VehicleSieges.Shut(world, ref hit);
+        if (!hit.Cancelled) VehicleRiders.Crossfire(world, ref hit);
+    }
 
     /// <summary>
     /// Whether a fighter may take on a target (the engine's ask, on any thread): not a rider who may not fight where it sits
@@ -1198,9 +1229,9 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     /// The rider of <paramref name="seat"/> leaves an air vehicle in the air: out of its seat and
     /// clear of the frame, beside the body on its seat's side at the seat's height, down for the crashes'
     /// <see cref="CrashDefinition.ThrownSeconds"/>, its ragdoll moving on as the vehicle moved, pushed out from it and up a little (as one
-    /// thrown in a rollover), and hurt by the fall when it lands (<see cref="FlightFalls"/>).
+    /// thrown in a rollover), and hurt by the fall when it lands (<see cref="FlightFalls"/>); <paramref name="why"/> it left.
     /// </summary>
-    internal void Drop(World world, Vehicle v, int seat, int slot, CharacterCold cold)
+    internal void Drop(World world, Vehicle v, int seat, int slot, CharacterCold cold, LeaveReason why)
     {
         var place = v.Definition.Seats[seat];
         float side = place.Side == 0 ? -1 : place.Side;
@@ -1208,7 +1239,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         var away = Vector3.Transform(new Vector3(side, 0, 0), v.Rotation) with { Y = 0 };
         var fling = v.Velocity + (away.LengthSquared() > NoDirectionSquared ? Vector3.Normalize(away) : Vector3.UnitX) * RollPush + new Vector3(0, RollLift, 0);
         var id = world.Characters.IdOf(slot);
-        VehicleRiders.Throw(world, v, seat, slot, cold, at, fling, FlightFalls.Down(world, at, fling.Y, v.Definition.Crashes.ThrownSeconds));
+        VehicleRiders.Throw(world, v, seat, slot, cold, at, fling, FlightFalls.Down(world, at, fling.Y, v.Definition.Crashes.ThrownSeconds), why);
         Falls.Add(world, id, at, fling.Y);
     }
 
@@ -1228,7 +1259,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         var motion = body.Velocity.Linear + Vector3.Cross(body.Velocity.Angular, at - body.Pose.Position);
         var fling = motion + outward * RollPush + new Vector3(0, RollLift, 0);
         Lost(world, v, slot);
-        VehicleRiders.Throw(world, v, seat, slot, cold, at, fling, FlightFalls.Down(world, at, fling.Y, v.Definition.Crashes.ThrownSeconds));
+        VehicleRiders.Throw(world, v, seat, slot, cold, at, fling, FlightFalls.Down(world, at, fling.Y, v.Definition.Crashes.ThrownSeconds), LeaveReason.Thrown);
     }
 
     /// <summary>
@@ -1254,7 +1285,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             var fling = v.Held ? Vector3.Zero : body.Velocity.Linear + Vector3.Cross(body.Velocity.Angular, at - body.Pose.Position);
             Lost(world, v, slot);
             _crashes.Fall(world, v, balance, slot, cold, v.GroundSpeed);
-            VehicleRiders.Throw(world, v, s, slot, cold, at, fling, FlightFalls.Down(world, at, fling.Y, v.Definition.Crashes.ThrownSeconds));
+            VehicleRiders.Throw(world, v, s, slot, cold, at, fling, FlightFalls.Down(world, at, fling.Y, v.Definition.Crashes.ThrownSeconds), LeaveReason.Tip);
         }
     }
 
@@ -1926,6 +1957,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             }
             hasher.Add(v.Route.Goal ?? Vector3.Zero);
             hasher.Add(v.Route.Next);
+            VehicleCombat.Hash(ref hasher, v);
             if (v.Definition.Balance is not null) hasher.Add(v.Down);
             if (v.Walk is { } walk)
             {

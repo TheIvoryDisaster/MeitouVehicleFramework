@@ -8,7 +8,7 @@ namespace VehicleFramework.Vehicles;
 /// <summary>
 /// Attackers swinging at a vehicle to get at those it carries, as a gate's are (Task_BashDoor): a melee attacker
 /// whose target stands on a closed deck it is not on (it cannot swing up through the deck, <see cref="CombatSystem.OtherFloor"/>) or sits
-/// in a seat (not a walking one) walks to the body's side and swings: at the vehicle when the seat is held (<see cref="SeatDefinition.Secured"/>: a
+/// in a seat (not a walking one) runs to the body's side and swings: at the vehicle when the seat is held (<see cref="SeatDefinition.Secured"/>: a
 /// cabin protects its rider), each blow the door's damage off the vehicle's health, and at the rider itself over the side when the seat is open
 /// and within its reach from there (<see cref="Strike"/>; one too deep in the body or too high on it is behind the vehicle too; the body is in the navmesh, so the game's own chase ends beside it, out of a swing's reach of the seat, and gives the
 /// target up), until
@@ -51,7 +51,7 @@ internal sealed class VehicleSieges(VehicleSystem vehicles)
     /// <summary>
     /// The collateral damage noted since the last step, in the order the hits landed.
     /// </summary>
-    readonly List<(VehicleId Vehicle, float Damage)> _collateral = [];
+    readonly List<(VehicleId Vehicle, float Damage, CharacterId By)> _collateral = [];
 
     /// <summary>
     /// A landed hit (<see cref="ICombatHitObserver"/>): when its victim sits in a vehicle's seat (not a walking one), the vehicle takes
@@ -65,18 +65,23 @@ internal sealed class VehicleSieges(VehicleSystem vehicles)
 
         float blunt = hit.Damage.Blunt + hit.Absorbed.Blunt, cut = hit.Damage.Cut + hit.Absorbed.Cut, pierce = hit.Damage.Pierce + hit.Absorbed.Pierce;
         float damage = CollateralShare * MathF.Min(BluntWeight * blunt + CutWeight * cut + pierce, CollateralMost);
-        if (damage > 0) _collateral.Add((v.Id, damage));
+        if (damage > 0) _collateral.Add((v.Id, damage, hit.Attacker));
     }
 
     /// <summary>
-    /// A blow about to land (<see cref="ICombatHitFilter"/>): a melee one struck from a held seat (<see cref="VehicleRiders.ShutIn"/>) does
-    /// not, as its rider is not struck there; a bolt and an open seat's blow go on. Such a rider takes up no melee fight while it
+    /// A blow about to land (<see cref="ICombatHitFilter"/>): a melee one struck from or onto a held seat (<see cref="VehicleRiders.ShutIn"/>)
+    /// does not, a cabin keeps blows out both ways (the besieger's bash on the body goes on); a bolt and an open seat's blow go on. Such a rider takes up no melee fight while it
     /// cannot get out (<see cref="VehicleRiders.MayFight"/>); this is for the swing it still makes (a shooter whose enemy came beside it).
     /// </summary>
     public static void Shut(World world, ref PendingHit hit)
     {
-        if (hit.Source != CombatHitSource.Melee || !world.Characters.TryResolveNext(hit.Attacker, out int slot)) return;
-        if (world.Characters.Cold(slot) is { } cold && VehicleRiders.ShutIn(world, cold)) hit.Cancelled = true;
+        if (hit.Source != CombatHitSource.Melee) return;
+
+        var table = world.Characters;
+        bool striker = table.TryResolveNext(hit.Attacker, out int a) && table.Cold(a) is { } cold && VehicleRiders.ShutIn(world, cold);
+        // Nor onto one: a besieger standing at the body swings at a gunner it targets whenever the gap allows, through the cabin.
+        bool struck = table.TryResolveNext(hit.Victim, out int d) && table.Cold(d) is { } victim && VehicleRiders.ShutIn(world, victim);
+        if (striker || struck) hit.Cancelled = true;
     }
 
     /// <summary>
@@ -87,8 +92,8 @@ internal sealed class VehicleSieges(VehicleSystem vehicles)
     {
         if (world.SystemOf<CombatSystem>() is not { } combat || world.SystemOf<LockSystem>() is not { } locks) return;
 
-        foreach (var (id, damage) in _collateral)
-            if (vehicles.Find(id) is { } hit) vehicles.Hurt(world, hit, damage);
+        foreach (var (id, damage, by) in _collateral)
+            if (vehicles.Find(id) is { } hit) vehicles.Hurt(world, hit, damage, DamageCause.Collateral, by);
         _collateral.Clear();
 
         var table = world.Characters;
@@ -149,7 +154,7 @@ internal sealed class VehicleSieges(VehicleSystem vehicles)
 
     /// <summary>
     /// One besieger's update: it stops when the vehicle is gone, broken or open, it is down or no longer attacking, or its target left the vehicle;
-    /// else it walks to the body's side and, in reach, faces it and swings.
+    /// else it runs to the body's side and, in reach, faces it and swings.
     /// </summary>
     void Besiege(World world, CombatSystem combat, LockSystem locks, int s, CharacterCold c, VehicleId id)
     {
@@ -165,10 +170,13 @@ internal sealed class VehicleSieges(VehicleSystem vehicles)
         var (side, stand, gap) = Side(v, n.Position);
         if (gap > Reach)
         {
+            // It runs at the body as a chaser runs at its target, out of its fight's footwork (whose shuffle would cap it), until in reach.
+            c.CombatRunning = true;
             Walk(world, ref n, c, stand);
             return;
         }
 
+        c.CombatRunning = false;
         Swing(world, combat, locks, v, s, ref n, c, side, target);
     }
 
@@ -199,7 +207,7 @@ internal sealed class VehicleSieges(VehicleSystem vehicles)
     }
 
     /// <summary>
-    /// Sends the besieger to <paramref name="stand"/> when it walks nowhere or its walk's goal is <see cref="Rewalk"/> off it (the vehicle moved),
+    /// Sends the besieger running to <paramref name="stand"/> when it walks nowhere or its walk's goal is <see cref="Rewalk"/> off it (the vehicle moved),
     /// the next look being a check later when a walk ended short.
     /// </summary>
     static void Walk(World world, ref CharacterHot n, CharacterCold c, Vector3 stand)
@@ -210,9 +218,10 @@ internal sealed class VehicleSieges(VehicleSystem vehicles)
         if (!walking && c.BashTime < 0 && world.Tick % CheckTicks != 0) return;
 
         n.Goal = goal;
-        n.Mode = c.RunSpeed;
+        n.Mode = SpeedMode.Free;   // a chase's run (the engine's pursuit asks the same), not the character's own walk
         n.Flags |= (ushort)MoveFlags.NeedPath;
         c.BashTime = -1;
+        if (CombatTrace.On) CombatTrace.Walks++;
     }
 
     /// <summary>
@@ -242,7 +251,7 @@ internal sealed class VehicleSieges(VehicleSystem vehicles)
 
         float damage = packet is var (cut, blunt, animal) ? LockSystem.BlowDamage(cut, blunt, animal) : BareBlow;
         world.Floaters?.Enqueue(Floater.BuildingHit(side, (int)damage));
-        vehicles.Hurt(world, v, damage);
+        vehicles.Hurt(world, v, damage, DamageCause.Bash, world.Characters.IdOf(s));
     }
 
     /// <summary>
@@ -272,7 +281,8 @@ internal sealed class VehicleSieges(VehicleSystem vehicles)
 
         bool death = VehicleInjuries.Hurt(world, vehicles.Data, rider, cold, new Meitou.Simulation.Bodies.HitDamage(cut, blunt, 0), 1, 0);
         combat.ModBlow(world, attacker, rider, death);
-        vehicles.Hurt(world, v, CollateralShare * MathF.Min(BluntWeight * blunt + CutWeight * cut, CollateralMost));
+        if (CombatTrace.On) CombatTrace.Strike(world, v, attacker, rider, cut + blunt, death);
+        vehicles.Hurt(world, v, CollateralShare * MathF.Min(BluntWeight * blunt + CutWeight * cut, CollateralMost), DamageCause.Strike, world.Characters.IdOf(attacker));
     }
 
     /// <summary>

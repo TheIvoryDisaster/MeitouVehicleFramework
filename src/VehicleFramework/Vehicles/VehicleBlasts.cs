@@ -139,7 +139,7 @@ internal sealed class VehicleBlasts(PopulationData? data, RngPurpose rolls)
             float turn = Roll(world, key, 2) * MathF.Tau, rise = (RiseLeast + RiseSpread * Roll(world, key, 3)) * MathF.PI / 180;
             var fling = before + new Vector3(MathF.Cos(rise) * MathF.Cos(turn), MathF.Sin(rise), MathF.Cos(rise) * MathF.Sin(turn))
                 * (blast.Fling * (ForceLeast + ForceSpread * Roll(world, key, 4)));
-            VehicleRiders.Throw(world, v, s, slot, cold, at, fling, FlightFalls.Down(world, at, fling.Y, d.Crashes.ThrownSeconds));
+            VehicleRiders.Throw(world, v, s, slot, cold, at, fling, FlightFalls.Down(world, at, fling.Y, d.Crashes.ThrownSeconds), LeaveReason.Blast);
             system.Falls.Add(world, id, at, fling.Y);
         }
 
@@ -206,7 +206,7 @@ internal sealed class VehicleBlasts(PopulationData? data, RngPurpose rolls)
 
             system.Loose(world, other);
             Push(physics, other, nearest, Away(world, (ulong)other.Id.Value, other.Position, point), impulse * share * OtherPush, blast.MaxSpeed * share);
-            system.Hurt(world, other, blast.Damage * share);
+            system.Hurt(world, other, blast.Damage * share, DamageCause.Blast);
         }
     }
 
@@ -238,6 +238,7 @@ internal sealed class VehicleBlasts(PopulationData? data, RngPurpose rolls)
     void Injure(World world, int slot, CharacterCold cold, BlastDefinition blast, float share, ulong key, float seconds)
     {
         var damage = new HitDamage(blast.Cut * share * (InjuryLeast + Roll(world, key, 0)), blast.Blunt * share * (InjuryLeast + Roll(world, key, 1)), 0);
+        if (CombatTrace.On) CombatTrace.Harmed(world, slot, CombatTrace.Harm.Blast);
         VehicleInjuries.Hurt(world, data, slot, cold, damage, blast.Parts, seconds);
     }
 

@@ -122,6 +122,8 @@ internal sealed class VehicleCollisions(PopulationData? data)
         body.ApplyImpulse(-normal * exchange, Vector3.Zero);
         float momentum = MathF.Min(mass, impacts.HeavyMass) * MathF.Max(push, impacts.MinSpeed);
         bool death = Hurt(world, slot, cold, momentum / CharacterImpacts.ReferenceMomentum, impacts);
+        if (CombatTrace.On)
+            CombatTrace.Impact(world, v, slot, CombatTrace.Part.Body, push, exchange / mass, (impacts.Cut + impacts.Blunt) * momentum / CharacterImpacts.ReferenceMomentum, death, body.Velocity.Linear.Length());
         Blame(world, v, slot, death);
     }
 

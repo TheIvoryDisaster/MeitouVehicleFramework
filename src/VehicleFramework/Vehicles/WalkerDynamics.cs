@@ -472,7 +472,7 @@ internal static class WalkerDynamics
         }
 
         var forward = Level(frame.Forward);
-        if (v.Destroyed) Disturb(walk, 1, forward);
+        if (v.Destroyed) Disturb(walk, 1, forward, Drain.Destroyed);
         walk.Balance = MathF.Max(0, walk.Balance - walker.Recovery * dt);
         Knocked(v, walker, walk, frame, forward);
         if (walk.Balance >= 1)
@@ -502,13 +502,20 @@ internal static class WalkerDynamics
     static Vector2 Level(Vector3 v) => new Vector2(v.X, v.Z) is var flat && flat.LengthSquared() > 1e-8f ? Vector2.Normalize(flat) : Vector2.UnitY;
 
     /// <summary>
-    /// Costs <paramref name="walk"/> <paramref name="amount"/> of its balance, thrown <paramref name="toward"/> (level).
+    /// What cost a walker balance, for the trace: a knock on the body (a blow, a leg's push back off whoever it struck, a collision), a twist,
+    /// a standing leg torn off its footing, bad footing, being destroyed.
     /// </summary>
-    static void Disturb(WalkState walk, float amount, Vector2 toward)
+    internal enum Drain { Knock, Spin, Torn, Footing, Destroyed, Count }
+
+    /// <summary>
+    /// Costs <paramref name="walk"/> <paramref name="amount"/> of its balance, thrown <paramref name="toward"/> (level), for <paramref name="why"/>.
+    /// </summary>
+    static void Disturb(WalkState walk, float amount, Vector2 toward, Drain why)
     {
         if (!(amount > 0)) return;
 
         walk.Balance += amount;
+        walk.Drained[(int)why] += amount;
         if (toward.LengthSquared() > 1e-8f) walk.Toward = Vector2.Normalize(toward);
     }
 
@@ -523,7 +530,7 @@ internal static class WalkerDynamics
         if (MathF.Abs(spin) > SpinNoise)
         {
             walk.Turn += spin * SpinTake;
-            Disturb(walk, MathF.Abs(spin) / SpinKnock, Vector2.Zero);
+            Disturb(walk, MathF.Abs(spin) / SpinKnock, Vector2.Zero, Drain.Spin);
         }
 
         var knock = new Vector2(frame.Velocity.Linear.X - walk.Set.X, frame.Velocity.Linear.Z - walk.Set.Z);
@@ -535,7 +542,7 @@ internal static class WalkerDynamics
         if (before * after < 0) after = 0;
         walk.Speed = Math.Clamp(after, -top, top);
         walk.Stagger += knock - forward * (walk.Speed - before);
-        Disturb(walk, size / walker.KnockSpeed, knock);
+        Disturb(walk, size / walker.KnockSpeed, knock, Drain.Knock);
     }
 
     /// <summary>
@@ -1300,7 +1307,7 @@ internal static class WalkerDynamics
                         caught = true;
                     }
 
-                    if (!caught) Disturb(walk, MissCost, Way);
+                    if (!caught) Disturb(walk, MissCost, Way, Drain.Torn);
                 }
             }
         }
@@ -1715,7 +1722,7 @@ internal static class WalkerDynamics
         {
             if (walk.Legs.Length < 4)
             {
-                Disturb(walk, amount, toward);
+                Disturb(walk, amount, toward, Drain.Footing);
                 return;
             }
 
@@ -1729,13 +1736,13 @@ internal static class WalkerDynamics
                 held = walker.Legs[k].Hip.X * walker.Legs[i].Hip.X > 0 && (walk.Legs[k].Planted || walk.Legs[k].Swings);
             if (!held)
             {
-                Disturb(walk, 1, toward);
+                Disturb(walk, 1, toward, Drain.Footing);
                 return;
             }
 
             // As many legs as step together but one may be in trouble for nothing (one of four, two of six).
             int free = walk.Legs.Length / 2 - 1;
-            if (others >= free) Disturb(walk, others == free ? amount * TwoLegs : 1, toward);
+            if (others >= free) Disturb(walk, others == free ? amount * TwoLegs : 1, toward, Drain.Footing);
         }
 
         TopHit? GroundAt(Vector3 point, float over) => physics.Floor(point.X, point.Z, over, v.Id.Value);

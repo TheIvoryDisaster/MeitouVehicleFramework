@@ -111,6 +111,13 @@ internal static class VehicleConvoys
             (v.SpeedCap, v.SoftCap) = (float.MaxValue, false);
             if (v.Route.Goal is null || DriverOf(world, v) is not { } cold) continue;
 
+            // The combat AI keeps to no speed mode nor convoy (VehicleCombat): only to those who walk with it.
+            if (v.Route.Tactic is not null)
+            {
+                v.SpeedCap = Legs(world, v);
+                continue;
+            }
+
             if (cold.IsPlayer && columns.Cap(v) is { } column) (v.SpeedCap, v.SoftCap) = (column, true);
             // A wedge keeps its own together (FlightWedges): group speed adds nothing to it.
             else if (cold.IsPlayer && !(cold.RunSpeed == SpeedMode.Group && wedges.Of(v) is not null)) v.SpeedCap = ModeCap(world, v, cold, groups);

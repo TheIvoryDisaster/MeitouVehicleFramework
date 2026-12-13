@@ -219,7 +219,7 @@ public class RiderTests
         Assert.False(Lands(sim, held, foe, Meitou.Simulation.Combat.CombatHitSource.Melee));
         Assert.True(Lands(sim, held, foe, Meitou.Simulation.Combat.CombatHitSource.Projectile));
         Assert.True(Lands(sim, open, foe, Meitou.Simulation.Combat.CombatHitSource.Melee));
-        Assert.True(Lands(sim, foe, held, Meitou.Simulation.Combat.CombatHitSource.Melee));
+        Assert.False(Lands(sim, foe, held, Meitou.Simulation.Combat.CombatHitSource.Melee));   // nor takes one
     }
 
     /// <summary>

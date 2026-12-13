@@ -113,7 +113,7 @@ internal sealed class VehicleCrashes(PopulationData? data, RngPurpose rolls)
             float share = excess / crash.BreakSpeed;
             // The energy grows with the mass: a vehicle laden past its design load takes more, a light one less.
             // At the break speed it breaks: the damage that leaves it broken.
-            system.Hurt(world, v, v.Definition.BrokenAt * v.Definition.Health * share * share * v.Mass / v.Definition.DesignMass);
+            system.Hurt(world, v, v.Definition.BrokenAt * v.Definition.Health * share * share * v.Mass / v.Definition.DesignMass, DamageCause.Crash);
         }
 
         if (peak >= crash.RiderMinG) Jolt(world, v, (peak - crash.RiderMinG) / (crash.RiderFullG - crash.RiderMinG), before);
@@ -132,7 +132,7 @@ internal sealed class VehicleCrashes(PopulationData? data, RngPurpose rolls)
             if (v.Definition.Seats[s].Secured || !table.TryResolveNext(v.Riders[s], out int slot)) continue;
             if (table.Cold(slot) is not { Medical.Incapacitated: true } cold) continue;
 
-            if (Roll(world, v.Riders[s], 3) < LimpChanceLeast + (1 - LimpChanceLeast) * Math.Clamp(share, 0, 1)) ThrowOut(world, v, s, slot, cold, before);
+            if (Roll(world, v.Riders[s], 3) < LimpChanceLeast + (1 - LimpChanceLeast) * Math.Clamp(share, 0, 1)) ThrowOut(world, v, s, slot, cold, before, LeaveReason.Shake);
         }
     }
 
@@ -151,7 +151,7 @@ internal sealed class VehicleCrashes(PopulationData? data, RngPurpose rolls)
             bool open = !v.Definition.Seats[s].Secured, down = cold.Medical is { Incapacitated: true };
             // One who is down is thrown from an open seat and stays in a held one (where a seat keeps one who is down at all).
             if (down && (open || !VehicleRiders.KeepsDown(v, s)) || open && Roll(world, v.Riders[s], 3) < MathF.Min(1, share))
-                ThrowOut(world, v, s, slot, cold, before);
+                ThrowOut(world, v, s, slot, cold, before, LeaveReason.Jolt);
         }
 
         foreach (var id in v.Aboard.ToArray())
@@ -174,7 +174,10 @@ internal sealed class VehicleCrashes(PopulationData? data, RngPurpose rolls)
         if (Roll(world, id, 0) >= HurtChanceLeast + HurtChanceSpread * MathF.Min(1, share)) return;
 
         float blunt = v.Definition.Crashes.RiderBlunt * MathF.Min(MaxShare, share) * (BluntLeast + Roll(world, id, 2));
-        if (blunt > 0) VehicleInjuries.Hurt(world, data, slot, cold, new HitDamage(0, blunt, 0), 2, 0);
+        if (blunt <= 0) return;
+
+        if (CombatTrace.On) CombatTrace.Harmed(world, slot, CombatTrace.Harm.Crash);
+        VehicleInjuries.Hurt(world, data, slot, cold, new HitDamage(0, blunt, 0), 2, 0);
     }
 
     /// <summary>
@@ -192,7 +195,7 @@ internal sealed class VehicleCrashes(PopulationData? data, RngPurpose rolls)
     /// over the body (its seat lifted by the body's height: not its exit beside it, which in a head-on hit lies against or in what was hit), down
     /// for <see cref="CrashDefinition.ThrownSeconds"/> at least, flung on at <paramref name="before"/> once its ragdoll starts.
     /// </summary>
-    static void ThrowOut(World world, Vehicle v, int seat, int slot, CharacterCold cold, Vector3 before)
+    static void ThrowOut(World world, Vehicle v, int seat, int slot, CharacterCold cold, Vector3 before, LeaveReason why)
     {
         var place = v.Definition.Seats[seat];
         // An air vehicle's frame has a rotor over it and nothing beside its seat: its rider goes out by the seat's side.
@@ -200,7 +203,7 @@ internal sealed class VehicleCrashes(PopulationData? data, RngPurpose rolls)
             : place.Position with { X = (place.Side == 0 ? -1 : place.Side) * (v.Definition.Size.X / 2 + AirThrowClearance) };
         var at = v.Position + Vector3.Transform(over, v.Rotation);
         world.SystemOf<VehicleSystem>()?.Lost(world, v, slot);
-        VehicleRiders.Throw(world, v, seat, slot, cold, at, before, FlightFalls.Down(world, at, before.Y, v.Definition.Crashes.ThrownSeconds));
+        VehicleRiders.Throw(world, v, seat, slot, cold, at, before, FlightFalls.Down(world, at, before.Y, v.Definition.Crashes.ThrownSeconds), why);
     }
 
     /// <summary>

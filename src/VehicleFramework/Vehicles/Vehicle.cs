@@ -303,6 +303,10 @@ internal sealed class Vehicle(VehicleId id, VehicleDefinition definition, BodyHa
     public List<CharacterId> Aboard { get; } = [];
     public VehicleRoute Route { get; } = new();
     /// <summary>
+    /// The combat AI's state (<see cref="VehicleCombat"/>; null until it first looked round the vehicle). Not saved.
+    /// </summary>
+    internal CombatState? Combat;
+    /// <summary>
     /// The origin and turn at the end of the last step (what is published and what the riders follow).
     /// </summary>
     public Vector3 Position;
@@ -697,12 +701,46 @@ internal sealed class VehicleRoute
     /// Why the driver gave its order up this tick (<see cref="VehicleSystem"/> tells the player and clears it).
     /// </summary>
     public RouteFailure Failure;
+    /// <summary>
+    /// The combat AI's steer (<see cref="VehicleCombat"/>): <see cref="Goal"/> is its point, driven straight at as direct control is, at the
+    /// speed it gives (<see cref="VehicleDriver.Tactical"/>); no search, no arrival. Null: not the AI's.
+    /// </summary>
+    public TacticalSteer? Tactic;
+
+    /// <summary>
+    /// Sets the combat AI's point and how it is driven (<see cref="Tactic"/>), the rest of the route dropped when it was not the AI's already.
+    /// </summary>
+    public void Steer(Vector3 point, TacticalSteer steer)
+    {
+        if (Tactic is null) Set(null);
+        (Goal, Tactic) = (point, steer);
+    }
+
+    /// <summary>
+    /// Sets the combat AI's point to be reached by near searches (<see cref="Chase"/>) and followed as a path: a new route when it was not one
+    /// already, else the point moved on once it moved further than <paramref name="moved"/>. Lenient: a way that gets nowhere ends without a
+    /// failure.
+    /// </summary>
+    public void Seek(Vector3 point, float moved)
+    {
+        if (Tactic is not null || Chase is not { } chased)
+        {
+            Set(point);
+            (Chase, Lenient) = (point, true);
+            return;
+        }
+
+        if (Vector3.Distance(chased, point) <= moved) return;
+
+        (Goal, Chase, Stale) = (point, point, Path.Count > 0);
+    }
 
     /// <summary>
     /// Sets a new goal (null: none) and drops the old path and the order's stages.
     /// </summary>
     public void Set(Vector3? goal)
     {
+        Tactic = null;
         (Goal, Path, Next, Request, Stuck, Reversing, Retries, Backing, Escape) = (goal, [], 0, 0, 0, 0, 0, false, -1);
         (Final, Forced, Lane, Stale, Asked, Steering, Steered) = (null, 0, null, false, null, false, 0);
         (Partial, Beyond, Costs, Fails, StuckAt, Blocked) = (false, 0, [], 0, null, null);

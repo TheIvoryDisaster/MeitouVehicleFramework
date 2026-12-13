@@ -934,6 +934,11 @@ public sealed record ComponentDefinition(string Id)
     /// </summary>
     public TurretGun? Turret { get; init; }
     /// <summary>
+    /// Whether it is armour: a vehicle with it installed is <see cref="VehicleDefinition.Armoured"/>. What it adds to the health is its
+    /// <see cref="Apply"/>'s.
+    /// </summary>
+    public bool Armour { get; init; }
+    /// <summary>
     /// The seats it adds after the vehicle's own, in the mount's space; none is a driver's.
     /// </summary>
     public IReadOnlyList<SeatDefinition> Seats { get; init; } = [];
@@ -1783,6 +1788,11 @@ public sealed record VehicleDefinition(string Id)
     /// </summary>
     public float Health { get; init; } = 1000;
     /// <summary>
+    /// Whether the body is armoured: built so, or as a vehicle has it, with a component that is armour installed (<see cref="ComponentDefinition.Armour"/>).
+    /// The combat AI drives an armoured ground vehicle into its enemies (<see cref="CombatChoice"/>).
+    /// </summary>
+    public bool Armoured { get; init; }
+    /// <summary>
     /// The body's other solid boxes (a cabin), besides the main one.
     /// </summary>
     public IReadOnlyList<BodyBox> Boxes { get; init; } = [];
@@ -2086,6 +2096,7 @@ public sealed record VehicleDefinition(string Id)
                     : d.Power,
                 EngineSound = heard ? component.Sound : d.EngineSound,
                 Gearing = component.Gearing ?? d.Gearing,
+                Armoured = d.Armoured || component.Armour,
             };
             grid |= component.Inventory is not null;
         }

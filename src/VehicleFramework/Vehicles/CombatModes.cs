@@ -1,0 +1,136 @@
+namespace VehicleFramework.Vehicles;
+
+/// <summary>
+/// What the combat AI does with a vehicle in a fight (<see cref="VehicleCombat"/>). Ground: <see cref="GroundAssault"/> drives through its
+/// enemies, <see cref="GroundRange"/> keeps them where its turrets reach and their blows don't, <see cref="GroundEvade"/> gets away. A walker's
+/// modes are the same on legs, minding its balance (<see cref="GroundTactics.Plan"/>). Air (<see cref="AirTactics"/>): <see cref="AirAssault"/>
+/// circles low and close round what hurts it, <see cref="AirRange"/> circles high and out of the shooters' reach, <see cref="AirEvade"/> gets away.
+/// </summary>
+internal enum CombatMode : byte
+{
+    None,
+    GroundAssault,
+    GroundRange,
+    GroundEvade,
+    AirAssault,
+    AirRange,
+    AirEvade,
+    MechAssault,
+    MechRange,
+    MechEvade,
+}
+
+/// <summary>
+/// What a combat mode is doing at the moment, for the trace and the hash.
+/// </summary>
+internal enum CombatIntent : byte
+{
+    None,
+    /// <summary>
+    /// Running at enemies to drive over them.
+    /// </summary>
+    Charge,
+    /// <summary>
+    /// Out past a pass, going on before it turns for the next.
+    /// </summary>
+    Break,
+    /// <summary>
+    /// Turning toward the next target outside the crowd.
+    /// </summary>
+    Turn,
+    /// <summary>
+    /// Keeping its distance from the enemies, its gunners at work.
+    /// </summary>
+    Kite,
+    /// <summary>
+    /// Closing in to bring its turrets within reach.
+    /// </summary>
+    Close,
+    /// <summary>
+    /// Getting away.
+    /// </summary>
+    Flee,
+    /// <summary>
+    /// Backing out of what stopped it.
+    /// </summary>
+    Unstick,
+    /// <summary>
+    /// Drawing the pursuit out to open ground, where it strings out behind by its runners' speeds.
+    /// </summary>
+    DrawOut,
+    /// <summary>
+    /// Out of a crowd that slowed it, by the open way out (backing counts).
+    /// </summary>
+    BreakOut,
+    /// <summary>
+    /// Turning wide in the open to face the pursuit for the next pass.
+    /// </summary>
+    ComeRound,
+    /// <summary>
+    /// A walker getting its balance back: out of the crowd at an easy pace.
+    /// </summary>
+    Steady,
+    /// <summary>
+    /// A walker on closed ground, or boxed in by it, finding its way back to open ground.
+    /// </summary>
+    Regain,
+    /// <summary>
+    /// A walker going to the open area its fight is laid in.
+    /// </summary>
+    Gather,
+    /// <summary>
+    /// Circling a point in the air, a side's guns toward it.
+    /// </summary>
+    Orbit,
+}
+
+/// <summary>
+/// How the combat AI's point is driven (<see cref="VehicleRoute.Tactic"/>): the speed it asks for (units per second; 0 stops it) and whether it
+/// backs to the point.
+/// </summary>
+internal readonly record struct TacticalSteer(float Speed, bool Reverse);
+
+/// <summary>
+/// A mode's choice for the next moments: the point it steers at (world x, z), how fast, backing or not, and what it is doing; for an air
+/// vehicle the height it keeps over the ground (units; <see cref="FlightTactic"/>); with <paramref name="Seek"/> the point is reached by a near
+/// search and followed as a path, not steered at straight.
+/// </summary>
+internal readonly record struct CombatPlan(System.Numerics.Vector2 Point, float Speed, bool Reverse, CombatIntent Intent, float Height = 0,
+    bool Seek = false);
+
+/// <summary>
+/// The combat AI's setting for one vehicle (the dev console's <c>vehicle combat</c>): its own choice, never, or always the given mode while it
+/// fights.
+/// </summary>
+internal readonly record struct CombatSetting(bool Off, CombatMode Forced)
+{
+    public static readonly CombatSetting Auto = new(false, CombatMode.None);
+
+    /// <summary>
+    /// The setting a console word names (<c>auto</c>, <c>off</c>, or a mode as the trace writes it: <c>ground_evade</c>); null for none.
+    /// </summary>
+    public static CombatSetting? Parse(string word) => word switch
+    {
+        "auto" => Auto,
+        "off" => new CombatSetting(true, CombatMode.None),
+        _ => Enum.GetValues<CombatMode>().Where(m => m != CombatMode.None && Name(m) == word).Select(m => (CombatSetting?)new CombatSetting(false, m))
+            .FirstOrDefault(),
+    };
+
+    /// <summary>
+    /// A mode as the trace and the console write it (<c>ground_assault</c>).
+    /// </summary>
+    public static string Name(CombatMode mode) => mode switch
+    {
+        CombatMode.None => "none",
+        CombatMode.GroundAssault => "ground_assault",
+        CombatMode.GroundRange => "ground_range",
+        CombatMode.GroundEvade => "ground_evade",
+        CombatMode.AirAssault => "air_assault",
+        CombatMode.AirRange => "air_range",
+        CombatMode.AirEvade => "air_evade",
+        CombatMode.MechAssault => "mech_assault",
+        CombatMode.MechRange => "mech_range",
+        _ => "mech_evade",
+    };
+}

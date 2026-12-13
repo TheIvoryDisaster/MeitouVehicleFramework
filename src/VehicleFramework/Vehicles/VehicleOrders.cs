@@ -163,13 +163,13 @@ internal sealed class VehicleOrders(VehicleSystem vehicles)
         // Not off a deck: its rider waits for the landing, as for any other order.
         if (v is { Aloft: true, Definition.Deck: null })
         {
-            vehicles.Drop(world, v, riding!.Seat, slot, table.Cold(slot)!);
+            vehicles.Drop(world, v, riding!.Seat, slot, table.Cold(slot)!, LeaveReason.Order);
             return;
         }
 
         if (v is null || VehicleExits.MayLeave(world, v, riding!.Seat, ordered: true))
         {
-            vehicles.Unseat(world, id);
+            vehicles.Unseat(world, id, LeaveReason.Order);
             return;
         }
 
@@ -225,13 +225,18 @@ internal sealed class VehicleOrders(VehicleSystem vehicles)
         else if (drives && command is MoveOrder)
         {
             if (!moved.Contains(v)) moved.Add(v);   // several of a team told at once
+            vehicles.Combat.Ordered(world, v);
         }
-        else if (drives && command is StopCommand) v.Route.Set(null);
+        else if (drives && command is StopCommand)
+        {
+            v.Route.Set(null);
+            vehicles.Combat.Ordered(world, v);
+        }
         else if (!VehicleExits.MayLeave(world, v, seat.Seat, ordered: true) && !led)
             vehicles.Exits.Hold(world, id, v, OrderGiver.With(command, [id]));
         else if (!led)
         {
-            VehicleRiders.Leave(world, v, seat.Seat, slot);
+            VehicleRiders.Leave(world, v, seat.Seat, slot, LeaveReason.Order);
             return;
         }
 
@@ -267,7 +272,7 @@ internal sealed class VehicleOrders(VehicleSystem vehicles)
                 continue;
             }
 
-            if (cold.Riding is { } other && vehicles.Find(other.Vehicle) is { } old) VehicleRiders.Leave(world, old, other.Seat, slot);
+            if (cold.Riding is { } other && vehicles.Find(other.Vehicle) is { } old) VehicleRiders.Leave(world, old, other.Seat, slot, LeaveReason.Reseat);
             // A passenger of another deck stays on it, unless the vehicle is parked on that deck: it walks to it there.
             var deck = cold.Deck is { } place && place.Vehicle != v.Id ? vehicles.Find(place.Vehicle) : null;
             if (cold.Deck is { } aboard && aboard.Vehicle != v.Id && v.Carrier?.Vehicle != deck?.Id) continue;

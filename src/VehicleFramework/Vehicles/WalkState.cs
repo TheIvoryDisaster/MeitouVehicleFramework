@@ -155,6 +155,11 @@ internal sealed class WalkState(int legs)
     /// </summary>
     public float Balance;
     /// <summary>
+    /// The balance lost since the trace last read it, by what cost it (<see cref="WalkerDynamics.Drain"/>): diagnostics only, neither saved
+    /// nor hashed.
+    /// </summary>
+    public readonly float[] Drained = new float[(int)WalkerDynamics.Drain.Count];
+    /// <summary>
     /// Which way it was last thrown (world, level; unit or zero): the way it falls.
     /// </summary>
     public Vector2 Toward;

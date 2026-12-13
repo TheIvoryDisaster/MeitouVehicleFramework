@@ -189,6 +189,8 @@ internal static class VehicleDriver
         var route = v.Route;
         route.SinceOrder += dt;
         route.SinceAsk += dt;
+        if (route.Tactic is { } tactic && route.Goal is { } point) return Tactical(v, route, point, tactic, dt);
+
         bool water = v.Definition.Medium == VehicleMedium.Water;
         // A column's follower is done when its column says so (it closes up behind the one ahead).
         bool following = route.Trailing || route.Chase is not null;
@@ -326,6 +328,59 @@ internal static class VehicleDriver
         float hold = wanted > StuckSpeed ? Climbing(v, speed, way) : 0;
         float throttle = Math.Clamp(hold + (wanted - speed) * Gain(hull, wanted >= d.TopSpeed && StopSpeed(v, far, way) >= d.TopSpeed), 0, 1);
         float brake = hull ? Math.Clamp((speed - wanted - SlopeBand) * BrakeGain, 0, 1) : Brake(v, speed, wanted, way);
+        route.Stall = MathF.Abs(v.Speed) < StuckSpeed && wanted > StuckSpeed && brake <= 0 ? route.Stall + dt : 0;
+        throttle = MathF.Max(throttle, MathF.Min(1, route.Stall * StallGain));
+        return new DriveInput(brake > 0 ? 0 : way * throttle, brake, steer);
+    }
+
+    /// <summary>
+    /// The combat AI's steer (<see cref="VehicleRoute.Tactic"/>): as <see cref="Direct"/>, straight at <paramref name="goal"/>, but at the speed
+    /// the AI asks for whatever the distance, ahead or backing as it says (a skid-steered one turns on the spot for a point far off its nose, a
+    /// car turns round at <see cref="TurningSpeed"/>). No path, no arrival: the AI owns the point and its own stuck handling.
+    /// </summary>
+    internal static DriveInput Tactical(Vehicle v, VehicleRoute route, Vector3 goal, TacticalSteer tactic, float dt)
+    {
+        var d = v.Definition;
+        (route.Reversing, route.Swing, route.Stuck, route.Backing) = (0, 0, 0, tactic.Reverse);
+        var at = Flat(v.Position);
+        var to = Flat(goal) - at;
+        float way = tactic.Reverse ? -1 : 1, speed = v.Speed * way;
+        if (tactic.Speed <= 0 || to.LengthSquared() < 1)
+        {
+            route.Stall = 0;
+            return DriveInput.Hold;
+        }
+
+        float reach = MathF.Max(d.Size.Z, MathF.Abs(v.Speed) * LookAheadSeconds), length = to.Length();
+        var aim = length > reach ? at + to * (reach / length) : at + to;
+        route.Aim = aim;
+        var (angle, turn) = Pursuit(v, at, aim);
+        float rear = angle - MathF.PI * MathF.Sign(angle);
+        float full, steer;
+        if (d.Turning is { } skid)
+        {
+            full = tactic.Reverse ? MathF.Min(BackingSpeed, SkidSpeed(d, skid, rear)) : SkidSpeed(d, skid, angle);
+            steer = SkidSteer(skid, tactic.Reverse ? rear : angle);
+        }
+        else if (tactic.Reverse)
+        {
+            float back = MathF.Atan(2 * Wheelbase(d) * MathF.Sin(rear) / MathF.Max(Vector2.Distance(aim, at), 1));
+            full = BackingSpeed;
+            steer = -Math.Clamp(back / d.MaxSteer, -1, 1);
+        }
+        else
+        {
+            bool behind = MathF.Abs(angle) > MathF.PI / 2;
+            full = MathF.Min(MathF.Min(d.TopSpeed, CornerSpeed(d, turn)), behind ? TurningSpeed : float.MaxValue);
+            steer = behind ? MathF.Sign(angle) : Math.Clamp(turn / d.MaxSteer, -1, 1);
+        }
+
+        float wanted = MathF.Min(MathF.Min(tactic.Speed, full), Cap(v));
+        if (speed < -StuckSpeed) return new DriveInput(0, 1, steer);
+
+        float hold = wanted > StuckSpeed ? Climbing(v, speed, way) : 0;
+        float throttle = Math.Clamp(hold + (wanted - speed) * Gain(false, wanted >= d.TopSpeed), 0, 1);
+        float brake = Brake(v, speed, wanted, way);
         route.Stall = MathF.Abs(v.Speed) < StuckSpeed && wanted > StuckSpeed && brake <= 0 ? route.Stall + dt : 0;
         throttle = MathF.Max(throttle, MathF.Min(1, route.Stall * StallGain));
         return new DriveInput(brake > 0 ? 0 : way * throttle, brake, steer);

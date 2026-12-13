@@ -57,9 +57,25 @@ internal static class VehicleRiders
         && seat.Seat < v.Definition.Seats.Count && v.Definition.Seats[seat.Seat] is { Secured: true, Walks: false };
 
     /// <summary>
+    /// A bolt about to land (<see cref="Meitou.Simulation.Combat.ICombatHitFilter"/>) on somebody aboard the same vehicle as its shooter (seated
+    /// or on its deck) that was not aimed at them flies on: a carried turret's muzzle sits among the other seats, and a bolt's deviation put it
+    /// into a neighbour's body. An aimed one (an enemy boarder) lands, and so does one into an ally on foot, as in the game.
+    /// </summary>
+    public static void Crossfire(World world, ref Meitou.Simulation.Combat.PendingHit hit)
+    {
+        if (hit.Source != Meitou.Simulation.Combat.CombatHitSource.Projectile || hit.Intended) return;
+
+        var table = world.Characters;
+        if (!table.TryResolveNext(hit.Attacker, out int a) || !table.TryResolveNext(hit.Victim, out int d)) return;
+        if (Aboard(table.Cold(a)) is { } shooter && shooter == Aboard(table.Cold(d))) hit.Cancelled = true;
+    }
+
+    static VehicleId? Aboard(CharacterCold? cold) => cold?.Riding?.Vehicle ?? cold?.Deck?.Vehicle;
+
+    /// <summary>
     /// Whether <paramref name="v"/> keeps its driver busy: under way or in the air, with somewhere to go, or steered by the player.
     /// </summary>
-    public static bool Driven(Vehicle v) => VehicleExits.Moving(v) || v.Route.Goal is not null || v.Route.Steering;
+    public static bool Driven(Vehicle v) => VehicleExits.Moving(v) || v.Route.Goal is not null || v.Route.Steering || VehicleCombat.Holds(v);
 
     /// <summary>
     /// Whether <paramref name="cold"/> may fight where it is. One who drives a vehicle that keeps it busy (<see cref="Driven"/>) does not,
@@ -73,7 +89,8 @@ internal static class VehicleRiders
         if (cold.Riding is not { } seat || world.SystemOf<VehicleSystem>()?.Find(seat.Vehicle) is not { } v) return true;
         if (seat.Seat >= v.Definition.Seats.Count || v.Definition.Seats[seat.Seat] is not { Walks: false } place) return true;
         if (v.Steers(seat.Seat) && Driven(v)) return false;
-        if (!place.Secured || !VehicleExits.Moving(v)) return true;
+        // Under the combat AI a held seat's rider stays in, as in one under way.
+        if (!place.Secured || !VehicleExits.Moving(v) && !VehicleCombat.Holds(v)) return true;
 
         return v.Mans(seat.Seat) || cold.Fighter?.Crossbow is not null && Player.Orders.RangedMode(cold);
     }
@@ -152,6 +169,7 @@ internal static class VehicleRiders
         Hold(cold, v, seat);
         Rest(cold, cold.Medical is { Incapacitated: true } && KeepsDown(v, seat));
         Keep(world, v, seat, slot);
+        if (CombatTrace.On) CombatTrace.Seat(world, v, seat, v.Riders[seat], slot, null);
         if (tell) Listeners(world)?.Boarded(world, v.Id, v.Riders[seat], seat);
     }
 
@@ -191,20 +209,22 @@ internal static class VehicleRiders
 
     /// <summary>
     /// Puts the character in <paramref name="seat"/> of <paramref name="v"/> (its slot <paramref name="slot"/>, -1 when it is gone) out of the
-    /// vehicle, on its feet beside it. A driver getting out drops the vehicle's goal: it brakes to a stop and waits for the next one's order.
+    /// vehicle, on its feet beside it, for <paramref name="why"/>. A driver getting out drops the vehicle's goal: it brakes to a stop and waits
+    /// for the next one's order.
     /// </summary>
-    public static void Leave(World world, Vehicle v, int seat, int slot)
+    public static void Leave(World world, Vehicle v, int seat, int slot, LeaveReason why)
     {
-        var rider = Out(world, v, seat, slot);
+        var rider = Out(world, v, seat, slot, why);
         Listeners(world)?.Left(world, v.Id, rider, seat);
     }
 
     /// <summary>
     /// <see cref="Leave"/> without telling the listeners; the rider that was in the seat.
     /// </summary>
-    static CharacterId Out(World world, Vehicle v, int seat, int slot)
+    static CharacterId Out(World world, Vehicle v, int seat, int slot, LeaveReason why)
     {
         var rider = v.Riders[seat];
+        if (CombatTrace.On) CombatTrace.Seat(world, v, seat, rider, slot, why);
         v.Riders[seat] = CharacterId.None;
         v.Passive[seat] = false;
         VehicleShelter.Set(world, v, seat, slot < 0 ? CharacterId.None : rider, false);
@@ -224,11 +244,12 @@ internal static class VehicleRiders
     /// <summary>
     /// Throws the rider in <paramref name="seat"/> (its slot <paramref name="slot"/>) out of <paramref name="v"/>: out
     /// of its seat, put at <paramref name="at"/> and down for at least <paramref name="seconds"/> (one down already stays so), its ragdoll flung
-    /// on at <paramref name="fling"/> once it starts.
+    /// on at <paramref name="fling"/> once it starts; <paramref name="why"/> it was thrown.
     /// </summary>
-    public static void Throw(World world, Vehicle v, int seat, int slot, CharacterCold cold, Vector3 at, Vector3 fling, float seconds)
+    public static void Throw(World world, Vehicle v, int seat, int slot, CharacterCold cold, Vector3 at, Vector3 fling, float seconds, LeaveReason why)
     {
-        var rider = Out(world, v, seat, slot);
+        var rider = Out(world, v, seat, slot, why);
+        if (CombatTrace.On) CombatTrace.Harmed(world, slot, CombatTrace.Harm.Thrown);
         world.Characters.Next[slot].Position = at;
         if (cold.Medical is { Incapacitated: false } medical && seconds > 0)
         {
@@ -258,11 +279,47 @@ internal static class VehicleRiders
         v.SeatedAt[seat] = v.SeatedAt[from];
         Hold(cold, v, seat);
         Keep(world, v, seat, slot);
+        if (CombatTrace.On) CombatTrace.Seat(world, v, from, v.Riders[seat], slot, LeaveReason.Switch);
+        if (CombatTrace.On) CombatTrace.Seat(world, v, seat, v.Riders[seat], slot, null);
         if (Listeners(world) is { } listeners)
         {
             listeners.Left(world, v.Id, v.Riders[seat], from);
             listeners.Boarded(world, v.Id, v.Riders[seat], seat);
         }
+    }
+
+    /// <summary>
+    /// Swaps the riders of seats <paramref name="a"/> and <paramref name="b"/> of <paramref name="v"/> (neither a walking seat), at once: each
+    /// takes the other's seat as it is, one who is down included (it rests where it is put, <see cref="Rest"/>). The listeners are told both
+    /// left and took the other seat.
+    /// </summary>
+    public static void Exchange(World world, Vehicle v, int a, int b)
+    {
+        var table = world.Characters;
+        if (!table.TryResolveNext(v.Riders[a], out int sa) || !table.TryResolveNext(v.Riders[b], out int sb)) return;
+
+        var (ida, idb) = (v.Riders[a], v.Riders[b]);
+        VehicleShelter.Set(world, v, a, ida, false);
+        VehicleShelter.Set(world, v, b, idb, false);
+        (v.Riders[a], v.Riders[b]) = (idb, ida);
+        (v.Passive[a], v.Passive[b]) = (v.Passive[b], v.Passive[a]);
+        (v.SeatedAt[a], v.SeatedAt[b]) = (v.SeatedAt[b], v.SeatedAt[a]);
+        foreach (var (seat, slot) in new[] { (a, sb), (b, sa) })
+        {
+            var cold = table.Cold(slot)!;
+            Hold(cold, v, seat);
+            Rest(cold, cold.Medical is { Incapacitated: true } && KeepsDown(v, seat));
+            Keep(world, v, seat, slot);
+            if (CombatTrace.On) CombatTrace.Seat(world, v, seat == a ? b : a, v.Riders[seat], slot, LeaveReason.Switch);
+            if (CombatTrace.On) CombatTrace.Seat(world, v, seat, v.Riders[seat], slot, null);
+        }
+
+        if (Listeners(world) is not { } listeners) return;
+
+        listeners.Left(world, v.Id, ida, a);
+        listeners.Left(world, v.Id, idb, b);
+        listeners.Boarded(world, v.Id, idb, a);
+        listeners.Boarded(world, v.Id, ida, b);
     }
 
     /// <summary>
@@ -387,6 +444,19 @@ internal static class VehicleRiders
         if (place.Exit is { } exit) return OnDeck(world, carrier, v.Position + Vector3.Transform(exit, v.Rotation));
 
         float side = definition.Size.X / 2 + OutGap, end = definition.Size.Z / 2 + OutGap;
+        // A walker's feet may stand out past its body: out past them, or the next step lands on whoever got out.
+        if (v.Walk is { } stance && definition.Walker is { } walker && stance.Legs.Length == walker.Legs.Count)
+        {
+            var back = Quaternion.Conjugate(v.Rotation);
+            for (int i = 0; i < stance.Legs.Length; i++)
+            {
+                var foot = Vector3.Transform(stance.Legs[i].Foot - v.Position, back);
+                float sole = MathF.Max(walker.Legs[i].Sole.X, walker.Legs[i].Sole.Y) / 2 + OutGap;
+                side = MathF.Max(side, MathF.Abs(foot.X) + sole);
+                end = MathF.Max(end, MathF.Abs(foot.Z) + sole);
+            }
+        }
+
         Span<Vector3> tries =
         [
             new(place.Side * side, 0, place.Position.Z), new(-place.Side * side, 0, place.Position.Z), new(0, 0, end), new(0, 0, -end),

@@ -719,7 +719,7 @@ internal sealed class VehicleRefuels(VehicleSystem vehicles) : Ai.IJobSource
         if (Pick(world, slot, cold) is not { } pick) return;
 
         Forget(world, id);
-        if (cold.Riding is { } seat && vehicles.Find(seat.Vehicle) is { } ridden) VehicleRiders.Leave(world, ridden, seat.Seat, slot);
+        if (cold.Riding is { } seat && vehicles.Find(seat.Vehicle) is { } ridden) VehicleRiders.Leave(world, ridden, seat.Seat, slot, LeaveReason.Refuel);
 
         var job = new Job(id, pick.Target.Id) { Listed = true, Index = k };
         Assign(job, pick);

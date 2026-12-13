@@ -210,6 +210,10 @@ internal sealed class FlightState
     /// </summary>
     public float Ceiling = float.MaxValue, Under = float.MinValue;
     /// <summary>
+    /// The combat AI's height with its steer (<see cref="VehicleCombat"/>, set each tick while it flies the vehicle; null otherwise).
+    /// </summary>
+    public FlightTactic? Tactic;
+    /// <summary>
     /// What the pilot asks this tick: the velocity over the ground (X and Z, units per second) and how fast to rise (negative: to sink).
     /// </summary>
     public Vector2 Velocity;

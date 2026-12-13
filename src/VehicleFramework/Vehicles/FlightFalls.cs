@@ -67,8 +67,10 @@ internal sealed class FlightFalls
             if (world.Tick < fall.Lands) continue;
 
             _falls.RemoveAt(k);
-            if (world.Characters.TryResolveNext(fall.Character, out int slot) && world.Characters.Cold(slot) is { } cold)
-                VehicleInjuries.Hurt(world, data, slot, cold, new HitDamage(0, fall.Blunt, 0), Parts, 0);
+            if (!world.Characters.TryResolveNext(fall.Character, out int slot) || world.Characters.Cold(slot) is not { } cold) continue;
+
+            if (CombatTrace.On) CombatTrace.Harmed(world, slot, CombatTrace.Harm.Fall);
+            VehicleInjuries.Hurt(world, data, slot, cold, new HitDamage(0, fall.Blunt, 0), Parts, 0);
         }
     }
 }

@@ -143,6 +143,12 @@ public sealed record RecoverVehicle(VehicleId Vehicle) : SimCommand
 public sealed record ShoveVehicle(VehicleId Vehicle, Vector3 Velocity) : SimCommand;
 
 /// <summary>
+/// The combat AI's setting for a vehicle (the dev console's test): <c>auto</c> (its own choice), <c>off</c> (never), or a mode it always
+/// fights in (<c>ground_assault</c>, <c>air_range</c>, ...: <see cref="CombatSetting.Name"/>). Not saved.
+/// </summary>
+public sealed record SetVehicleCombat(VehicleId Vehicle, string Setting) : SimCommand;
+
+/// <summary>
 /// Puts a vehicle at <see cref="Position"/> (its origin) turned by <see cref="Rotation"/>, moving at <see cref="Velocity"/> (still by default; a
 /// mod's teleport; the agent's tip test): its body is set there as it is, without a look at the ground, and the physics takes it from
 /// there.

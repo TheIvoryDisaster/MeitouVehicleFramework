@@ -167,7 +167,7 @@ internal sealed class VehiclePaths(IWalkability walkability, Ragdolls.IRagdollEn
         if (route.Goal is not { } goal || v.Driver.IsNone || v.Definition.Medium == VehicleMedium.Air) return;
 
         // Under direct control it goes straight at the goal: no search for a goal that moves every tick.
-        if (route.Steering && route.Chase is null && !route.Trailing && route.Forced == 0) return;
+        if (route.Steering && route.Chase is null && !route.Trailing && route.Forced == 0 || route.Tactic is not null) return;
 
         if (v.Definition.Medium == VehicleMedium.Water)
         {

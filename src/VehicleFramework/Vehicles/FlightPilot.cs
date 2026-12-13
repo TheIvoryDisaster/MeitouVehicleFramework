@@ -12,7 +12,7 @@ namespace VehicleFramework.Vehicles;
 /// nose always toward where it goes; without a pilot it hangs adrift, broken it sinks, and only destroyed it falls. What it asks of
 /// the body is in its <see cref="FlightState"/>.
 /// </summary>
-internal static class FlightPilot
+internal static partial class FlightPilot
 {
     /// <summary>
     /// How far ahead it looks at the ground (seconds of its speed, past two rotor radii) and how far apart (units).
@@ -192,6 +192,7 @@ internal static class FlightPilot
         var flight = v.Definition.Flight!;
         var route = v.Route;
         route.SinceOrder += dt;
+        if (route.Tactic is null) f.Tactic = null;
         (f.Velocity, f.Rise) = (Vector2.Zero, 0);
         f.Above = v.Position.Y + FlightSpots.Bottom(v.Definition) - FlightSpots.Surface(world, physics, v, v.Position.X, v.Position.Z);
 
@@ -238,6 +239,7 @@ internal static class FlightPilot
             case FlightPhase.Parked: Parked(world, physics, v, f); break;
             case FlightPhase.Spool: Spool(f, route); break;
             case FlightPhase.Climb: Climb(world, system, physics, v, f); break;
+            case FlightPhase.Cruise when route.Tactic is { } steer && f.Tactic is { } tactic: Tactical(world, system, physics, v, f, steer, tactic, dt); break;
             case FlightPhase.Cruise: Cruise(world, system, physics, v, f, dt); break;
             case FlightPhase.Hover: Hover(world, system, physics, v, f, dt); break;
             case FlightPhase.Descend: Descend(world, v, f); break;
@@ -818,14 +820,15 @@ internal static class FlightPilot
     /// The height its origin needs over the ground it is over and has ahead along <paramref name="way"/> (<see cref="LookSeconds"/> of
     /// its speed, under the middle and both edges of its rotor's sweep): its cruise height over the ground or the water, its clearance
     /// over what stands there; and the fastest it may go to be clear of each point (its clearance over the ground, half of it over what
-    /// stands there) by the time its rotor is over it, climbing at <paramref name="climb"/>.
+    /// stands there) by the time its rotor is over it, climbing at <paramref name="climb"/>. <paramref name="tacticHeight"/> stands for its cruise
+    /// height when given (the combat AI's, <see cref="FlightTactic"/>).
     /// </summary>
     internal static (float Floor, float Limit, Vector2 Around) Level(World world, VehicleSystem system, VehiclePhysics physics, Vehicle v, Vector2 way,
-        float climb)
+        float climb, float? tacticHeight = null)
     {
         var flight = v.Definition.Flight!;
         var f = v.Flight!;
-        float cruise = flight.CruiseHeight, clearance = flight.Clearance;
+        float cruise = tacticHeight ?? flight.CruiseHeight, clearance = flight.Clearance;
         float bottom = FlightSpots.Bottom(v.Definition), radius = flight.Sweep;
         // As far as it flies in a few seconds, and as far as it takes it to stop.
         // For the speed it means to fly, not the one it has: looking only as far as its speed took it, a thing ahead held it

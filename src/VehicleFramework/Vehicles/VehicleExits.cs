@@ -72,6 +72,18 @@ internal sealed class VehicleExits
     }
 
     /// <summary>
+    /// Whether one of the player's riders waits to get out of <paramref name="vehicle"/> by the player's order.
+    /// </summary>
+    public bool Waiting(World world, VehicleId vehicle)
+    {
+        foreach (var h in _held)
+            if (h.Vehicle == vehicle && world.Characters.TryResolveNext(h.Character, out int slot) && world.Characters.Cold(slot) is { IsPlayer: true })
+                return true;
+
+        return false;
+    }
+
+    /// <summary>
     /// Drops the held exit of <paramref name="character"/> (a newer order replaces it).
     /// </summary>
     public void Forget(CharacterId character) => _held.RemoveAll(h => h.Character == character);
@@ -108,7 +120,7 @@ internal sealed class VehicleExits
             _held.RemoveAt(k);
             if (v is null) continue;
 
-            VehicleRiders.Leave(world, v, seat, slot);
+            VehicleRiders.Leave(world, v, seat, slot, table.Cold(slot) is { IsPlayer: true } ? LeaveReason.Order : LeaveReason.Woke);
             if (h.Order is { } order) world.Defer(order with { Tick = world.Tick + 1 });
         }
     }

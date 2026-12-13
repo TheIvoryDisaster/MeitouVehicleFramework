@@ -156,11 +156,15 @@ internal sealed class WalkerLegs(PopulationData? data, RngPurpose rolls)
     {
         var table = world.Characters;
         float reach = Reach(v, walker);
+        // Standing with nobody driving, its steps only square its feet: they spare its riders' side (anyone, with nobody aboard). Its pilot
+        // just out beside it was knocked out by such a step.
+        bool idle = v.Driver.IsNone && v.Walk is { Fallen: false, Toppling: false };
         for (int s = 0; s < table.HighWater; s++)
         {
             ref var hot = ref table.Next[s];
             if (!hot.Alive || table.Cold(s) is not { Riding: null, Deck: null, Medical.Incapacitated: false } cold) continue;
             if (Vector2.Distance(new(hot.Position.X, hot.Position.Z), new(v.Position.X, v.Position.Z)) > reach) continue;
+            if (idle && Spared(world, v, cold)) continue;
 
             var key = (v.Id.Value, table.IdOf(s));
             if (_hits.TryGetValue(key, out long last) && world.Tick - last < Cooldown) continue;
@@ -179,6 +183,23 @@ internal sealed class WalkerLegs(PopulationData? data, RngPurpose rolls)
                 break;
             }
         }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="cold"/> is of a faction one of <paramref name="v"/>'s riders is of, or nobody rides it.
+    /// </summary>
+    static bool Spared(World world, Vehicle v, CharacterCold cold)
+    {
+        bool anyone = false;
+        foreach (var rider in v.Riders)
+        {
+            if (!world.Characters.TryResolveNext(rider, out int slot) || world.Characters.Cold(slot) is not { } aboard) continue;
+
+            anyone = true;
+            if (aboard.Faction == cold.Faction) return true;
+        }
+
+        return !anyone;
     }
 
     /// <summary>
@@ -229,6 +250,12 @@ internal sealed class WalkerLegs(PopulationData? data, RngPurpose rolls)
         float scale = momentum / CharacterImpacts.ReferenceMomentum * (DamageLeast + DamageSpread * chance);
         bool death = VehicleInjuries.Hurt(world, data, slot, cold, new HitDamage(impacts.Cut * scale, impacts.Blunt * scale, 0), impacts.Parts,
             impacts.KnockOutSeconds);
+        if (CombatTrace.On)
+        {
+            CombatTrace.Impact(world, v, slot, box.Sole ? CombatTrace.Part.Sole : CombatTrace.Part.Leg, push,
+                v.Held ? 0 : (1 + impacts.Bounce) * push * person / (mass + person), (impacts.Cut + impacts.Blunt) * scale, death, body.Velocity.Linear.Length());
+        }
+
         VehicleCollisions.Blame(world, v, slot, death);
         if (RouteTrace.On)
         {
@@ -315,7 +342,7 @@ internal sealed class WalkerLegs(PopulationData? data, RngPurpose rolls)
     {
         int standing = Math.Max(1, walk.Legs.Count(l => l.Planted));
         float over = v.Mass / standing / MathF.Max(other.Mass, 1) - 1;
-        if (over > 0) system.Hurt(world, other, other.Definition.Health * MathF.Min(1, CrushRate * over * world.TickSeconds));
+        if (over > 0) system.Hurt(world, other, other.Definition.Health * MathF.Min(1, CrushRate * over * world.TickSeconds), DamageCause.Press);
     }
 
     /// <summary>

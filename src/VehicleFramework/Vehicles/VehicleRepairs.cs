@@ -227,7 +227,7 @@ internal sealed class VehicleRepairs(VehicleSystem vehicles) : Ai.IJobSource
         if (_jobs.Exists(j => j.Character == id && j.Vehicle == v.Id && j.Listed) && cold.Running is { Source: Ai.TaskSource.Job, Row: Row }) return;
 
         Forget(id);
-        if (cold.Riding is { } seat && vehicles.Find(seat.Vehicle) is { } ridden) VehicleRiders.Leave(world, ridden, seat.Seat, slot);
+        if (cold.Riding is { } seat && vehicles.Find(seat.Vehicle) is { } ridden) VehicleRiders.Leave(world, ridden, seat.Seat, slot, LeaveReason.Repair);
 
         var at = table.Next[slot].Position;
         bool near = Near(v, at, cold);

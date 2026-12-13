@@ -187,7 +187,7 @@ internal static class VehicleFitting
         {
             if (!world.Characters.TryResolveNext(v.Riders[seat], out int slot)) continue;
 
-            VehicleRiders.Leave(world, v, seat, slot);
+            VehicleRiders.Leave(world, v, seat, slot, LeaveReason.Refit);
         }
     }
 

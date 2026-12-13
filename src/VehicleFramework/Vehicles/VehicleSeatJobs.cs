@@ -190,7 +190,7 @@ internal sealed class VehicleSeatJobs(VehicleSystem vehicles) : Ai.IJobSource
                 return;
             }
 
-            if (vehicles.Find(riding.Vehicle) is { } other) VehicleRiders.Leave(world, other, riding.Seat, slot);
+            if (vehicles.Find(riding.Vehicle) is { } other) VehicleRiders.Leave(world, other, riding.Seat, slot, LeaveReason.SeatJob);
         }
 
         if (cold.Deck is not null) VehicleDecks.Leave(world, v, slot, id);
