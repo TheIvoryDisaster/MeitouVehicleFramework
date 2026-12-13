@@ -1881,6 +1881,11 @@ public sealed record VehicleDefinition(string Id)
     /// </summary>
     public IReadOnlyList<SlotDefinition> Slots { get; init; } = [];
     /// <summary>
+    /// The mod's named fits of its slots (none: only the built-in ones, <see cref="TemplateNames"/>): what the dev tools spawn a vehicle with
+    /// or refit it to. Their names may not be the built-in ones.
+    /// </summary>
+    public IReadOnlyList<VehicleTemplate> Templates { get; init; } = [];
+    /// <summary>
     /// The picture its slots are laid out on in the vehicle window (<see cref="SlotDefinition.Point"/>): a PNG file's full
     /// path (one in the mod's folder), the vehicle seen from above with its nose up and its right side on the right, on a
     /// transparent background, drawn light on the window's panel (null: none, the slots are shown in rows).
@@ -2024,6 +2029,47 @@ public sealed record VehicleDefinition(string Id)
     /// </summary>
     public VehicleDefinition Stocked =>
         WithInstalled(Bare.Slots.Where(s => s.Stock is not null).ToDictionary(s => s.Id, s => s.Stock!));
+
+    /// <summary>
+    /// The names of the templates it has, in order: <see cref="VehicleTemplate.Bare"/> (with slots only), <see cref="VehicleTemplate.Stock"/>,
+    /// then the mod's own (<see cref="Templates"/>).
+    /// </summary>
+    public IEnumerable<string> TemplateNames =>
+        (Bare.Slots.Count > 0 ? [VehicleTemplate.Bare, VehicleTemplate.Stock] : new[] { VehicleTemplate.Stock }).Concat(Bare.Templates.Select(t => t.Name));
+
+    /// <summary>
+    /// The components of the template named <paramref name="name"/> (case aside), by slot id, as the vehicle keeps them
+    /// (<see cref="Kept"/>); null when it has none of that name.
+    /// </summary>
+    public IReadOnlyDictionary<string, ComponentDefinition>? Template(string name)
+    {
+        var bare = Bare;
+        if (name.Equals(VehicleTemplate.Stock, StringComparison.OrdinalIgnoreCase)) return bare.Stocked.Installed;
+        if (name.Equals(VehicleTemplate.Bare, StringComparison.OrdinalIgnoreCase)) return bare.Slots.Count > 0 ? new Dictionary<string, ComponentDefinition>() : null;
+
+        return bare.Templates.FirstOrDefault(t => t.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } template ? bare.Kept(template.Components).Kept : null;
+    }
+
+    /// <summary>
+    /// What is wrong with the mod's templates, or null: each named as a template may be, unique and none of the built-in names, and each a
+    /// fit that can be built, the slots taking every component it names.
+    /// </summary>
+    string? TemplateProblem()
+    {
+        foreach (var template in Templates)
+        {
+            if (!VehicleTemplate.Named(template.Name)) return $"The template '{template.Name}' needs a name of letters, digits, dashes and underscores.";
+            if (TemplateNames.Count(n => n.Equals(template.Name, StringComparison.OrdinalIgnoreCase)) != 1)
+                return $"The template '{template.Name}' has a name another template has.";
+
+            var kept = Kept(template.Components).Kept;
+            if (template.Components.FirstOrDefault(c => !(kept.TryGetValue(c.Key, out var has) && has.Id == c.Value.Id)) is { Key: not null } refused)
+                return $"Template '{template.Name}': the slot '{refused.Key}' doesn't take '{refused.Value.Id}' (no such slot, it doesn't fit, or not beside the rest).";
+            if (WithInstalled(kept).FitProblem() is { } problem) return $"Template '{template.Name}': {problem}";
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// This definition with <paramref name="component"/> in <paramref name="slot"/> (null: empty), the other slots kept.
@@ -2246,8 +2292,9 @@ public sealed record VehicleDefinition(string Id)
         if (!(LeastClimb is >= 0 and < 90)) return "The least climb must be 0 to 90 degrees.";
         if (Gearing?.Problem() is { } gearing) return gearing;
         if (!(PictureSize >= 0) || !float.IsFinite(PictureSize)) return "The picture's size cannot be negative.";
-        if (Slots.Count == 0) return WithInstalled(Installed).FitProblem();
+        if (Slots.Count == 0) return Templates.Count > 0 ? "A vehicle without slots has no templates." : WithInstalled(Installed).FitProblem();
         if (Stocked.FitProblem() is { } stocked) return $"With its stock components: {stocked}";
+        if (TemplateProblem() is { } templateProblem) return templateProblem;
 
         return WithInstalled(new Dictionary<string, ComponentDefinition>()).FitProblem() is { } empty ? $"With every slot empty: {empty}" : null;
     }

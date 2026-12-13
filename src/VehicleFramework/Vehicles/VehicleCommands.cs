@@ -34,7 +34,19 @@ public sealed record SpawnVehicle(string Definition, Vector3 Position, float Yaw
     /// The characters put in the other free seats at once, in order (those beyond the seats stay out).
     /// </summary>
     public IReadOnlyList<CharacterId> Passengers { get; init; } = [];
+    /// <summary>
+    /// The components it is fitted with, component id by slot id (<see cref="VehicleTemplate.Components"/>'s slots; null: its slots' stock
+    /// ones). A slot not named is empty, and what a slot doesn't take, or no registered component, is left out.
+    /// </summary>
+    public IReadOnlyDictionary<string, string>? Components { get; init; }
 }
+
+/// <summary>
+/// Fits a vehicle with <paramref name="Components"/> (component id by slot id, as <see cref="SpawnVehicle.Components"/>) in place of all it
+/// has: the old components are gone, the new ones new items (a regular tank full, a transport one empty). A dev tool (a template,
+/// <see cref="VehicleTemplate"/>). Refused, with a message, on a wreck or a vehicle under way. Taken while paused too.
+/// </summary>
+public sealed record RefitVehicle(VehicleId Vehicle, IReadOnlyDictionary<string, string> Components) : SimCommand, IPausedCommand;
 
 /// <summary>
 /// Takes a vehicle out of the world; its riders get out beside it.

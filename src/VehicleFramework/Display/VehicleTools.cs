@@ -33,9 +33,15 @@ sealed class VehicleTools(VehicleFrameworkMod framework, VehicleDisplay display)
 
                 return told;
             });
-        mod.AddConsoleCommand("vehicle-spawn", "vehicle-spawn [vehicle]", "put an empty vehicle at the middle of the camera's view, with its "
-            + "stock parts (a boat on the nearest water; a ground vehicle not in water deeper than 1 m), by its id or name; without one, "
-            + "lists them", c => VehicleDebug.Allowed() ? Spawn(Word(c, "vehicle-spawn [vehicle]"), c.Target, c.Tick, c.Enqueue) : "");
+        mod.AddConsoleCommand("vehicle-spawn", "vehicle-spawn [vehicle[:template]]", "put an empty vehicle at the middle of the camera's view, with "
+            + "its stock parts or a template's (a boat on the nearest water; a ground vehicle not in water deeper than 1 m), by its id or name; "
+            + "without one, lists them; vehicle: lists its templates", c => VehicleDebug.Allowed() ? Spawn(Word(c, "vehicle-spawn [vehicle[:template]]"), c.Target, c.Tick, c.Enqueue) : "");
+        mod.AddConsoleCommand("vehicle-clone", "vehicle-clone [vehicle]", "put a copy of the selected vehicle (or vehicle [vehicle], its number in "
+            + "vehicles) at the middle of the camera's view, with the components it has now (new ones: its tanks full), empty",
+            c => VehicleDebug.Allowed() ? Clone(Word(c, "vehicle-clone [vehicle]"), c.Target, c.Tick, c.Enqueue) : "");
+        mod.AddConsoleCommand("vehicle-template", "vehicle-template [template] [vehicle]", "fit the selected vehicle (or vehicle [vehicle], its "
+            + "number in vehicles) with a template's components in place of all it has (the old ones are gone, the new ones' tanks full; not "
+            + "under way); without a template, lists its templates", c => VehicleDebug.Allowed() ? Template(c.Arguments, c.Tick, c.Enqueue) : "");
         mod.AddConsoleCommand("vehicle-recover", "vehicle-recover [vehicle]", "move the selected vehicle (or vehicle [vehicle], its number in "
             + "vehicles) upright to the nearest level spot round the middle of the camera's view (a boat to the nearest water); its riders stay "
             + "seated", c => VehicleDebug.Allowed() ? Recover(Word(c, "vehicle-recover [vehicle]"), c.Target, c.Tick, c.Enqueue) : "");
@@ -50,6 +56,8 @@ sealed class VehicleTools(VehicleFrameworkMod framework, VehicleDisplay display)
         }
 
         mod.AddDebugCommand("Vehicles: spawn (id or name)", c => VehicleDebug.Allowed() ? Spawn(c.Field.Trim(), c.Target, c.Tick, c.Enqueue) : "", hasField: true);
+        mod.AddDebugCommand("Vehicles: clone selected (or number)", c => VehicleDebug.Allowed() ? Clone(c.Field.Trim(), c.Target, c.Tick, c.Enqueue) : "", hasField: true);
+        mod.AddDebugCommand("Vehicles: template for selected (name)", c => VehicleDebug.Allowed() ? Template([.. c.Field.Split(' ', StringSplitOptions.RemoveEmptyEntries)], c.Tick, c.Enqueue) : "", hasField: true);
         mod.AddDebugCommand("Vehicles: recover selected (or number)", c => VehicleDebug.Allowed() ? Recover(c.Field.Trim(), c.Target, c.Tick, c.Enqueue) : "", hasField: true);
         mod.AddDebugCommand("Vehicles: despawn selected (or number)", c => VehicleDebug.Allowed() ? Despawn(c.Field.Trim(), c.Tick, c.Enqueue) : "", hasField: true);
         foreach (var (cheat, _, label, _) in Cheats) mod.AddDebugCommand(label, c => VehicleDebug.Allowed() ? Switch(cheat, c.Field.Trim(), c.Tick, c.Enqueue) : "");
@@ -57,13 +65,16 @@ sealed class VehicleTools(VehicleFrameworkMod framework, VehicleDisplay display)
 
     /// <summary>
     /// Spawn: an empty vehicle of that id or name at <paramref name="target"/>, facing north (the simulation tells the player when it can't be
-    /// put there); an empty or unknown name lists the vehicles.
+    /// put there), with its stock components or, after a colon, a template's; an empty or unknown name lists the vehicles, a colon with
+    /// no template or an unknown one the vehicle's templates.
     /// </summary>
-    string Spawn(string name, Vector3 target, long tick, Action<SimCommand> enqueue)
+    string Spawn(string asked, Vector3 target, long tick, Action<SimCommand> enqueue)
     {
         var all = framework.Definitions.Values.OrderBy(d => d.Id, StringComparer.Ordinal).ToList();
         if (all.Count == 0) return "no vehicles registered";
 
+        int colon = asked.IndexOf(':');
+        string name = colon < 0 ? asked : asked[..colon];
         var found = all.FirstOrDefault(d => d.Id.Equals(name, StringComparison.OrdinalIgnoreCase))
             ?? all.FirstOrDefault(d => d.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
         if (found is null)
@@ -72,9 +83,55 @@ sealed class VehicleTools(VehicleFrameworkMod framework, VehicleDisplay display)
             return name.Length == 0 ? "vehicles: " + list : throw new ArgumentException($"no vehicle '{name}': {list}");
         }
 
-        enqueue(new SpawnVehicle(found.Id, target, 0) { Tick = tick });
-        return $"{found.Name} ({found.Id}) at {Where(target)}";
+        string template = colon < 0 ? VehicleTemplate.Stock : asked[(colon + 1)..];
+        if (template.Length == 0) return Templates(found);
+        var components = Components(found, template);
+        bool stock = template.Equals(VehicleTemplate.Stock, StringComparison.OrdinalIgnoreCase);
+        enqueue(new SpawnVehicle(found.Id, target, 0) { Components = stock ? null : components, Tick = tick });
+        return $"{found.Name} ({found.Id}){(colon < 0 ? "" : ":" + template.ToLowerInvariant())} at {Where(target)}";
     }
+
+    /// <summary>
+    /// Clone: an empty vehicle of the selected one's kind (or the one numbered <paramref name="number"/>) at <paramref name="target"/>, with
+    /// new items of the components it has now; with none selected, no such vehicle or a wreck it throws.
+    /// </summary>
+    string Clone(string number, Vector3 target, long tick, Action<SimCommand> enqueue)
+    {
+        var vehicle = Chosen(number);
+        if (vehicle.Destroyed) throw new ArgumentException($"vehicle {vehicle.Id.Value} is a wreck");
+
+        var d = vehicle.Definition;
+        enqueue(new SpawnVehicle(d.Id, target, 0) { Components = d.Installed.ToDictionary(c => c.Key, c => c.Value.Id), Tick = tick });
+        return $"{d.Name} ({vehicle.Id.Value}) cloned at {Where(target)}";
+    }
+
+    /// <summary>
+    /// Template: <c>[template] [number]</c>, the selected vehicle (or the one numbered) fitted with the template's components; without a
+    /// template (a number alone too) its templates listed.
+    /// </summary>
+    string Template(IReadOnlyList<string> words, long tick, Action<SimCommand> enqueue)
+    {
+        if (words.Count > 2) throw new ArgumentException("usage: vehicle-template [template] [vehicle]");
+
+        bool numberOnly = words.Count == 1 && int.TryParse(words[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out _);
+        var vehicle = Chosen(words.Count == 2 ? words[1] : numberOnly ? words[0] : "");
+        var d = vehicle.Definition;
+        if (words.Count == 0 || numberOnly && d.Template(words[0]) is null) return Templates(d);
+
+        var components = Components(d, words[0]);
+        enqueue(new RefitVehicle(vehicle.Id, components) { Tick = tick });
+        return $"{d.Name} ({vehicle.Id.Value}) fitted as {words[0].ToLowerInvariant()}";
+    }
+
+    /// <summary>
+    /// The components of <paramref name="d"/>'s template <paramref name="name"/>, component id by slot id; an unknown name throws with
+    /// the templates it has.
+    /// </summary>
+    static Dictionary<string, string> Components(VehicleDefinition d, string name) =>
+        d.Template(name) is { } template ? template.ToDictionary(c => c.Key, c => c.Value.Id)
+        : throw new ArgumentException($"no template '{name}': {Templates(d)}");
+
+    static string Templates(VehicleDefinition d) => $"{d.Name} templates: {string.Join(", ", d.TemplateNames)}";
 
     /// <summary>
     /// Recover: the selected vehicle (or the one numbered <paramref name="number"/>) moved upright to the nearest level spot round

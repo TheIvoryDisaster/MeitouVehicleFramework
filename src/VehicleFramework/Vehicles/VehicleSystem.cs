@@ -129,6 +129,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     {
         Fuels = fuels ?? new Dictionary<string, float>(StringComparer.Ordinal) { [VehicleFrameworkMod.GameFuel] = VehicleFrameworkMod.GameFuelLitres };
         foreach (var stock in definitions.Values.SelectMany(d => d.Slots).Select(s => s.Stock).OfType<ComponentDefinition>()) _components.TryAdd(stock.Id, stock);
+        foreach (var named in definitions.Values.SelectMany(d => d.Templates).SelectMany(t => t.Components.Values)) _components.TryAdd(named.Id, named);
         foreach (var component in components?.Values ?? []) _components[component.Id] = component;
         _data = data;
         Factory = data?.Items ?? items;
@@ -313,13 +314,13 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     /// at <paramref name="at"/> (X, Z), its wheels resting at the middle of their travel; a water vehicle afloat at its draft on the nearest water
     /// deep enough for it within 200 m. <see cref="VehicleId.None"/> for an unknown definition or no water.
     /// </summary>
-    public VehicleId Spawn(World world, string definition, Vector3 at, float yaw)
+    public VehicleId Spawn(World world, string definition, Vector3 at, float yaw, IReadOnlyDictionary<string, string>? components = null)
     {
         ArgumentNullException.ThrowIfNull(world);
         if (!_definitions.TryGetValue(definition, out var registered)) return VehicleId.None;
 
-        // A new vehicle has each slot's stock component, as a new item.
-        var d = registered.Stocked;
+        // A new vehicle has each slot's stock component (or those asked for), as a new item.
+        var d = Fitted(registered, components);
         if (Placed(world, d, at) is not { } origin) return VehicleId.None;
 
         var rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw);
@@ -330,6 +331,21 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         _vehicles.Add(v);
         Listeners.Spawned(world, v.Id);
         return v.Id;
+    }
+
+    /// <summary>
+    /// <paramref name="registered"/> fitted with <paramref name="components"/> (component id by slot id; null: its stock ones): what its slots
+    /// keep of the registered components named.
+    /// </summary>
+    internal VehicleDefinition Fitted(VehicleDefinition registered, IReadOnlyDictionary<string, string>? components)
+    {
+        if (components is null) return registered.Stocked;
+
+        var named = new Dictionary<string, ComponentDefinition>();
+        foreach (var (slot, component) in components)
+            if (_components.TryGetValue(component, out var found)) named[slot] = found;
+
+        return registered.WithInstalled(named);
     }
 
     /// <summary>
@@ -502,6 +518,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
                 Combat.Set(world, fought, setting);
             else if (command is InstallComponent install && Find(install.Vehicle) is { } fitted) VehicleFitting.Install(world, this, _physics!, fitted, install);
             else if (command is RemoveComponent strip && Find(strip.Vehicle) is { } stripped) VehicleFitting.Remove(world, this, _physics!, stripped, strip);
+            else if (command is RefitVehicle refit && Find(refit.Vehicle) is { } refitted) VehicleFitting.Replace(world, this, _physics!, refitted, refit.Components);
             else if (command is TiltVehicle tilt && Find(tilt.Vehicle) is { } tilted) tilted.Tilt = new VehicleTilt(tilt, tilted.Position, TiltTurn(tilt, tilted));
             else if (command is ReadVehicleNotice read) NoticeRead = Math.Max(NoticeRead, read.Number);
             else if (command is SetVehicleCheat cheat && cheat.On) _cheats.Add(cheat.Cheat);
@@ -555,7 +572,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     {
         if (!_definitions.TryGetValue(spawn.Definition, out var registered)) return spawn.Position;
 
-        var d = registered.Stocked;
+        var d = Fitted(registered, spawn.Components);
         bool Free(Vector3 p)
         {
             foreach (var other in _vehicles)
@@ -575,7 +592,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     /// </summary>
     void Spawned(World world, SpawnVehicle spawn)
     {
-        var id = Spawn(world, spawn.Definition, Clear(world, spawn), spawn.Yaw);
+        var id = Spawn(world, spawn.Definition, Clear(world, spawn), spawn.Yaw, spawn.Components);
         if (id.IsNone)
         {
             Console.Error.WriteLine($"vehicles  no vehicle '{spawn.Definition}' put at {spawn.Position}: no such definition, no water near or too deep");

@@ -101,7 +101,7 @@ public sealed class MyCarsMod : IMod
 Start the game, load a save and open the dev console:
 - `vehicle-spawn buggy` puts one at the middle of the view (`vehicle-spawn` alone lists every registered vehicle).
 - Select a character and right-click the car to board it; a move order to the driver drives it.
-- `vehicles` lists every vehicle with its state, `vehicle-recover` puts the selected one back on its wheels, `vehicle-despawn` takes it out of the world for good with its parts and cargo (a wreck too, by its number from `vehicles`).
+- `vehicles` lists every vehicle with its state, `vehicle-recover` puts the selected one back on its wheels, `vehicle-despawn` takes it out of the world for good with its parts and cargo (a wreck too, by its number from `vehicles`), `vehicle-clone` puts a copy of the selected one, with the components it has now, at the middle of the view.
 
 There is no way yet to build or buy a vehicle in play: for now they come from the console.
 
@@ -200,6 +200,7 @@ static VehicleDefinition Buggy() => new("mycars-buggy")
   ```
 
   A required slot that is empty has its name and its frame in red. A vehicle without slots has no Parts tab.
+- **Templates.** A definition's `Templates` are named fits of its slots (`VehicleTemplate`: a component by slot id, an installed component's own slots by `SlotDefinition.FittedId`, an engine's upgrades or a kit's turrets). A template is the whole fit: a slot it doesn't name is empty. Every vehicle also has `stock` and, with slots, `bare` (`VehicleDefinition.TemplateNames`, `Template(name)`). `AddVehicle` refuses a template that names a slot that doesn't take its component, can't be built, or has a built-in or taken name. They are dev tools: `vehicle-spawn <vehicle>:<template>` spawns one (`vehicle-spawn <vehicle>:` lists them), `vehicle-template <template> [vehicle]` refits the selected vehicle to one (its old components are gone, the new ones' tanks full; not under way), `vehicle-template` alone lists them; `SpawnVehicle.Components` and `RefitVehicle` do the same from code.
 - **For your own code.** What is installed is what lies in the vehicle's components inventory, a container (`VehicleComponents.Key`) with one section per slot named by the slot's id (so a slot can't be called `main` or `backpack_content`); the vehicle follows it at once, however an item got there, also in the paused game. `VehicleSystem.Refusal` answers whether an item may go into a slot and why not (`VehicleDefinition.Refusal(slot, component)` the same without the vehicle's state), and a `VehicleSnapshot` has the `Slots` with their contents (its components' own slots too), `Operable` and `Missing`.
 
 ## What a vehicle can have

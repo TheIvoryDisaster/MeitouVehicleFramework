@@ -18,7 +18,7 @@ The framework has no vehicles of its own: it is the base that vehicle mods are b
 - Synthesized engine sounds, lights, smoke, wakes, tyre tracks and walkers' footprints
 
 ## Limitations of the preview
-- Vehicles are not part of the world yet: they come from the console (`vehicle-spawn`) or the debug menu (F10)
+- Vehicles are not part of the world yet: they come from the console (`vehicle-spawn`, with a mod's templates: `vehicle-spawn <vehicle>:<template>`; `vehicle-clone` copies one, `vehicle-template` refits one) or the debug menu (F10)
 - NPCs can't use vehicles and have no good weapons against them
 
 ## Feedback

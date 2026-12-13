@@ -93,13 +93,36 @@ internal static class VehicleFitting
     }
 
     /// <summary>
-    /// A new vehicle's components: each slot's stock one, as a new item; a regular tank full, a transport one empty.
+    /// A new vehicle's components: those its definition was made with (each slot's stock one, or a template's), as new items in
+    /// the slots' order; a regular tank full, a transport one empty.
     /// </summary>
     public static void Stock(VehicleSystem system, Vehicle v, long tick)
     {
-        foreach (var slot in v.Definition.Bare.Slots)
-            if (slot.Stock is { } stock) VehicleComponents.Put(v.Components, slot.Id, VehicleComponents.Item(system.Factory, stock));
+        foreach (var slot in v.Definition.AllSlots)
+            if (v.Definition.Installed.TryGetValue(slot.Id, out var component))
+                VehicleComponents.Put(v.Components, slot.Id, VehicleComponents.Item(system.Factory, component));
         foreach (var tank in FuelTanks.Of(v).Where(t => t.Pool == FuelPool.Cargo && !t.Own)) FuelTanks.Set(v, tank, 0, tick);
+    }
+
+    /// <summary>
+    /// A <see cref="RefitVehicle"/>: <paramref name="v"/>'s components replaced by new items of <paramref name="components"/> (the old ones
+    /// are gone), and the vehicle fitted to them; the player is told why when it may not be.
+    /// </summary>
+    public static void Replace(World world, VehicleSystem system, VehiclePhysics physics, Vehicle v, IReadOnlyDictionary<string, string> components)
+    {
+        if (Locked(v) is { } why)
+        {
+            world.Post(why);
+            return;
+        }
+
+        var next = system.Fitted(v.Definition.Bare, components);
+        v.Components.Items.Clear();
+        foreach (var slot in next.AllSlots)
+            if (next.Installed.TryGetValue(slot.Id, out var component))
+                VehicleComponents.Put(v.Components, slot.Id, VehicleComponents.Item(system.Factory, component));
+        Sync(world, system, physics, v);
+        foreach (var tank in FuelTanks.Of(v).Where(t => t.Pool == FuelPool.Cargo && !t.Own)) FuelTanks.Set(v, tank, 0, world.Tick);
     }
 
     /// <summary>
