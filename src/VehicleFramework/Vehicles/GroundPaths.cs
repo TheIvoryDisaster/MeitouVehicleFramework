@@ -29,6 +29,15 @@ internal static class GroundPaths
     /// </summary>
     const float EscapeCost = 20, TurnCost = 20;
     /// <summary>
+    /// The way off closed ground a start stands on (<see cref="Escape"/>): how far round it is looked for (cells), what a step costs more
+    /// per unit of rise (rise over run), of fall past <see cref="EscapeFall"/> (45 degrees: a slope is driven down, a cliff is not) and of
+    /// lean across it, how many times more on closed
+    /// ground and through a closed patch, how many cells apart its points lie, and the ground cost it is driven at (a crawl: the driver
+    /// goes its top speed over the root of it).
+    /// </summary>
+    const int EscapeReach = 40, EscapeStride = 3;
+    const float EscapeUp = 40, EscapeFall = 1, EscapeDrop = 40, EscapeSide = 8, EscapeClosed = 2, EscapeBody = 50, EscapeGround = 64;
+    /// <summary>
     /// How many cells round a closed target an open one is looked for, and how near the target (cells) a way that ends short of it still counts
     /// as reaching it.
     /// </summary>
@@ -56,9 +65,10 @@ internal static class GroundPaths
     const float WorseTolerance = 1.05f;
 
     /// <summary>
-    /// A round patch of ground closed for one search: a parked vehicle, a spot the vehicle got stuck at.
+    /// A round patch of ground closed for one search (a parked vehicle, a spot the vehicle got stuck at), or with a <paramref name="Cost"/> (over
+    /// 1) only that many times dearer: a way another vehicle is about to drive.
     /// </summary>
-    public readonly record struct Block(Vector2 At, float Radius);
+    public readonly record struct Block(Vector2 At, float Radius, float Cost = 0);
 
     /// <summary>
     /// A search: from where, heading where, to <paramref name="Target"/> (<paramref name="Final"/>: the goal itself, not a point on the way to
@@ -76,6 +86,10 @@ internal static class GroundPaths
         /// The level's roads, which the way keeps to where they lead its way (<see cref="RoadCells"/>; null: none).
         /// </summary>
         public Meitou.Simulation.Towns.RoadNetwork? Roads { get; init; }
+        /// <summary>
+        /// The steepest the ground may lean across the way it is crossed (rise over run, <see cref="Stability.Across"/>; null: any).
+        /// </summary>
+        public float? Tilt { get; init; }
     }
 
     /// <summary>
@@ -96,20 +110,87 @@ internal static class GroundPaths
     /// <summary>
     /// A thread's arrays for a search.
     /// </summary>
-    sealed class Scratch
+    internal sealed class Scratch
     {
         public readonly byte[] Ground = new byte[Side * Side], Type = new byte[Side * Side];
         public readonly float[] Height = new float[Side * Side];
         public float[]? Climb;
+        public float Tilt;
         public readonly bool[] Road = new bool[Side * Side];
-        public readonly float[] Cost = new float[Side * Side], Near = new float[Side * Side], Run = new float[Side * Side];
+        public readonly float[] Cost = new float[Side * Side], Near = new float[Side * Side], Run = new float[Side * Side], Dear = new float[Side * Side];
         public readonly int[] From = new int[Side * Side];
         public readonly PriorityQueue<int, float> Queue = new();
         public int X, Z;
         public float Need;
     }
 
-    [ThreadStatic] static Scratch? s_scratch;
+    [ThreadStatic] static Scratch? s_scratch, s_lines;
+
+    /// <summary>
+    /// A window of the map round <paramref name="middle"/> filled as a search's (closed ground, the body's room, the climb and tilt rules, the
+    /// closed patches), for straight lines read on the caller's thread (<see cref="Window.Free"/>): what a search would drive is what a line
+    /// may cross. Valid until the thread's next window.
+    /// </summary>
+    public static Window Lines(GroundMap map, Vector2 middle, float halfWidth, float[]? climb, float? tilt, IReadOnlyList<Block> blocks)
+    {
+        var s = s_lines ??= new Scratch();
+        (s.X, s.Z) = (GroundMap.CellOf(middle.X) - Side / 2, GroundMap.CellOf(middle.Y) - Side / 2);
+        s.Need = (halfWidth + Margin) / GroundMap.Cell + 0.5f;
+        var at = new Vector3(middle.X, 0, middle.Y);
+        Fill(map, s, new Ask(at, Vector2.UnitY, at, false, null, halfWidth, 0, blocks) { Climb = climb, Tilt = tilt });
+        return new Window(s);
+    }
+
+    /// <summary>
+    /// A filled window (<see cref="Lines"/>).
+    /// </summary>
+    public readonly struct Window
+    {
+        readonly Scratch _s;
+
+        internal Window(Scratch s) => _s = s;
+
+        /// <summary>
+        /// How far along <paramref name="dir"/> (a unit vector) from <paramref name="from"/> a straight line stays where a search may go, up to
+        /// <paramref name="length"/> (units; the window's edge ends it), sampled as <see cref="Clear"/> does: room for the body, no closed patch,
+        /// no tilt across it nor rise along it past the rules; from a start too near closed ground only while it gets no nearer. With the mean
+        /// and the roughest ground cost on the way (1: open and flat; the roughest within <paramref name="rough"/>).
+        /// </summary>
+        public (float Free, float Cost, float Roughest) Free(Vector2 from, Vector2 dir, float length, float rough = float.MaxValue)
+        {
+            const int Base = 6;
+            var s = _s;
+            float step = GroundMap.Cell / 2, cost = 0, roughest = 1, near = s.Near[CellAt(s, from)];
+            bool clear = near >= s.Need;
+            int steps = (int)MathF.Ceiling(length / step), counted = 0;
+            for (int i = 1; i <= steps; i++)
+            {
+                var p = from + dir * MathF.Min(i * step, length);
+                int cx = GroundMap.CellOf(p.X) - s.X, cz = GroundMap.CellOf(p.Y) - s.Z;
+                if (cx < 0 || cz < 0 || cx >= Side || cz >= Side) return ((i - 1) * step, counted > 0 ? cost / counted : 1, roughest);
+
+                int cell = cz * Side + cx;
+                bool blocked = float.IsPositiveInfinity(s.Cost[cell]) || (s.Near[cell] < s.Need && (clear || s.Near[cell] < near))
+                    || s.Tilt < float.MaxValue && Across(s, cell, dir.X, dir.Y) > s.Tilt;
+                if (!blocked && s.Climb is not null && i > 1)
+                {
+                    int back = Math.Max(0, i - Base);
+                    float rise = s.Height[cell] - s.Height[CellAt(s, from + dir * (back * step))];
+                    blocked = rise > 0 && rise / ((i - back) * step) > s.Climb[s.Type[cell]];
+                }
+
+                if (blocked) return ((i - 1) * step, counted > 0 ? cost / counted : 1, roughest);
+
+                near = MathF.Max(near, s.Near[cell]);
+                clear |= s.Near[cell] >= s.Need;
+                float c = GroundCost(s, cell);
+                (cost, counted) = (cost + c, counted + 1);
+                if (i * step <= rough) roughest = MathF.Max(roughest, c);
+            }
+
+            return (length, counted > 0 ? cost / counted : 1, roughest);
+        }
+    }
 
     public static Found Find(GroundMap map, Ask ask)
     {
@@ -124,15 +205,15 @@ internal static class GroundPaths
         Fill(map, s, ask);
         bool whole = map.Known(s.X, s.Z, Side);
         int start = CellAt(s, from);
-        var (cells, reached, worth) = Search(s, start, CellAt(s, Flat(ask.Target)));
-        bool final = ask.Final && reached;
-        if (!reached && ask.Other is { } other)
-        {
-            var (otherCells, _, otherWorth) = Search(s, start, CellAt(s, Flat(other)));
-            if (otherWorth || !worth) (cells, worth) = (otherCells, otherWorth);
-        }
 
-        if (!worth || cells.Count < 2) return Found.None with { Reached = reached, Whole = whole };
+        // A start on closed ground (a slope past what the map takes, a spot closed for it) has no step a search takes: it gets off first
+        // (Escape), and so does a start too near closed ground whose search finds nothing worth driving.
+        var off = float.IsPositiveInfinity(s.Cost[start]) ? Escape(s, start) : null;
+        var (cells, reached, worth) = Way(s, ask, off?[^1] ?? start);
+        if (!worth && off is null && s.Near[start] < s.Need && (off = Escape(s, start)) is not null) (cells, reached, worth) = Way(s, ask, off[^1]);
+
+        bool final = ask.Final && reached;
+        if (!worth || cells.Count < 2 && off is null) return Found.None with { Reached = reached, Whole = whole };
 
         int target = CellAt(s, Flat(ask.Target));
         var end = final && s.Near[target] >= s.Need ? ask.Target : (Vector3?)null;
@@ -140,7 +221,27 @@ internal static class GroundPaths
         // leg to it is open (a goal with room behind a wall is not).
         if (end is not null && cells[^1] != target && !Clear(s, Point(s, cells[^1]), Flat(ask.Target), MathF.Max(s.Cost[cells[^1]], s.Cost[target])))
             end = null;
-        return Smooth(map, s, cells, ask.From, end, final) with { Reached = reached, Whole = whole };
+        if (off is null) return Smooth(map, s, cells, ask.From, end, final) with { Reached = reached, Whole = whole };
+
+        var (points, costs) = Leave(map, s, off, ask.From);
+        var on = Smooth(map, s, cells, points[^1], end, final);
+        return new Found([.. points, .. on.Points.Skip(1)], final, [.. costs, .. on.Costs.Skip(1)]) { Reached = reached, Whole = whole };
+    }
+
+    /// <summary>
+    /// The search from <paramref name="start"/> to the ask's target, or to its other point when the target is out of reach and that one is
+    /// worth more.
+    /// </summary>
+    static (List<int> Cells, bool Reached, bool Worth) Way(Scratch s, Ask ask, int start)
+    {
+        var (cells, reached, worth) = Search(s, start, CellAt(s, Flat(ask.Target)));
+        if (!reached && ask.Other is { } other)
+        {
+            var (otherCells, _, otherWorth) = Search(s, start, CellAt(s, Flat(other)));
+            if (otherWorth || !worth) (cells, worth) = (otherCells, otherWorth);
+        }
+
+        return (cells, reached, worth);
     }
 
     #region The window
@@ -153,11 +254,14 @@ internal static class GroundPaths
     {
         map.Read(s.X, s.Z, Side, s.Ground, s.Height, s.Type);
         s.Climb = ask.Climb;
+        s.Tilt = ask.Tilt ?? float.MaxValue;
         for (int c = 0; c < s.Cost.Length; c++) s.Cost[c] = s.Ground[c] == GroundMap.Closed ? float.PositiveInfinity : s.Ground[c] / GroundMap.Unit;
 
         if (s.Climb is not null) Risk(s);
         if (ask.Roads is not null) Roads(s, ask.Roads);
+        Array.Fill(s.Dear, 1f);
         foreach (var block in ask.Blocks) Close(s, block);
+        for (int c = 0; c < s.Cost.Length; c++) s.Cost[c] *= s.Dear[c];
         if (ask.Turn > 0) Turning(s, Flat(ask.From), ask.Forward, ask.Turn);
         Distances(s);
 
@@ -215,7 +319,12 @@ internal static class GroundPaths
         int z0 = Math.Max(0, GroundMap.CellOf(block.At.Y - block.Radius) - s.Z), z1 = Math.Min(Side - 1, GroundMap.CellOf(block.At.Y + block.Radius) - s.Z);
         for (int z = z0; z <= z1; z++)
             for (int x = x0; x <= x1; x++)
-                if (Vector2.DistanceSquared(Point(s, z * Side + x), block.At) <= block.Radius * block.Radius) s.Cost[z * Side + x] = float.PositiveInfinity;
+                if (Vector2.DistanceSquared(Point(s, z * Side + x), block.At) <= block.Radius * block.Radius)
+                {
+                    int c = z * Side + x;
+                    if (block.Cost > 1) s.Dear[c] = MathF.Max(s.Dear[c], block.Cost);
+                    else s.Cost[c] = float.PositiveInfinity;
+                }
     }
 
     /// <summary>
@@ -346,6 +455,7 @@ internal static class GroundPaths
                 if (dx != 0 && dz != 0 && (float.IsPositiveInfinity(s.Cost[cz * Side + x]) || float.IsPositiveInfinity(s.Cost[z * Side + cx]))) continue;
 
                 if (s.Climb is not null && (cost *= Climb(s, cx, cz, dx, dz)) == float.PositiveInfinity) continue;
+                if (s.Tilt < float.MaxValue && Across(s, next, dx, dz) > s.Tilt) continue;
 
                 float run = s.Run[cell] + cost * (dx != 0 && dz != 0 ? DiagonalStep : 1);
                 if (!(run < s.Run[next])) continue;
@@ -371,6 +481,82 @@ internal static class GroundPaths
         float run = MathF.Sqrt((toX - fromX) * (toX - fromX) + (toZ - fromZ) * (toZ - fromZ)) * GroundMap.Cell;
         float grade = (s.Height[toZ * Side + toX] - s.Height[fromZ * Side + fromX]) / run;
         return grade <= 0 ? 1 : ClimbLimits.Cost(grade, s.Climb![s.Type[z * Side + x]]);
+    }
+
+    /// <summary>
+    /// How steep the ground at <paramref name="cell"/> leans across the way (<paramref name="dx"/>, <paramref name="dz"/>) (rise over run, from
+    /// the cells either side as <see cref="Risk"/> measures its fall line, on the window's edge the cell inside).
+    /// </summary>
+    static float Across(Scratch s, int cell, float dx, float dz)
+    {
+        int x = cell % Side, z = cell / Side;
+        int x0 = Math.Max(x - 1, 0), x1 = Math.Min(x + 1, Side - 1), z0 = Math.Max(z - 1, 0), z1 = Math.Min(z + 1, Side - 1);
+        float alongX = (s.Height[z * Side + x1] - s.Height[z * Side + x0]) / ((x1 - x0) * GroundMap.Cell);
+        float alongZ = (s.Height[z1 * Side + x] - s.Height[z0 * Side + x]) / ((z1 - z0) * GroundMap.Cell);
+        return MathF.Abs(alongX * dz - alongZ * dx) / MathF.Sqrt(dx * dx + dz * dz);
+    }
+
+    /// <summary>
+    /// The way off closed ground from <paramref name="start"/>: the cheapest cells to the nearest open one far enough from the closed ones,
+    /// within <see cref="EscapeReach"/> cells, each step costing more for the rise along it, for a fall steeper than a slope,
+    /// for the lean across it, more again on closed ground and far more through a closed patch (a body); so it goes down the fall line
+    /// off a slope it stands on, the shortest way off ground it can't take, and never up. Null: none within reach.
+    /// </summary>
+    static List<int>? Escape(Scratch s, int start)
+    {
+        int sx = start % Side, sz = start / Side;
+        Array.Fill(s.Run, float.MaxValue);
+        s.Queue.Clear();
+        (s.Run[start], s.From[start]) = (0, -1);
+        s.Queue.Enqueue(start, 0);
+        while (s.Queue.TryDequeue(out int cell, out float run))
+        {
+            if (run > s.Run[cell] + StaleSlack) continue;
+            if (cell != start && !float.IsPositiveInfinity(s.Cost[cell]) && s.Near[cell] >= s.Need) return Trace(s, cell);
+
+            int cx = cell % Side, cz = cell / Side;
+            for (int dz = -1; dz <= 1; dz++)
+            {
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    int x = cx + dx, z = cz + dz;
+                    if ((dx | dz) == 0 || x < 0 || z < 0 || x >= Side || z >= Side || Math.Abs(x - sx) > EscapeReach || Math.Abs(z - sz) > EscapeReach) continue;
+
+                    int next = z * Side + x;
+                    float step = dx != 0 && dz != 0 ? DiagonalStep : 1;
+                    float rise = (s.Height[next] - s.Height[cell]) / (step * GroundMap.Cell);
+                    float toll = 1 + EscapeUp * MathF.Max(0, rise) + EscapeDrop * MathF.Max(0, -rise - EscapeFall) + EscapeSide * Across(s, next, dx, dz);
+                    if (s.Ground[next] == GroundMap.Closed) toll *= EscapeClosed;
+                    else if (float.IsPositiveInfinity(s.Cost[next])) toll *= EscapeBody;
+
+                    float reached = run + toll * step;
+                    if (!(reached < s.Run[next])) continue;
+
+                    (s.Run[next], s.From[next]) = (reached, cell);
+                    s.Queue.Enqueue(next, reached);
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The way off closed ground (<see cref="Escape"/>) as points from <paramref name="start"/>, every <see cref="EscapeStride"/> cells and its
+    /// last, each at the ground cost of a crawl (<see cref="EscapeGround"/>).
+    /// </summary>
+    static (List<Vector3> Points, List<float> Costs) Leave(GroundMap map, Scratch s, List<int> cells, Vector3 start)
+    {
+        var points = new List<Vector3> { start };
+        var costs = new List<float> { 1 };
+        for (int k = EscapeStride; k < cells.Count + EscapeStride - 1; k += EscapeStride)
+        {
+            var p = Point(s, cells[Math.Min(k, cells.Count - 1)]);
+            points.Add(new Vector3(p.X, map.Height(p.X, p.Y), p.Y));
+            costs.Add(EscapeGround);
+        }
+
+        return (points, costs);
     }
 
     /// <summary>
@@ -472,6 +658,7 @@ internal static class GroundPaths
         {
             int cell = CellAt(s, Vector2.Lerp(a, b, i / (float)steps));
             if (s.Near[cell] < s.Need || s.Cost[cell] > worst * WorseTolerance) return false;
+            if (s.Tilt < float.MaxValue && Across(s, cell, b.X - a.X, b.Y - a.Y) > s.Tilt) return false;
             if (s.Climb is null) continue;
 
             int back = Math.Max(0, i - Base);

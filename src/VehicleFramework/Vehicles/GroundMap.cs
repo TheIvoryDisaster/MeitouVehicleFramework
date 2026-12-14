@@ -97,7 +97,8 @@ internal sealed class GroundMap(FullTerrain terrain, Ragdolls.IRagdollEnvironmen
     /// <summary>
     /// The slope every vehicle takes freely and the steepest any takes (rise over run: 15° and 30°), and what the steepest costs.
     /// </summary>
-    const float Easy = 0.268f, Steep = 0.577f, SteepCost = 30;
+    const float Easy = 0.268f, SteepCost = 30;
+    internal const float Steep = 0.577f;
     /// <summary>
     /// The band above the ground a body passes through (units): what is lower is driven over, what is higher is driven under.
     /// </summary>
@@ -260,6 +261,17 @@ internal sealed class GroundMap(FullTerrain terrain, Ragdolls.IRagdollEnvironmen
         int cx = CellOf(x), cz = CellOf(z);
         bool known = _blocks.TryGetValue((cx >> Shift, cz >> Shift), out var block);
         cost = known ? block!.Costs[(cz & (Side - 1)) * Side + (cx & (Side - 1))] : Closed;
+        return known;
+    }
+
+    /// <summary>
+    /// The ground type of the cell at a point (<see cref="GroundType"/>), when its block is worked out already (false: not yet).
+    /// </summary>
+    public bool TryType(float x, float z, out byte type)
+    {
+        int cx = CellOf(x), cz = CellOf(z);
+        bool known = _blocks.TryGetValue((cx >> Shift, cz >> Shift), out var block);
+        type = known ? block!.Types[(cz & (Side - 1)) * Side + (cx & (Side - 1))] : (byte)0;
         return known;
     }
 

@@ -218,24 +218,29 @@ internal sealed class VehiclePaths(IWalkability walkability, Ragdolls.IRagdollEn
         float deep = fine.Depth;
         if (!_coarseMaps.TryGetValue(deep, out var coarse)) _coarseMaps[deep] = coarse = new CoarsePaths.Map(Terrain, Kinds, deep);
         _coarseMap = CoarsePaths.Latest = coarse;
-        // A convoy's way is its widest member's, and where it ends there is room for all of them.
+        // A convoy's way is its widest member's, and where it ends there is room for all of them; one of several sent each to a spot of
+        // its own needs room for itself only, off the others' spots (each of them sized for all, several ended on one spot).
         float halfWidth = v.Definition.HalfWidth, area = 0;
+        var taken = new List<GroundPaths.Block>();
         foreach (var other in vehicles)
         {
             if (other != v && (v.Convoy == 0 || other.Convoy != v.Convoy)) continue;
 
             halfWidth = MathF.Max(halfWidth, other.Definition.HalfWidth);
             area += (other.Definition.Size.X + FootprintPad) * (other.Definition.Size.Z + FootprintPad);
+            if (other != v && other.Definition.Medium == VehicleMedium.Ground && other.Route.Goal is { } spot && spot != goal)
+                taken.Add(new GroundPaths.Block(Flat(spot), other.Definition.Radius));
         }
 
-        float room = MathF.Max(new System.Numerics.Vector2(v.Definition.Size.X, v.Definition.Size.Z).Length() / 2 + RoomPad, MathF.Sqrt(area / MathF.PI));
+        float own = new System.Numerics.Vector2(v.Definition.Size.X, v.Definition.Size.Z).Length() / 2 + RoomPad;
+        float room = taken.Count > 0 ? own : MathF.Max(own, MathF.Sqrt(area / MathF.PI));
 
         var forward = Flat(v.Forward);
         forward = forward.LengthSquared() > 1e-6f ? System.Numerics.Vector2.Normalize(forward) : System.Numerics.Vector2.UnitY;
         if (!_worlds.TryGetValue(deep, out var world)) _worlds[deep] = world = new TripPaths.Map(Terrain, Kinds, Roads, deep);
         _world = world;
         var ask = new RoutePlanner.Ask(v.Position, forward, goal, halfWidth, VehicleDriver.TurnRadius(v, goal), ClimbLimits.Of(v, vehicles),
-            Roads, Blocks(v, vehicles, tick)) { TopSpeed = v.Definition.TopSpeed, Length = v.Definition.Size.Z, Room = room, Circle = VehicleDriver.TurningCircle(v.Definition) };
+            Roads, Blocks(v, vehicles, tick)) { TopSpeed = v.Definition.TopSpeed, Length = v.Definition.Size.Z, Room = room, Circle = VehicleDriver.TurningCircle(v.Definition), Taken = taken, Placed = v.Route.Placed, Tilt = Stability.Across(MathF.Min(v.Tip, Stability.Tip(v.Definition))) };
 
         // Every core but two works on a plan: the game's own threads keep theirs.
         int workers = synchronous ? 1 : Math.Max(1, Environment.ProcessorCount - SparedCores);
@@ -334,7 +339,7 @@ internal sealed class VehiclePaths(IWalkability walkability, Ragdolls.IRagdollEn
         forward = forward.LengthSquared() > 1e-6f ? System.Numerics.Vector2.Normalize(forward) : System.Numerics.Vector2.UnitY;
         bool last = join >= route.Path.Count;
         var ask = new GroundPaths.Ask(v.Position, forward, target, last, null, v.Definition.HalfWidth, VehicleDriver.TurnRadius(v, goal),
-            Blocks(v, vehicles, tick)) { Climb = ClimbLimits.Of(v, vehicles), Roads = Roads };
+            Blocks(v, vehicles, tick)) { Climb = ClimbLimits.Of(v, vehicles), Roads = Roads, Tilt = Stability.Across(Stability.Tip(v.Definition)) };
         var map = MapFor(v, vehicles);
         long id = -Interlocked.Increment(ref _waterIds);
         (route.Asked, route.SinceAsk, route.Request, route.NearTarget) = (goal, 0, id, target);
@@ -424,7 +429,7 @@ internal sealed class VehiclePaths(IWalkability walkability, Ragdolls.IRagdollEn
         var forward = Flat(v.Forward);
         forward = forward.LengthSquared() > 1e-6f ? System.Numerics.Vector2.Normalize(forward) : System.Numerics.Vector2.UnitY;
         var ask = new GroundPaths.Ask(v.Position, forward, target, false, null, v.Definition.HalfWidth, VehicleDriver.TurnRadius(v, target),
-            Blocks(v, vehicles, tick)) { Climb = ClimbLimits.Of(v, vehicles), Roads = Roads };
+            Blocks(v, vehicles, tick)) { Climb = ClimbLimits.Of(v, vehicles), Roads = Roads, Tilt = Stability.Across(Stability.Tip(v.Definition)) };
 
         var map = MapFor(v, vehicles);
         long id = -Interlocked.Increment(ref _waterIds);
@@ -474,6 +479,7 @@ internal sealed class VehiclePaths(IWalkability walkability, Ragdolls.IRagdollEn
             }
         }
 
+        VehicleCombat.Announced(v, vehicles, blocks);
         return blocks;
     }
 

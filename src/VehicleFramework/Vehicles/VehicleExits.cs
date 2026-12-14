@@ -41,16 +41,51 @@ internal sealed class VehicleExits
     /// </summary>
     public int Count => _held.Count;
 
+    /// <summary>
+    /// How long after its driver's last task the riders still stay for it (seconds): the tick an order ends and the one the combat AI takes
+    /// the wheel are not the same, and a rider let out between them was out in the fight.
+    /// </summary>
+    public const float CommitSeconds = 1;
+
+    /// <summary>
+    /// Whether the driver of <paramref name="v"/> has a task now: going to its goal or standing for it (its turn in a column, the others, held
+    /// up), or the combat AI fighting it (<see cref="VehicleCombat.Holds"/>).
+    /// </summary>
+    static bool Tasked(Vehicle v) => v.Route.Goal is not null || v.Route.Final is not null || VehicleCombat.Holds(v);
+
+    /// <summary>
+    /// Marks the tick if the driver of <paramref name="v"/> has a task (<see cref="Vehicle.CommittedTick"/>): every tick, before the riders are
+    /// checked and after the driver drove.
+    /// </summary>
+    public static void Stamp(World world, Vehicle v)
+    {
+        if (Tasked(v)) v.CommittedTick = world.Tick;
+    }
+
+    /// <summary>
+    /// Whether the driver of <paramref name="v"/> is still after an order: it has a task (<see cref="Tasked"/>) or had one less than
+    /// <see cref="CommitSeconds"/> ago. The driver decides: until it gets there or gives up, nobody gets out for a reason of their own (a fight,
+    /// a job, a repair), only by the player's order.
+    /// </summary>
+    public static bool Committed(World world, Vehicle v) =>
+        Tasked(v) || Lingers(world, v);
+
+    /// <summary>
+    /// Whether the driver's last task ended less than <see cref="CommitSeconds"/> ago.
+    /// </summary>
+    public static bool Lingers(World world, Vehicle v) =>
+        v.CommittedTick != long.MinValue && world.Tick - v.CommittedTick < CommitSeconds / world.TickSeconds;
+
     public static bool Moving(Vehicle v) => (!v.Held || v.Paused) && v.GroundSpeed > ExitSpeed || v.Airborne;
 
     /// <summary>
     /// Whether the rider of <paramref name="seat"/> may get out of <paramref name="v"/> now: the vehicle slow enough and, but for the player's
-    /// order (<paramref name="ordered"/>), the rider seated longer than <see cref="GraceSeconds"/> and, a driver, not driving under direct
-    /// control (<see cref="VehicleRoute.Steering"/>: the player has the wheel, however slow the vehicle is, and a fight or a job does not
-    /// take the driver out of it).
+    /// order (<paramref name="ordered"/>), the rider seated longer than <see cref="GraceSeconds"/>, the driver after no order
+    /// (<see cref="Committed"/>) and, a driver, not driving under direct control (<see cref="VehicleRoute.Steering"/>: the player has the
+    /// wheel, however slow the vehicle is). Every way out but the player's order and being thrown asks this.
     /// </summary>
     public static bool MayLeave(World world, Vehicle v, int seat, bool ordered) =>
-        !Moving(v) && (ordered || world.Tick - v.SeatedAt[seat] >= GraceSeconds / world.TickSeconds && !(v.Route.Steering && v.Steers(seat)));
+        !Moving(v) && (ordered || world.Tick - v.SeatedAt[seat] >= GraceSeconds / world.TickSeconds && !Committed(world, v) && !(v.Route.Steering && v.Steers(seat)));
 
     /// <summary>
     /// Holds <paramref name="character"/>, riding <paramref name="v"/>, by the player's order until it may get out (<see cref="MayLeave"/>), then

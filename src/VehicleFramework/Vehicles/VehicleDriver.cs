@@ -17,9 +17,33 @@ internal static class VehicleDriver
     /// </summary>
     internal const float CornerGrip = 0.5f;
     /// <summary>
+    /// The share of its tip (<see cref="Vehicle.Tip"/>) a turn may ask sideways of a vehicle that goes over before its tyres slide: its
+    /// springs lean it and a bend's start throws it past the steady pull (a sidecar rig, tipping at 0.6 g, went over at the common 0.5 g).
+    /// </summary>
+    const float TipShare = 0.5f;
+    /// <summary>
+    /// The ground's tilt across the way ahead, as shares of the tip (<see cref="Vehicle.Tip"/>), from which the driver slows and at which
+    /// it crawls (<see cref="TiltCrawl"/>, units per second); measured over the body's width at least <see cref="TiltSpan"/> (units).
+    /// </summary>
+    const float TiltFrom = 0.35f, TiltFull = Stability.CloseShare, TiltCrawl = 20, TiltSpan = 10;
+    /// <summary>
+    /// The share of gravity a crest's curve may ask over the wheelbase before the wheels leave the ground (and steer and hold nothing),
+    /// no more than the vehicle's tip (<see cref="Vehicle.Tip"/>): a sidecar rig at 13 m/s over a washboard of 0.3 m ridges flew from crest
+    /// to crest, landed askew and went over, and at 10 m/s, its wheels light over a crest, rolled 30 degrees on the far side.
+    /// </summary>
+    const float CrestShare = 1;
+    /// <summary>
+    /// For a vehicle that goes over on ground the maps leave open (<see cref="Tippy"/>), against its edges (<see cref="Stability.Use"/>,
+    /// the ground's fall ahead and its lean across as one pull): the share its brakes may use, and the one past which, on a bank, it turns
+    /// down the fall line; and the least share of its brakes it counts on where its tip leaves it less. A sidecar rig braking from 56 to
+    /// 20 units per second down a 23-degree slope went over its front corner.
+    /// </summary>
+    const float BrakeUse = 0.6f, TurnInUse = 0.9f, TipBrakeFloor = 0.05f;
+    /// <summary>
     /// The speed the driver keeps while it turns round toward a point behind it, and the fastest it backs up (units per second).
     /// </summary>
-    const float TurningSpeed = 35, BackingSpeed = 30;
+    const float TurningSpeed = 35;
+    internal const float BackingSpeed = 30;
     /// <summary>
     /// The crawl of a straight leg along a deck's lane (units per second, <see cref="VehicleRoute.Forced"/>).
     /// </summary>
@@ -64,9 +88,10 @@ internal static class VehicleDriver
     /// </summary>
     const float EscapeShare = 0.5f, LeastEscape = 40, ReverseSeconds = 2;
     /// <summary>
-    /// The stuck tries after which the driver gives the goal up.
+    /// The stuck tries after which the driver gives the goal up; among enemies (in a fight the combat AI does not steer) fewer: they would
+    /// wreck a vehicle that keeps trying, and its riders may get out once it gives up.
     /// </summary>
-    const int MaxRetries = 4;
+    const int MaxRetries = 4, FightRetries = 1;
     /// <summary>
     /// How hard the throttle and the brake answer a speed difference (per unit per second).
     /// </summary>
@@ -103,6 +128,11 @@ internal static class VehicleDriver
     /// </summary>
     const float ArriveSlack = 500, SlackGain = 5, SlackSeconds = 2, SlackAngle = 1.05f;
     /// <summary>
+    /// How many times the straight distance its path's way left may be for a goal off the nose to count as gone past: farther, the path
+    /// leads round to it (a car going round another to its parking spot stopped 35 m short of it).
+    /// </summary>
+    const float RoundShare = 1.5f;
+    /// <summary>
     /// How much less way left counts as progress (units).
     /// </summary>
     internal const float ProgressStep = 500;
@@ -115,6 +145,10 @@ internal static class VehicleDriver
     /// The slack (units) and seconds of an order that starts within <see cref="ArriveSlack"/> (a short move, behind the vehicle too).
     /// </summary>
     const float ShortSlack = 80, ShortSeconds = 4;
+    /// <summary>
+    /// The slack (units) of a vehicle's place among several sent together (<see cref="VehicleRoute.Group"/>).
+    /// </summary>
+    const float GroupSlack = 200;
     /// <summary>
     /// Direct control: how far from the body the point stops the vehicle and from where it asks for its full
     /// speed (units: 1 and 10 m; in between, the share of the way from one to the other), which is also how near a point behind is
@@ -189,7 +223,7 @@ internal static class VehicleDriver
         var route = v.Route;
         route.SinceOrder += dt;
         route.SinceAsk += dt;
-        if (route.Tactic is { } tactic && route.Goal is { } point) return Tactical(v, route, point, tactic, dt);
+        if (route.Tactic is { } tactic && route.Goal is { } point) return Tactical(v, route, point, tactic, map, dt);
 
         bool water = v.Definition.Medium == VehicleMedium.Water;
         // A column's follower is done when its column says so (it closes up behind the one ahead).
@@ -250,14 +284,23 @@ internal static class VehicleDriver
             route.Arrive();
             return DriveInput.Hold;
         }
-        var aim = Aim(route.Path, route.Next, at, MathF.Max(v.Definition.Size.Z, MathF.Abs(v.Speed) * LookAheadSeconds));
+        // Kept clear of another vehicle (GroundAvoidance): the aim shifted across the way to it, to the side it passes on, and put at least
+        // twice as far ahead (a shift beside the nose of a short body swung it round sharply, and a sidecar rig went over).
+        bool shifted = v.Avoid.Shift != 0 && !route.Backing;
+        float reach = MathF.Max(v.Definition.Size.Z, MathF.Abs(v.Speed) * LookAheadSeconds);
+        var aim = Aim(route.Path, route.Next, at, shifted ? MathF.Max(reach, 2 * MathF.Abs(v.Avoid.Shift)) : reach);
         if (map is not null && route.Forced == 0) aim = ClearAim(v, route, map, at, aim);
+        if (shifted && Vector2.DistanceSquared(aim, at) > 1)
+        {
+            var way = Vector2.Normalize(aim - at);
+            aim += new Vector2(way.Y, -way.X) * v.Avoid.Shift;
+        }
         route.Aim = aim;
         var (angle, turn) = Pursuit(v, at, aim);
         if (Swings(v, route, angle, left, map)) return Swing(v, route, angle, dt);
 
         bool backing = Backing(v, route, angle, left, dt);
-        return backing ? Back(v, route, angle, aim, at, left, dt) : Ahead(v, route, angle, turn, left, dt);
+        return backing ? Back(v, route, angle, aim, at, left, dt) : Ahead(v, route, angle, turn, left, map, dt);
     }
 
     /// <summary>
@@ -315,7 +358,7 @@ internal static class VehicleDriver
         else
         {
             bool behind = MathF.Abs(angle) > MathF.PI / 2;
-            full = MathF.Min(MathF.Min(d.TopSpeed, CornerSpeed(d, turn)), behind ? TurningSpeed : float.MaxValue);
+            full = MathF.Min(MathF.Min(d.TopSpeed, CornerSpeed(v, turn)), behind ? TurningSpeed : float.MaxValue);
             steer = behind ? MathF.Sign(angle) : Math.Clamp(turn / d.MaxSteer, -1, 1);
         }
 
@@ -338,7 +381,7 @@ internal static class VehicleDriver
     /// the AI asks for whatever the distance, ahead or backing as it says (a skid-steered one turns on the spot for a point far off its nose, a
     /// car turns round at <see cref="TurningSpeed"/>). No path, no arrival: the AI owns the point and its own stuck handling.
     /// </summary>
-    internal static DriveInput Tactical(Vehicle v, VehicleRoute route, Vector3 goal, TacticalSteer tactic, float dt)
+    internal static DriveInput Tactical(Vehicle v, VehicleRoute route, Vector3 goal, TacticalSteer tactic, GroundMap? map, float dt)
     {
         var d = v.Definition;
         (route.Reversing, route.Swing, route.Stuck, route.Backing) = (0, 0, 0, tactic.Reverse);
@@ -352,7 +395,11 @@ internal static class VehicleDriver
         }
 
         float reach = MathF.Max(d.Size.Z, MathF.Abs(v.Speed) * LookAheadSeconds), length = to.Length();
+        // Kept clear of another vehicle (GroundAvoidance): the aim shifted across the way, put at least twice as far ahead, as on a path.
+        bool shifted = v.Avoid.Shift != 0 && !tactic.Reverse;
+        if (shifted) reach = MathF.Max(reach, 2 * MathF.Abs(v.Avoid.Shift));
         var aim = length > reach ? at + to * (reach / length) : at + to;
+        if (shifted) aim += new Vector2(to.Y, -to.X) / length * v.Avoid.Shift;
         route.Aim = aim;
         var (angle, turn) = Pursuit(v, at, aim);
         float rear = angle - MathF.PI * MathF.Sign(angle);
@@ -371,10 +418,13 @@ internal static class VehicleDriver
         else
         {
             bool behind = MathF.Abs(angle) > MathF.PI / 2;
-            full = MathF.Min(MathF.Min(d.TopSpeed, CornerSpeed(d, turn)), behind ? TurningSpeed : float.MaxValue);
+            full = MathF.Min(MathF.Min(d.TopSpeed, CornerSpeed(v, turn)), behind ? TurningSpeed : float.MaxValue);
             steer = behind ? MathF.Sign(angle) : Math.Clamp(turn / d.MaxSteer, -1, 1);
+            steer = Math.Clamp(steer, -TippyLock(v, speed), TippyLock(v, speed));
+            if (behind && TippyPull(v) is { } pull) full = MathF.Min(full, TippyTurnShare * MathF.Sqrt(pull * VehiclePhysics.Gravity * TurningCircle(d)));
         }
 
+        if (!tactic.Reverse && map is not null && v.Tip < Stability.None) full = MathF.Min(full, GroundAhead(v, map, at, to / length));
         float wanted = MathF.Min(MathF.Min(tactic.Speed, full), Cap(v));
         if (speed < -StuckSpeed) return new DriveInput(0, 1, steer);
 
@@ -385,6 +435,39 @@ internal static class VehicleDriver
         throttle = MathF.Max(throttle, MathF.Min(1, route.Stall * StallGain));
         return new DriveInput(brake > 0 ? 0 : way * throttle, brake, steer);
     }
+
+    /// <summary>
+    /// The share of its lock (1: all of it) the AI's steer may turn the wheels of <paramref name="v"/> at <paramref name="speed"/>, for one
+    /// that goes over before its tyres slide (<see cref="Grip"/> under <see cref="CornerGrip"/>): the turn whose pull at the speed it has now,
+    /// not the one asked, is its grip, less the ground's tilt under it. The AI's point jumps behind it as a manoeuvre ends; turned to at once
+    /// while it braked, a sidecar rig at 8-14 m/s went over toward its sidecar in 20 of 39 losses.
+    /// </summary>
+    static float TippyLock(Vehicle v, float speed)
+    {
+        var d = v.Definition;
+        if (TippyPull(v) is not { } pull || MathF.Abs(speed) < 1) return 1;
+
+        float radius = speed * speed / (pull * VehiclePhysics.Gravity);
+        return Math.Clamp(MathF.Atan(Wheelbase(d) / radius) / MathF.Max(d.MaxSteer, MinLock), 0, 1);
+    }
+
+    /// <summary>
+    /// The sideways pull (g) the AI's turns may ask of a vehicle that goes over before its tyres slide, less the ground's tilt under it
+    /// (null: one that slides first, or skid-steered).
+    /// </summary>
+    static float? TippyPull(Vehicle v)
+    {
+        if (v.Definition.Turning is not null || Grip(v) >= CornerGrip) return null;
+
+        float roll = MathF.Abs(Vector3.Transform(Vector3.UnitX, v.Rotation).Y);
+        return TipShare * MathF.Max(v.Tip - roll / MathF.Sqrt(MathF.Max(1 - roll * roll, 1e-3f)), TipShare * v.Tip);
+    }
+
+    /// <summary>
+    /// The share of the speed its pull allows at full lock (<see cref="TippyPull"/>) at which a tippy vehicle turns round toward a point behind
+    /// it: at the common <see cref="TurningSpeed"/>, and at 2.5 m/s on a slope, a sidecar rig went over turning round.
+    /// </summary>
+    const float TippyTurnShare = 0.7f;
 
     /// <summary>
     /// The throttle that holds a ground vehicle's speed up the grade it faces the way it goes (0 level or downhill): the grade's pull on its
@@ -457,7 +540,8 @@ internal static class VehicleDriver
     /// <summary>
     /// Whether the driver is done short of the goal (engine choice): within <see cref="ArriveSlack"/> of it, with the goal
     /// more than <see cref="SlackAngle"/> off the nose or no nearer for <see cref="SlackSeconds"/>; an order that started within it, within
-    /// <see cref="ShortSlack"/> and <see cref="ShortSeconds"/>. Not on the way to a deck's lane (its lead-in point must be met), nor for a hull
+    /// <see cref="ShortSlack"/> and <see cref="ShortSeconds"/>; a place among several within <see cref="GroupSlack"/>, a placed goal
+    /// (<see cref="VehicleRoute.Placed"/>) within the short slack. Not on the way to a deck's lane (its lead-in point must be met), nor for a hull
     /// that beaches (it lands on the shore), nor while steering.
     /// </summary>
     static bool Near(Vehicle v, VehicleRoute route, Vector3 goal, float dt)
@@ -466,6 +550,10 @@ internal static class VehicleDriver
 
         float distance = Vector2.Distance(Flat(v.Position), Flat(goal));
         float slack = route.CameIn ? ArriveSlack : ShortSlack, seconds = route.CameIn ? SlackSeconds : ShortSeconds;
+        // A place among several is not done as far off as one vehicle's goal (the common slack ended them 50 m off, the group's spots
+        // all round), and a spot handed out exactly (a column's park spot) is driven to as a short move's.
+        if (route.Group) slack = MathF.Min(slack, GroupSlack);
+        if (route.Placed) slack = ShortSlack;
 
         // A hull's arc is wider than a short move's slack: it circled a spot beside it that it could not turn onto.
         if (v.Definition.Medium == VehicleMedium.Water) slack = MathF.Max(slack, HullSlack * v.Definition.Size.Z);
@@ -478,10 +566,11 @@ internal static class VehicleDriver
         }
 
         if (distance < route.Nearest - SlackGain) (route.Nearest, route.NoCloser) = (distance, 0);
-        else route.NoCloser += dt;
+        // Held back by another vehicle (GroundAvoidance) it is not done: it waits.
+        else if (v.Avoid.Cap == float.MaxValue) route.NoCloser += dt;
 
         var (angle, _) = Pursuit(v, Flat(v.Position), Flat(goal));
-        return MathF.Abs(angle) > SlackAngle || route.NoCloser > seconds;
+        return MathF.Abs(angle) > SlackAngle && PlanLeft(v, goal) <= distance * RoundShare || route.NoCloser > seconds;
     }
 
     /// <summary>
@@ -669,9 +758,11 @@ internal static class VehicleDriver
         if (MathF.Abs(angle) < MathF.PI / 2 && !WithinLoop(v, Flat(route.Path[route.Next]), MathF.Sign(angle)) || route.SwingLeft <= 0) route.Swing = 0;
 
         float steer = -MathF.Sign(angle);
-        if (v.Speed > StuckSpeed) return new DriveInput(0, 1, steer);
+        // Its backing leg keeps to its caps (GroundAvoidance stops it short of a body behind).
+        float most = MathF.Min(SwingSpeed, Cap(v));
+        if (v.Speed > StuckSpeed || -v.Speed > most + StuckSpeed) return new DriveInput(0, 1, steer);
 
-        float throttle = -Math.Clamp((SwingSpeed + v.Speed) * SpeedGain * 2, 0, 1);
+        float throttle = -Math.Clamp((most + v.Speed) * SpeedGain * 2, 0, 1);
         return new DriveInput(throttle, 0, steer);
     }
 
@@ -714,7 +805,7 @@ internal static class VehicleDriver
     /// <summary>
     /// Drives toward the aim at the speed the turn and the goal allow (a point behind: a loop at full lock), watching for getting stuck.
     /// </summary>
-    static DriveInput Ahead(Vehicle v, VehicleRoute route, float angle, float turn, float left, float dt)
+    static DriveInput Ahead(Vehicle v, VehicleRoute route, float angle, float turn, float left, GroundMap? map, float dt)
     {
         var definition = v.Definition;
         bool hull = definition.Medium == VehicleMedium.Water;
@@ -724,10 +815,10 @@ internal static class VehicleDriver
 
         bool behind = MathF.Abs(angle) > MathF.PI / 2;
         float steer = behind ? MathF.Sign(angle) : hull ? Math.Clamp(angle / HelmTurn, -1, 1) : Math.Clamp(turn / definition.MaxSteer, -1, 1);
-        float corner = hull ? HullTurnSpeed(definition, angle) : CornerSpeed(definition, turn);
+        float corner = hull ? HullTurnSpeed(definition, angle) : CornerSpeed(v, turn);
         if (definition.Turning is { } skid) (steer, corner) = (SkidSteer(skid, angle), SkidSpeed(definition, skid, angle));
         float wanted = MathF.Min(MathF.Min(definition.TopSpeed, corner), StopSpeed(v, left, 1));
-        wanted = MathF.Min(wanted, Anticipated(v, route, out float ground, out float bend));
+        wanted = MathF.Min(wanted, Anticipated(v, route, map, out float ground, out float bend));
         if (behind && !hull) wanted = MathF.Min(wanted, TurningSpeed);
         if (RouteTrace.On && (route.TraceClock += dt) >= TraceSeconds)
         {
@@ -747,6 +838,11 @@ internal static class VehicleDriver
         // quarter under the speed it wanted and never made its own speed.
         float throttle = Math.Clamp((wanted - v.Speed) * Gain(hull, wanted >= definition.TopSpeed), 0, 1);
         float brake = Brake(v, v.Speed, braked, 1);
+        if (map is not null && !hull && Tippy(v))
+        {
+            brake = MathF.Min(brake, TipBrake(v, Downhill(v, 1) / MathF.Max(definition.Braking, 1)));
+            if (!behind && TurnIn(v) is { } into) steer = into;
+        }
 
         // Standing while it wants to go: more throttle the longer it stands. The throttle is a share of the speed it lacks, and for a
         // slow turn at full lock that share did not move it through water: it stood for minutes, not even counted as stuck.
@@ -780,26 +876,33 @@ internal static class VehicleDriver
 
     /// <summary>
     /// The fastest the vehicle may go now for what its path has ahead: each stretch's ground (the top speed over the
-    /// root of its cost: steep or wet ground is taken slower) and each bend (the speed of <see cref="CornerGrip"/> g sideways on its radius,
-    /// <see cref="BendRadius"/>), reached by braking from here on half its brakes less what the slope pulls it on downhill (at least a fifth
+    /// root of its cost, on the combat AI's leg as its fight takes it, <see cref="VehicleRoute.Roughness"/>: steep or wet ground is taken slower, ground tilted across the way as its tip asks, <see cref="TiltSpeed"/>, and
+    /// crests without leaving the ground, <see cref="CrestSpeed"/>) and
+    /// each bend (the speed of its grip sideways on its radius, <see cref="Grip"/>, <see cref="BendRadius"/>), reached by braking from here on half its brakes less what the slope pulls it on downhill (at least a fifth
     /// of its brakes: on a long descent the brakes it counted on were not there and it ran wide at the bend below). No cap without a path of
     /// known costs.
     /// </summary>
-    static float Anticipated(Vehicle v, VehicleRoute route, out float byGround, out float byBend)
+    static float Anticipated(Vehicle v, VehicleRoute route, GroundMap? map, out float byGround, out float byBend)
     {
         (byGround, byBend) = (float.MaxValue, float.MaxValue);
         var path = route.Path;
         if (route.Costs.Count != path.Count || route.Next >= path.Count) return float.MaxValue;
 
         var d = v.Definition;
-        float braking = MathF.Max(d.Braking * BrakeShare - Downhill(v, 1), d.Braking * MinBrakeShare), grip = CornerGrip * VehiclePhysics.Gravity;
-        float look = v.Speed * v.Speed / (2 * braking) + d.Size.Z, far = 0;
+        float braking = MathF.Max(d.Braking * BrakeShare - Downhill(v, 1), d.Braking * MinBrakeShare), grip = Grip(v) * VehiclePhysics.Gravity;
+        bool tippy = map is not null && Tippy(v);
+        if (tippy) braking = TipBraking(v, BodyPull(v), braking);
+        float far = 0;
         var from = Flat(v.Position);
-        for (int k = route.Next; k < path.Count && far <= look; k++)
+        for (int k = route.Next; k < path.Count && far <= v.Speed * v.Speed / (2 * braking) + d.Size.Z; k++)
         {
-            // A walker's legs take a slope as it comes: its own power slows it there (WalkerDynamics.Drive).
-            if (d.Walker is null) byGround = MathF.Min(byGround, Reached(d.TopSpeed / MathF.Sqrt(MathF.Max(1, route.Costs[k])), braking, far));
             var to = Flat(path[k]);
+            // A slope ahead that leaves it less braking: what lies past it is braked for before it.
+            if (tippy) byGround = MathF.Min(byGround, SlopeSpeed(v, map!, from, to, far, ref braking));
+            // A walker's legs take a slope as it comes: its own power slows it there (WalkerDynamics.Drive).
+            if (d.Walker is null)
+                byGround = MathF.Min(byGround, Reached(MathF.Max(MathF.Min(route.RoughFloor, d.TopSpeed), d.TopSpeed / MathF.Sqrt(MathF.Max(1, route.Costs[k] / route.Roughness))), braking, far));
+            if (map is not null && v.Tip < Stability.None) byGround = MathF.Min(byGround, MathF.Min(TiltSpeed(v, map, from, to, far, braking), CrestSpeed(v, map, from, to, far, braking)));
             far += Vector2.Distance(from, to);
             if (k + 1 < path.Count && BendRadius(from, to, Flat(path[k + 1]), d.Size.Z) is { } radius)
                 byBend = MathF.Min(byBend, Reached(MathF.Sqrt(grip * radius), braking, far));
@@ -827,6 +930,107 @@ internal static class VehicleDriver
     }
 
     /// <summary>
+    /// The fastest a vehicle that tips (<see cref="Vehicle.Tip"/>) drives straight on along <paramref name="ahead"/> from <paramref name="at"/>,
+    /// as far as it takes to stop: the ground tilted across its way and the crests there (<see cref="TiltSpeed"/>, <see cref="CrestSpeed"/>).
+    /// For the combat AI's driving, which has no path to look along.
+    /// </summary>
+    static float GroundAhead(Vehicle v, GroundMap map, Vector2 at, Vector2 ahead)
+    {
+        var d = v.Definition;
+        float braking = MathF.Max(d.Braking * BrakeShare - Downhill(v, 1), d.Braking * MinBrakeShare);
+        var to = at + ahead * (v.Speed * v.Speed / (2 * braking) + d.Size.Z);
+        return MathF.Min(TiltSpeed(v, map, at, to, 0, braking), CrestSpeed(v, map, at, to, 0, braking));
+    }
+
+    /// <summary>
+    /// Whether <paramref name="v"/> goes over on ground its maps leave open (<see cref="Stability.Across"/>): its driver minds its edges
+    /// against the ground's fall and lean and its own braking (<see cref="SlopeSpeed"/>, <see cref="TipBrake"/>, <see cref="TurnIn"/>). Any
+    /// other drives as it did.
+    /// </summary>
+    static bool Tippy(Vehicle v) => Stability.Across(v.Tip) is not null;
+
+    /// <summary>
+    /// What its edges are scaled by: its column's least tip over its own.
+    /// </summary>
+    static float TipScale(Vehicle v) => MathF.Min(1, v.Tip / Stability.Tip(v.Definition));
+
+    /// <summary>
+    /// The pull of the ground under the body on its centre of mass (g; x right: its lean toward its low side, y ahead: its fall ahead).
+    /// </summary>
+    static Vector2 BodyPull(Vehicle v) => new(-Vector3.Transform(Vector3.UnitX, v.Rotation).Y, -v.Forward.Y);
+
+    /// <summary>
+    /// The same for ground at <paramref name="at"/> driven along <paramref name="ahead"/> (a unit vector): over the body's width and
+    /// length, <see cref="TiltSpan"/> each way at least.
+    /// </summary>
+    static Vector2 GroundPull(Vehicle v, GroundMap map, Vector2 at, Vector2 ahead)
+    {
+        var d = v.Definition;
+        float half = MathF.Max(TiltSpan, d.HalfWidth), reach = MathF.Max(TiltSpan, d.Size.Z / 2);
+        Vector2 side = new Vector2(ahead.Y, -ahead.X) * half, along = ahead * reach;
+        return new((map.Height(at.X - side.X, at.Y - side.Y) - map.Height(at.X + side.X, at.Y + side.Y)) / (2 * half),
+            (map.Height(at.X - along.X, at.Y - along.Y) - map.Height(at.X + along.X, at.Y + along.Y)) / (2 * reach));
+    }
+
+    /// <summary>
+    /// The braking (units per second squared, less the slope's pull) a tippy vehicle counts on over ground pulling it by
+    /// <paramref name="pull"/>: no more than <paramref name="braking"/>, nor than keeps its edges' use to <see cref="BrakeUse"/>, nor less
+    /// than <see cref="TipBrakeFloor"/> of its brakes.
+    /// </summary>
+    static float TipBraking(Vehicle v, Vector2 pull, float braking)
+    {
+        float push = Stability.Push(v.Definition, pull.X, 1, BrakeUse, TipScale(v));
+        if (push == float.MaxValue) return braking;
+
+        return MathF.Min(braking, MathF.Max((push - pull.Y) * VehiclePhysics.Gravity, v.Definition.Braking * TipBrakeFloor));
+    }
+
+    /// <summary>
+    /// The fastest a tippy vehicle drives from <paramref name="from"/> to <paramref name="to"/> for the ground's fall and lean together against
+    /// its edges (every <see cref="TiltSpan"/>): its top speed under <see cref="TiltFrom"/> of what it takes, down to <see cref="TiltCrawl"/>
+    /// at <see cref="TiltFull"/>, as for the tilt across alone (<see cref="TiltSpeed"/>); <paramref name="braking"/> brought down to what that
+    /// ground leaves it (<see cref="TipBraking"/>) on the way, so what lies past a slope it can hardly brake on is slowed for before it.
+    /// </summary>
+    static float SlopeSpeed(Vehicle v, GroundMap map, Vector2 from, Vector2 to, float far, ref float braking)
+    {
+        var along = to - from;
+        float length = along.Length(), slowest = float.MaxValue, scale = TipScale(v);
+        if (length < 1) return slowest;
+
+        var d = v.Definition;
+        for (float s = 0; s <= length; s += TiltSpan)
+        {
+            var pull = GroundPull(v, map, from + along * (s / length), along / length);
+            braking = TipBraking(v, pull, braking);
+            float share = Math.Clamp((Stability.Use(d, pull, scale) - TiltFrom) / (TiltFull - TiltFrom), 0, 1);
+            if (share > 0) slowest = MathF.Min(slowest, Reached(d.TopSpeed + (TiltCrawl - d.TopSpeed) * share, braking, far + s));
+        }
+
+        return slowest;
+    }
+
+    /// <summary>
+    /// The most brake a tippy vehicle going ahead puts on: what keeps its edges' use with the lean under it to <see cref="BrakeUse"/>, and no
+    /// less than holds the slope's pull (<paramref name="hold"/>). Braked hard on a slope, it went over its front corner.
+    /// </summary>
+    static float TipBrake(Vehicle v, float hold)
+    {
+        var pull = BodyPull(v);
+        float push = Stability.Push(v.Definition, pull.X, 1, BrakeUse, TipScale(v));
+        return push == float.MaxValue ? 1 : MathF.Max(hold, push * VehiclePhysics.Gravity / MathF.Max(v.Definition.Braking, 1));
+    }
+
+    /// <summary>
+    /// The steering of a tippy vehicle leaning across its way past <see cref="TurnInUse"/> of what it takes: full lock toward its low
+    /// side, down the fall line (null: it steers as it would). Crawling on along such a bank, a sidecar rig rolled.
+    /// </summary>
+    static float? TurnIn(Vehicle v)
+    {
+        float side = BodyPull(v).X;
+        return Stability.Use(v.Definition, new Vector2(side, 0), TipScale(v)) >= TurnInUse ? MathF.Sign(side) : null;
+    }
+
+    /// <summary>
     /// The speed now that brakes down to <paramref name="speed"/> over <paramref name="far"/> units.
     /// </summary>
     static float Reached(float speed, float braking, float far) => MathF.Sqrt(speed * speed + 2 * braking * far);
@@ -841,23 +1045,79 @@ internal static class VehicleDriver
     }
 
     /// <summary>
-    /// The cap on the driver's speed this tick: the convoy's (<see cref="Vehicle.SpeedCap"/>), and on a straight leg <see cref="LegSpeed"/>.
+    /// The cap on the driver's speed this tick: the convoy's (<see cref="Vehicle.SpeedCap"/>), on a straight leg <see cref="LegSpeed"/>, on the
+    /// combat AI's leg its pace (<see cref="VehicleRoute.Pace"/>).
     /// </summary>
-    static float Cap(Vehicle v) => v.Route.Forced != 0 ? MathF.Min(v.SpeedCap, LegSpeed) : v.SpeedCap;
+    static float Cap(Vehicle v) => MathF.Min(v.Route.Forced != 0 ? MathF.Min(v.SpeedCap, LegSpeed) : v.SpeedCap, v.Route.Pace);
 
     /// <summary>
-    /// The fastest the vehicle takes a turn of <paramref name="turn"/> radians of steering: the speed whose sideways pull on its arc is
-    /// <see cref="CornerGrip"/> g.
+    /// The sideways pull (g) the driver lets a turn ask of <paramref name="v"/>: <see cref="CornerGrip"/>, less for one that goes over
+    /// first (<see cref="TipShare"/> of its tip).
     /// </summary>
-    static float CornerSpeed(VehicleDefinition definition, float turn)
+    static float Grip(Vehicle v) => MathF.Min(CornerGrip, TipShare * v.Tip);
+
+    /// <summary>
+    /// The fastest <paramref name="v"/> drives from <paramref name="from"/> to <paramref name="to"/> for the ground's tilt across that way
+    /// (its terrain every <see cref="TiltSpan"/> along it, over the body's width): its top speed under <see cref="TiltFrom"/> of its tip,
+    /// down to <see cref="TiltCrawl"/> at <see cref="TiltFull"/> of it and past; reached by braking on <paramref name="braking"/> from
+    /// <paramref name="far"/> short of <paramref name="from"/>.
+    /// </summary>
+    static float TiltSpeed(Vehicle v, GroundMap map, Vector2 from, Vector2 to, float far, float braking)
     {
+        var along = to - from;
+        float length = along.Length();
+        if (length < 1) return float.MaxValue;
+
+        float half = MathF.Max(TiltSpan, v.Definition.HalfWidth), slowest = float.MaxValue;
+        var side = new Vector2(along.Y, -along.X) / length * half;
+        for (float d = 0; d <= length; d += TiltSpan)
+        {
+            var p = from + along * (d / length);
+            float tilt = MathF.Abs(map.Height(p.X + side.X, p.Y + side.Y) - map.Height(p.X - side.X, p.Y - side.Y)) / (2 * half);
+            float share = Math.Clamp((tilt / v.Tip - TiltFrom) / (TiltFull - TiltFrom), 0, 1);
+            if (share > 0) slowest = MathF.Min(slowest, Reached(v.Definition.TopSpeed + (TiltCrawl - v.Definition.TopSpeed) * share, braking, far + d));
+        }
+
+        return slowest;
+    }
+
+    /// <summary>
+    /// The fastest <paramref name="v"/> drives over the crests between <paramref name="from"/> and <paramref name="to"/> (its terrain every
+    /// wheelbase along that way): the speed whose pull over each crest's curve, measured over the wheelbase, is <see cref="CrestShare"/> g or its tip;
+    /// reached by braking as <see cref="TiltSpeed"/>.
+    /// </summary>
+    static float CrestSpeed(Vehicle v, GroundMap map, Vector2 from, Vector2 to, float far, float braking)
+    {
+        var along = to - from;
+        float length = along.Length();
+        if (length < 1) return float.MaxValue;
+
+        float span = MathF.Max(Wheelbase(v.Definition), TiltSpan), slowest = float.MaxValue, pull = MathF.Min(CrestShare, v.Tip) * VehiclePhysics.Gravity;
+        var step = along / length * span;
+        for (float d = 0; d <= length; d += span / 2)
+        {
+            var p = from + along * (d / length);
+            float bend = (2 * map.Height(p.X, p.Y) - map.Height(p.X - step.X, p.Y - step.Y) - map.Height(p.X + step.X, p.Y + step.Y)) / (span * span);
+            if (bend > 0) slowest = MathF.Min(slowest, Reached(MathF.Sqrt(pull / bend), braking, far + d));
+        }
+
+        return slowest;
+    }
+
+    /// <summary>
+    /// The fastest the vehicle takes a turn of <paramref name="turn"/> radians of steering: the speed whose sideways pull on its arc is its
+    /// grip (<see cref="Grip"/>).
+    /// </summary>
+    static float CornerSpeed(Vehicle v, float turn)
+    {
+        var definition = v.Definition;
         if (MathF.Abs(turn) < StraightTurn) return float.MaxValue;
 
         // The wheels turn no further than their lock: the turn asked for an aim close beside the vehicle is far past it, and its
         // speed, counted for that turn, was a crawl too slow to move the vehicle at all (it stood beside a path point, going back
         // and forth by a hand's width).
         float radius = Wheelbase(definition) / MathF.Tan(MathF.Min(MathF.Abs(turn), MathF.Max(definition.MaxSteer, MinLock)));
-        return MathF.Sqrt(CornerGrip * VehiclePhysics.Gravity * radius);
+        return MathF.Sqrt(Grip(v) * VehiclePhysics.Gravity * radius);
     }
 
     /// <summary>
@@ -950,7 +1210,8 @@ internal static class VehicleDriver
     /// <summary>
     /// Counts the seconds a vehicle pushes <paramref name="way"/> (1 ahead, -1 back) without moving; past <see cref="StuckSeconds"/>
     /// (<see cref="TouchSeconds"/> while its body touches something) it backs off and the ground at that end of it is closed for its searches,
-    /// which then lead round it; after <see cref="MaxRetries"/> tries near one spot the order is given up. Not while its body is held (its
+    /// which then lead round it; after <see cref="MaxRetries"/> tries near one spot (<see cref="FightRetries"/> among enemies; a push against
+    /// another vehicle is no try) the order is given up. Not while its body is held (its
     /// engine starting, its ground not there yet): it cannot move then, and backed off from nothing once let go.
     /// </summary>
     static void WatchStuck(Vehicle v, VehicleRoute route, float throttle, float speed, float way, float dt)
@@ -968,7 +1229,10 @@ internal static class VehicleDriver
         var at = Flat(v.Position);
         route.StuckAt = at;
         RouteTrace.Stuck(v, route.Retries + 1);
-        if (++route.Retries > MaxRetries)
+        // Pushing against another vehicle is no getting stuck: it backs off and its way round is asked again (every body near it is closed
+        // ground for the searches already), however often.
+        bool against = v.TouchingVehicle != 0;
+        if (!against && ++route.Retries > (v.Combat is { Fighting: true, Engaged: false } ? FightRetries : MaxRetries))
         {
             RouteTrace.GiveUp(v, "stuck too often");
             if (route.Lenient) route.Arrive();
@@ -984,10 +1248,23 @@ internal static class VehicleDriver
         var d = v.Definition;
         var ahead = Vector2.Normalize(Flat(v.Forward) + new Vector2(0, 1e-6f)) * way;
         float round = d.HalfWidth + BlockRound;
-        if (route.Forced == 0) route.Blocked = (at + ahead * (d.Size.Z / 2 + BlockAhead + round / 2), round);
-        route.EscapeLeft = MathF.Max(LeastEscape, EscapeShare * d.Size.Z);
+        if (route.Forced == 0 && !against) route.Blocked = (at + ahead * (d.Size.Z / 2 + BlockAhead + round / 2), round);
+        Escape(v, route, way);
+    }
+
+    /// <summary>
+    /// Starts getting away the other way of <paramref name="way"/> (<see cref="BackOff"/>), as far as <see cref="Escaped"/>.
+    /// </summary>
+    internal static void Escape(Vehicle v, VehicleRoute route, float way)
+    {
+        route.EscapeLeft = Escaped(v.Definition);
         (route.Reversing, route.Escape, route.Backing) = (ReverseSeconds + route.EscapeLeft / (BackingSpeed / 2), -way, false);
     }
+
+    /// <summary>
+    /// How far a vehicle gets away from what it is stuck on (units).
+    /// </summary>
+    internal static float Escaped(VehicleDefinition d) => MathF.Max(LeastEscape, EscapeShare * d.Size.Z);
 
     /// <summary>
     /// Gets away from what it got stuck on (<see cref="VehicleRoute.EscapeLeft"/>, or until its time is up), the other way of its push (back
@@ -1008,9 +1285,9 @@ internal static class VehicleDriver
         else if (route.Reversing <= 0 && route.Forced == 0) (route.Path, route.Next, route.Request, route.Stale, route.SinceAsk) = ([], 0, 0, false, float.MaxValue);
 
         float swing = route.Retries % 2 == 1 ? MathF.Sign(angle) : -MathF.Sign(angle);
-        float speed = v.Speed * route.Escape;
-        float brake = Brake(v, speed, BackingSpeed, route.Escape);
-        float throttle = brake > 0 ? 0 : BackOffThrottle * Math.Clamp((BackingSpeed - speed) * SpeedGain * 4, 0, 1);
+        float speed = v.Speed * route.Escape, most = MathF.Min(BackingSpeed, Cap(v));
+        float brake = Brake(v, speed, most, route.Escape);
+        float throttle = brake > 0 ? 0 : BackOffThrottle * Math.Clamp((most - speed) * SpeedGain * 4, 0, 1);
         // A skid-steered one's steering is the nose's turn whichever way it goes.
         return new DriveInput(throttle * route.Escape, brake, v.Definition.Turning is null ? swing * route.Escape : swing);
     }

@@ -194,6 +194,81 @@ public class RiderTests
         Assert.True(v.Riders[PassengerSeat].IsNone);
     }
 
+    [Fact]
+    public void WhileItsDriverIsAfterAnOrderNobodyGetsOutOfAStandingCarButByThePlayersOrder()
+    {
+        using var sim = new SimWorld();
+        var id = sim.Spawn(TestVehicles.Car);
+        var driver = sim.AddCharacter(-20, 0);
+        var passenger = sim.AddCharacter(20, 0);
+        Assert.True(sim.Seat(id, driver));
+        Assert.True(sim.Seat(id, passenger, PassengerSeat));
+        sim.RunSeconds(VehicleExits.GraceSeconds + 1);
+        var v = sim.Get(id);
+        bool MayLeave(int seat, bool ordered)
+        {
+            bool may = false;
+            sim.InTick(world => may = VehicleExits.MayLeave(world, v, seat, ordered));
+            sim.Run(1);
+            return may;
+        }
+
+        Assert.True(MayLeave(PassengerSeat, ordered: false));
+
+        // Its goal given, standing still (as one waiting its turn in a column or for the others).
+        bool moving = true, rider = true, driving = true, told = false;
+        sim.InTick(world =>
+        {
+            v.Route.Set(new Vector3(0, SimWorld.Ground, 1500));
+            (moving, rider, driving, told) = (VehicleExits.Moving(v), VehicleExits.MayLeave(world, v, PassengerSeat, false),
+                VehicleExits.MayLeave(world, v, 0, false), VehicleExits.MayLeave(world, v, PassengerSeat, true));
+        });
+        sim.Run(1);
+        Assert.False(moving);
+        Assert.False(rider);
+        Assert.False(driving);
+        Assert.True(told);
+
+        sim.InTick(_ => v.Route.Set(null));
+        sim.RunSeconds(5);
+        Assert.True(MayLeave(PassengerSeat, ordered: false));
+    }
+
+    [Fact]
+    public void RidersStayForASecondAfterTheDriversOrderEndsButThePlayersOrderGetsThemOutAtOnce()
+    {
+        using var sim = new SimWorld();
+        var id = sim.Spawn(TestVehicles.Car);
+        Assert.True(sim.Seat(id, sim.AddCharacter(-20, 0)));
+        Assert.True(sim.Seat(id, sim.AddCharacter(20, 0), PassengerSeat));
+        sim.RunSeconds(VehicleExits.GraceSeconds + 1);
+        var v = sim.Get(id);
+        sim.InTick(_ => v.Route.Set(new Vector3(0, SimWorld.Ground, 1500)));
+        sim.Run(3);
+
+        // The order ends with the car standing: not free yet, but free once the second has passed with no task.
+        bool free = true, told = false;
+        sim.InTick(world =>
+        {
+            v.Route.Set(null);
+            (free, told) = (VehicleExits.MayLeave(world, v, PassengerSeat, false), VehicleExits.MayLeave(world, v, PassengerSeat, true));
+        });
+        sim.Run(1);
+        Assert.False(free);
+        Assert.True(told);
+
+        int ticks = (int)(VehicleExits.CommitSeconds / sim.World.TickSeconds);
+        sim.Run(ticks - 3);
+        sim.InTick(world => free = VehicleExits.MayLeave(world, v, PassengerSeat, false));
+        sim.Run(1);
+        Assert.False(free);
+
+        sim.Run(3);
+        sim.InTick(world => free = VehicleExits.MayLeave(world, v, PassengerSeat, false));
+        sim.Run(1);
+        Assert.True(free);
+    }
+
     /// <summary>
     /// Whether a blow of <paramref name="source"/> by <paramref name="attacker"/> is let through to land.
     /// </summary>
@@ -220,6 +295,32 @@ public class RiderTests
         Assert.True(Lands(sim, held, foe, Meitou.Simulation.Combat.CombatHitSource.Projectile));
         Assert.True(Lands(sim, open, foe, Meitou.Simulation.Combat.CombatHitSource.Melee));
         Assert.False(Lands(sim, foe, held, Meitou.Simulation.Combat.CombatHitSource.Melee));   // nor takes one
+    }
+
+    [Fact]
+    public void AStrayBoltSparesTheRidersOfTheShootersGroupButNotOfAnotherVehicle()
+    {
+        using var sim = new SimWorld();
+        var shooter = sim.AddCharacter(-20, 0);
+        var mate = sim.AddCharacter(-20, 200);
+        var a = sim.Spawn(TestVehicles.Car);
+        var b = sim.Spawn(TestVehicles.Car, z: 200);
+        Assert.True(sim.Seat(a, shooter));
+        Assert.True(sim.Seat(b, mate));
+        sim.Run(1);
+
+        bool Stray()
+        {
+            var hit = new Meitou.Simulation.Combat.PendingHit
+                { Source = Meitou.Simulation.Combat.CombatHitSource.Projectile, Attacker = shooter, Victim = mate, Intended = false };
+            sim.InTick(world => sim.Vehicles.HitLanding(world, ref hit));
+            sim.Run(1);
+            return !hit.Cancelled;
+        }
+
+        Assert.True(Stray());   // two vehicles of no one order
+        sim.Get(a).Convoy = sim.Get(b).Convoy = 7;
+        Assert.False(Stray());
     }
 
     /// <summary>

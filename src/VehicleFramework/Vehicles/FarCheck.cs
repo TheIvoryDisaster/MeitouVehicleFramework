@@ -45,6 +45,10 @@ internal static class FarCheck
         /// </summary>
         public Meitou.Simulation.Towns.RoadNetwork? Roads { get; init; }
         /// <summary>
+        /// The steepest the ground may lean across the way (<see cref="GroundPaths.Ask.Tilt"/>).
+        /// </summary>
+        public float? Tilt { get; init; }
+        /// <summary>
         /// Told the points driven so far every few searches (the map; null: nobody).
         /// </summary>
         public Action<List<Vector3>>? Driven { get; init; }
@@ -97,7 +101,7 @@ internal static class FarCheck
                 break;
             }
 
-            var found = GroundPaths.Find(map, new GroundPaths.Ask(at, heading, target, false, null, ask.HalfWidth, ask.Turn, ask.Blocks) { Climb = ask.Climb, Roads = ask.Roads });
+            var found = GroundPaths.Find(map, new GroundPaths.Ask(at, heading, target, false, null, ask.HalfWidth, ask.Turn, ask.Blocks) { Climb = ask.Climb, Roads = ask.Roads, Tilt = ask.Tilt });
             if (!found.Whole) return new Result(points, best, null, true, steps) { Costs = costs };
 
             if (found.Points.Count > 1) Take(points, costs, found);

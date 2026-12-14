@@ -156,6 +156,10 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     public int Count => _vehicles.Count;
 
     internal IReadOnlyList<Vehicle> All => _vehicles;
+    /// <summary>
+    /// The ground's costs for the least reach (null before the first step).
+    /// </summary>
+    internal GroundMap? GroundMap => _paths?.Map;
 
     internal VehicleOrders Orders { get; }
     internal VehicleListeners Listeners { get; }
@@ -639,15 +643,18 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         foreach (var v in _vehicles)
             if (v.Route.Failure != RouteFailure.None) GiveUp(world, v);
 
+        // The combat AI reads the tip too: last tick's, or none after a load, made a loaded world's first plans differ.
+        foreach (var v in _vehicles) v.Tip = Columns.Tip(v) ?? Stability.Tip(v.Definition);
         started = CombatTrace.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         Combat.Step(world, _vehicles, v => v.Definition.Medium == VehicleMedium.Ground ? _paths.MapFor(v, _vehicles) : null);
         if (CombatTrace.On) CombatTrace.AiTime += System.Diagnostics.Stopwatch.GetTimestamp() - started;
 
-        foreach (var lost in Columns.Step(world, _paths.Map, _paths.TerrainAt, world.TickSeconds))
+        foreach (var lost in Columns.Step(world, _vehicles, _paths.Map, _paths.TerrainAt, world.TickSeconds))
             world.Post(Texts.Tr("The convoy stopped: {1} lost its driver.", lost.Definition.Text(lost.Definition.Name)));
         VehicleConvoys.Step(world, _vehicles, Columns, Wedges);
         foreach (string text in Wedges.Step(_vehicles, world.TickSeconds, v => Who(world, v))) world.Post(text);
         HullEvasion.Run(_vehicles, Columns, world.TickSeconds);
+        GroundAvoidance.Run(_vehicles, v => v.Definition.Medium == VehicleMedium.Ground ? _paths.MapFor(v, _vehicles) : null, Columns, world.TickSeconds);
         foreach (var v in _vehicles) Prepare(world, v, ref budget);
 
         float dt = world.TickSeconds / Steps;
@@ -716,6 +723,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         VehicleFitting.Sync(world, this, _physics!, v);
         Tip(world, v);
         GetUp(world, v);
+        VehicleExits.Stamp(world, v);
         CheckRiders(world, v);
         v.Watts = Watts(world, v);
         VehicleDecks.Gather(world, v);
@@ -772,6 +780,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         v.Input = v.Flight is not null ? FlightPilot.Fly(world, this, _physics, v, world.TickSeconds)
             : v.Driver.IsNone || v.Broken || !v.Definition.Operable || !runs || !VehicleRamps.Up(v) ? DriveInput.Hold : VehicleDriver.Drive(v, world.TickSeconds, map);
         VehicleFuel.Step(world, v);
+        VehicleExits.Stamp(world, v);
         if (v.Route.Goal is null && v.Route.Final is not null) VehicleDeckRoutes.Plan(this, v);   // a stage ended: the next one
         _paths!.Ask(v, _vehicles, world.Tick);
         if (v.Route.Failure != RouteFailure.None) GiveUp(world, v);
@@ -851,7 +860,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     {
         if (v.Airborne) return;
 
-        Stopped(v);
+        Stopped(world, v);
         if (world.Characters.TryResolveNext(v.Driver, out int slot) && world.Characters.Cold(slot) is { IsPlayer: true }) world.Post(why);
     }
 
@@ -863,7 +872,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         var why = v.Route.Failure;
         if (CombatTrace.On) CombatTrace.State(world, v, "give-up", why.ToString());
         v.Route.Failure = RouteFailure.None;
-        bool convoy = Columns.Cancel(v).Count > 0;
+        bool convoy = Columns.Cancel(world, v, why.ToString());
         // The combat AI's own near search (a walker's way to open ground) ends unheard: the AI asks again.
         if (why == RouteFailure.Cancelled || v.Combat is { Engaged: true, Seeking: true }) return;
         if (!world.Characters.TryResolveNext(v.Driver, out int slot) || world.Characters.Cold(slot) is not { IsPlayer: true }) return;
@@ -896,15 +905,16 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     /// <summary>
     /// <paramref name="damage"/> taken by <paramref name="v"/>: from <see cref="VehicleDefinition.BrokenAt"/> of its health
     /// it is broken (<see cref="Break"/>), at all of it destroyed (<see cref="Destroy"/>), at once when one hit takes it there; from
-    /// <paramref name="cause"/>, by <paramref name="by"/> when somebody did it. Serial phases.
+    /// <paramref name="cause"/>, by <paramref name="by"/> when somebody did it (a crash: against vehicle <paramref name="other"/>, 0 none, for the
+    /// trace). Serial phases.
     /// </summary>
-    internal void Hurt(World world, Vehicle v, float damage, DamageCause cause = DamageCause.Other, CharacterId? by = null)
+    internal void Hurt(World world, Vehicle v, float damage, DamageCause cause = DamageCause.Other, CharacterId? by = null, int other = 0)
     {
         if (_cheats.Contains(VehicleCheat.NoDamage) || v.Destroyed) return;
 
         float health = v.Definition.Health, before = v.Damage;
         v.Damage = MathF.Min(v.Damage + damage, health);
-        if (CombatTrace.On) CombatTrace.Damage(world, v, v.Damage - before, cause, by);
+        if (CombatTrace.On) CombatTrace.Damage(world, v, v.Damage - before, cause, by, other);
         if (v.Damage > before) Listeners.Damaged(world, v.Id, v.Damage - before);
         if (v.Damage > before && by is { IsNone: false } attacker && cause is DamageCause.Bash or DamageCause.Strike or DamageCause.Collateral
             && Array.IndexOf(v.Riders, attacker) < 0) VehicleCombat.Hurt(world, v);
@@ -922,7 +932,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     void Break(World world, Vehicle v, bool tell)
     {
         v.Broken = true;
-        bool convoy = Columns.Cancel(v).Count > 0;
+        bool convoy = Columns.Cancel(world, v, "broken");
         v.Route.Set(null);
         VehicleRamps.Fall(v);
         if (tell)
@@ -1194,8 +1204,8 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             bool gunner = v.Mans(s);
             // One whose list has a job to do elsewhere (not its seat's) gets out for it as for a fight, once it may.
             bool called = seated && !down && cold!.Running is { Source: Ai.TaskSource.Job, Implicit: false } job && job.Row != VehicleSeatJobs.Type;
-            // Under the combat AI nobody gets out to fight or for a job: the vehicle fights for them.
-            bool leaves = seated && !down && !VehicleCombat.Holds(v) && (called || cold!.InCombat && !gunner) && VehicleExits.MayLeave(world, v, s, ordered: false);
+            // Nobody gets out to fight or for a job while the driver is after an order, the combat AI's included (MayLeave).
+            bool leaves = seated && !down && (called || cold!.InCombat && !gunner) && VehicleExits.MayLeave(world, v, s, ordered: false);
             bool stays = !wrecked && seated && !leaves;
             if (stays) continue;
 
@@ -1309,17 +1319,19 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     /// <summary>
     /// The character in <paramref name="slot"/> is thrown from <paramref name="v"/> (out of its seat or off its feet on its deck) while it
     /// is on its way: the order ends, its column's too, an air vehicle hovers where it is, and the player is
-    /// told when the character or the driver is theirs. Nothing for a vehicle going nowhere. Called before the character leaves.
+    /// told when the character or the driver is theirs. Nothing for a vehicle going nowhere or driven by the combat AI. Called before the character leaves.
     /// </summary>
     internal void Lost(World world, Vehicle v, int slot)
     {
-        if (v.Route.Goal is null && v.Route.Final is null) return;
+        // Under the combat AI the vehicle fights on: stopping there for a rider would give the vehicle up to the enemies. A player's order
+        // stops for it, attacked or not.
+        if (v.Route.Goal is null && v.Route.Final is null || v.Route.Tactic is not null || v.Combat is { Engaged: true } or { Homing: true }) return;
 
         var table = world.Characters;
         bool players = table.Cold(slot) is { IsPlayer: true }
             || table.TryResolveNext(v.Driver, out int driver) && table.Cold(driver) is { IsPlayer: true };
         string name = table.Cold(slot)?.Name ?? "";
-        bool convoy = Columns.Cancel(v).Count > 0;
+        bool convoy = Columns.Cancel(world, v, "rider thrown");
         v.Route.Set(null);
         if (v.Flight is { Airborne: true, Phase: not FlightPhase.Falling } f)
             (f.Target, f.Landing, f.Spot, f.Phase, f.Station, f.Yaw) = (null, false, null, FlightPhase.Hover, v.Position, v.Yaw);
@@ -1378,6 +1390,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
 
         var touch = _physics.TakeTouch(v.Body);
         v.Touching = touch.Touched;
+        v.TouchingVehicle = touch.Vehicle;
         // A standing walker's bounce and sway are its gait's, not crashes: only what was done to it counts.
         bool walking = v.Walk is { Toppling: false, Fallen: false };
         _crashes.Step(world, this, v, walking ? body.Velocity.Linear - v.Walk!.Own : body.Velocity.Linear, touch, walking);
@@ -1545,9 +1558,9 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     /// <summary>
     /// <paramref name="v"/> no longer works (a required component gone): its goal is dropped and its convoy stops.
     /// </summary>
-    internal void Stopped(Vehicle v)
+    internal void Stopped(World world, Vehicle v)
     {
-        Columns.Cancel(v);
+        Columns.Cancel(world, v, "can't move");
         v.Route.Set(null);
     }
 
@@ -1627,11 +1640,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             Speed = v.Speed,
             Goal = v.Route.Goal,
             PathLeft = Math.Max(0, v.Route.Path.Count - v.Route.Next),
-            Column = Columns.Of(v) is not { } column ? null
-                : v.Route.Reached ? "done"
-                : column.Members[0] == v ? $"lead {column.Stretch:0}{(column.Waiting ? " waiting" : "")}{(column.Finishing ? " finishing" : "")} c{column.LeaderCap:0}"
-                : !column.Followers[v].Started ? $"waiting #{column.Members.IndexOf(v)}"
-                : $"{(v.Route.Trailing ? "trail" : "rejoin")} {column.Followers[v].Behind:0} #{column.Members.IndexOf(v)} c{column.Followers[v].Cap:0}{(column.Water ? $" {(column.Followers[v].Own ? "own" : "line")} wide {column.Followers[v].Wide:0.00}" : "")}",
+            Column = Columns.Describe(v),
             SpeedCap = v.SpeedCap,
             Watts = v.Watts,
             FarAhead = v.Route.PlanFor is not null && v.Route.Path.Count > v.Route.Next ? [.. v.Route.Path.Skip(v.Route.Next)] : [],
@@ -1974,6 +1983,8 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             }
             hasher.Add(v.Route.Goal ?? Vector3.Zero);
             hasher.Add(v.Route.Next);
+            // The grace after a task only while it lasts: a world without one keeps its hash.
+            if (_world is { } now && VehicleExits.Lingers(now, v)) hasher.Add(v.CommittedTick);
             VehicleCombat.Hash(ref hasher, v);
             if (v.Definition.Balance is not null) hasher.Add(v.Down);
             if (v.Walk is { } walk)

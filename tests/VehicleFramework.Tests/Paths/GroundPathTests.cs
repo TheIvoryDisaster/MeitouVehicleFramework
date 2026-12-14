@@ -97,6 +97,24 @@ public class GroundPathTests
     }
 
     [Fact]
+    public void ADearPatchIsDrivenRoundWhereThereIsRoomAndThroughWhereItIsTheOnlyWay()
+    {
+        var open = GroundPaths.Find(MapOf((_, _) => Land), Ask(At(0, 0), At(600, 0), [new GroundPaths.Block(new Vector2(300, 0), 80, 8)]));
+
+        Assert.True(open.Reached);
+        foreach (var p in SyntheticWorld.Samples(open.Points, 2))
+            Assert.True(Vector2.Distance(new(p.X, p.Z), new Vector2(300, 0)) >= 80 - GroundMap.Cell, $"{p} is on the dear patch");
+
+        var gap = new GroundPaths.Block(new Vector2(320, 230), 60, 8);
+        var shut = GroundPaths.Find(MapOf(WithWall), Ask(At(0, 0), At(500, 0), [gap]));
+        var closed = GroundPaths.Find(MapOf(WithWall), Ask(At(0, 0), At(500, 0), [gap with { Cost = 0 }]));
+
+        Assert.True(shut.Reached);
+        Assert.Contains(SyntheticWorld.Samples(shut.Points, 2), p => p.X is > 300 and < 340);
+        Assert.False(closed.Reached);
+    }
+
+    [Fact]
     public void TheSameQuestionGivesTheSamePath()
     {
         var map = MapOf(WithWall);
@@ -160,6 +178,92 @@ public class GroundPathTests
         {
             float x = fit.X + MathF.Cos(angle) * room, z = fit.Z + MathF.Sin(angle) * room;
             Assert.NotEqual(GroundMap.Closed, map.CellAt(GroundMap.CellOf(x), GroundMap.CellOf(z)).Cost);
+        }
+    }
+
+    /// <summary>
+    /// A bank rising 0.4 to the north (well above the water everywhere), crossed from west to east: with a limit on the ground's tilt
+    /// across its way (a vehicle that tips), every straight leg of the way leans across no more than that, slanting up and down the bank
+    /// when the limit lets it get there that way at all; without one the way runs straight along the bank.
+    /// </summary>
+    [Theory]
+    [InlineData(0.3f, true)]
+    [InlineData(0.15f, false)]
+    public void AWayOverABankLeansAcrossNoMoreThanTheVehicleTakes(float tilt, bool reached)
+    {
+        const float grade = 0.4f, rise = 1000;
+        var map = MapOf((_, z) => Land + grade * (z + rise));
+        Vector3 On(float x, float z) => new(x, Land + grade * (z + rise), z);
+        var from = On(0, 0);
+        var to = On(600, 0);
+
+        var free = GroundPaths.Find(map, Ask(from, to));
+        var held = GroundPaths.Find(map, Ask(from, to) with { Tilt = tilt });
+
+        Assert.True(free.Reached);
+        Assert.Contains(Legs(free.Points), leg => Across(leg) > tilt);
+        Assert.Equal(reached, held.Reached);
+        Assert.All(Legs(held.Points), leg => Assert.True(Across(leg) <= tilt + 0.02f, $"a leg {leg} leans {Across(leg):0.00} across"));
+
+        static float Across(Vector2 leg) => grade * MathF.Abs(leg.X) / leg.Length();
+    }
+
+    /// <summary>
+    /// A ridge whose faces are steeper than the map leaves open (40 degrees), the vehicle standing halfway up its west face: its way leaves
+    /// the face down its fall line (never up), then goes on to a goal on the flat west of it; a goal past the ridge (no way round) is no way,
+    /// and the way off the face is not taken for one.
+    /// </summary>
+    [Theory]
+    [InlineData(-400f, true)]
+    [InlineData(900f, false)]
+    public void AStartOnGroundTooSteepForTheMapLeavesItDownTheFallLine(float goalX, bool reached)
+    {
+        const float grade = 0.84f, peak = 400, high = 300;
+        static float Ridge(float x, float _) => Land + MathF.Max(0, high - MathF.Abs(x - peak) * grade);
+        var map = MapOf(Ridge);
+        var from = new Vector3(peak - 180, Ridge(peak - 180, 0), 0);
+        Assert.Equal(GroundMap.Closed, map.CellAt(GroundMap.CellOf(from.X), GroundMap.CellOf(from.Z)).Cost);
+
+        var found = GroundPaths.Find(map, Ask(from, new Vector3(goalX, Ridge(goalX, 0), 0)));
+
+        Assert.Equal(reached, found.Reached);
+        if (!reached)
+        {
+            Assert.Empty(found.Points);
+            return;
+        }
+
+        Assert.Equal(from, found.Points[0]);
+        Assert.True(found.Points[1].Y < from.Y, $"it set off up the face to {found.Points[1]}");
+        foreach (var p in SyntheticWorld.Samples(found.Points, 2))
+            Assert.True(Ridge(p.X, p.Z) <= from.Y + 1, $"{p} lies above where it started");
+
+        // Off the face along the fall line (west), not across it.
+        var first = found.Points.First(p => map.CellAt(GroundMap.CellOf(p.X), GroundMap.CellOf(p.Z)).Cost != GroundMap.Closed);
+        Assert.True(MathF.Abs(first.Z - from.Z) < 0.5f * MathF.Abs(first.X - from.X), $"it left the face at {first}");
+        Assert.True(found.Costs[1] > 1, "the way off the face is not driven at speed");
+    }
+
+    /// <summary>
+    /// A start inside a closed patch (a spot closed round where the vehicle stands) gets out of it the shortest way and on to its goal.
+    /// </summary>
+    [Fact]
+    public void AStartInsideAClosedPatchGetsOutOfIt()
+    {
+        var map = MapOf((_, _) => Land);
+        var from = At(0, 0);
+        var found = GroundPaths.Find(map, Ask(from, At(400, 0), [new GroundPaths.Block(new Vector2(-20, 0), 60)]));
+
+        Assert.True(found.Reached);
+        Assert.True(found.Points[1].X > from.X, $"it left the patch toward its middle, to {found.Points[1]}");
+    }
+
+    static IEnumerable<Vector2> Legs(IReadOnlyList<Vector3> points)
+    {
+        for (int i = 1; i < points.Count; i++)
+        {
+            var leg = new Vector2(points[i].X - points[i - 1].X, points[i].Z - points[i - 1].Z);
+            if (leg.Length() > GroundMap.Cell) yield return leg;
         }
     }
 }

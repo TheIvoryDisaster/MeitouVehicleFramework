@@ -19,9 +19,11 @@ internal static class GroundFeel
     const float StallSeconds = 1.5f, TouchStallSeconds = 1;
     /// <summary>
     /// How far it backs out (a share of its length, at least the least; units), how fast (units per second), the most seconds that takes, and
-    /// how long the heading it got stuck on is avoided (seconds).
+    /// how long the heading it got stuck on is avoided (seconds: kept for 6, the heading was taken again as soon as it had backed out, and a
+    /// vehicle went at the same slope four times).
     /// </summary>
-    const float UnstickShare = 0.6f, LeastUnstick = 50, UnstickSpeed = 35, UnstickSeconds = 3, BlockedSeconds = 6;
+    const float UnstickShare = 0.6f, LeastUnstick = 50, UnstickSpeed = 35, UnstickSeconds = 3;
+    internal const float BlockedSeconds = 20;
     /// <summary>
     /// How near the point it backs to counts as there (units).
     /// </summary>
@@ -40,13 +42,18 @@ internal static class GroundFeel
     /// <summary>
     /// How far along <paramref name="dir"/> from the front of a body <paramref name="half"/> wide the ground is open, up to
     /// <paramref name="length"/> (units), its mean cost on the way and the roughest cell's along its middle within <see cref="RoughReach"/> (1: open flat ground).
-    /// Unknown cells are worked out while <paramref name="budget"/> lasts (a block each), else taken as rough open ground.
+    /// Unknown cells are worked out while <paramref name="budget"/> lasts (a block each), else taken as rough open ground. Ground tilted across
+    /// the way past what <paramref name="tip"/> takes (<see cref="Stability.Across"/>, the planner's rule) closes it as a wall does, and so does
+    /// ground rising along it steeper than <paramref name="climb"/> holds for its type (<see cref="ClimbLimits"/>, as its plans have it).
     /// </summary>
-    public static (float Free, float Cost, float Roughest) Probe(GroundMap? map, Vector2 from, Vector2 dir, float length, float half, ref int budget)
+    public static (float Free, float Cost, float Roughest) Probe(GroundMap? map, Vector2 from, Vector2 dir, float length, float half, ref int budget,
+        float tip = float.PositiveInfinity, float[]? climb = null)
     {
         if (map is null) return (length, 1, 1);
 
         var side = new Vector2(dir.Y, -dir.X) * half;
+        var bank = new Vector2(dir.Y, -dir.X) * MathF.Max(half, BankSpan);
+        float? most = Stability.Across(tip);
         int lanes = Math.Max(1, (int)MathF.Ceiling(half / GroundMap.Cell));
         int steps = Math.Max(1, (int)MathF.Ceiling(length / GroundMap.Cell));
         float cost = 0, roughest = 1;
@@ -54,6 +61,10 @@ internal static class GroundFeel
         for (int i = 1; i <= steps; i++)
         {
             var p = from + dir * (i * length / steps);
+            if (most is { } steepest
+                && MathF.Abs(map.Height(p.X + bank.X, p.Y + bank.Y) - map.Height(p.X - bank.X, p.Y - bank.Y)) / (2 * bank.Length()) > steepest)
+                return (MathF.Max(0, (i - 1) * length / steps), counted > 0 ? cost / counted : 1, roughest);
+
             for (int s = -lanes; s <= lanes; s++)
             {
                 var q = p + side * (s / (float)lanes);
@@ -66,15 +77,42 @@ internal static class GroundFeel
                 // vehicle to a crawl beside every rough patch.
                 if (s == 0 && i * length / steps <= RoughReach) roughest = MathF.Max(roughest, c);
             }
+
+            if (climb is not null && Rise(map, p, dir) is { } rise && rise.Grade > climb[rise.Type])
+                return (MathF.Max(0, (i - 1) * length / steps), counted > 0 ? cost / counted : 1, roughest);
         }
 
         return (length, counted > 0 ? cost / counted : 1, roughest);
     }
 
     /// <summary>
+    /// The least span a bank's tilt across the way is measured over (units). The fine map closes slopes by its climb, not by a narrow body's
+    /// tip: a light, high vehicle steered across a bank its map called open rolled over at walking pace. The share of the tip is the
+    /// planner's and the driver's crawl (<see cref="Stability.CloseShare"/>): at 0.8 the AI still chose headings its driver crawled across.
+    /// </summary>
+    const float BankSpan = 10;
+
+    /// <summary>
+    /// How steeply the ground rises along <paramref name="dir"/> to <paramref name="p"/> over <see cref="ClimbSpan"/> (rise over run) and the
+    /// type of its cell there; null where the map has not worked that cell out.
+    /// </summary>
+    static (float Grade, byte Type)? Rise(GroundMap map, Vector2 p, Vector2 dir)
+    {
+        if (!map.TryType(p.X, p.Y, out byte type)) return null;
+
+        var back = p - dir * ClimbSpan;
+        return ((map.Height(p.X, p.Y) - map.Height(back.X, back.Y)) / ClimbSpan, type);
+    }
+
+    /// <summary>
+    /// The run a climb's grade is measured over (units): three cells, as the planner's search measures it.
+    /// </summary>
+    const float ClimbSpan = 3 * GroundMap.Cell;
+
+    /// <summary>
     /// How far ahead the roughest ground sets the speed (units).
     /// </summary>
-    const float RoughReach = 250;
+    internal const float RoughReach = 250;
     /// <summary>
     /// The share of its brakes a vehicle counts on to stop short of closed ground.
     /// </summary>
@@ -105,12 +143,19 @@ internal static class GroundFeel
     /// The least speed asked with hostiles at its side (<paramref name="pressed"/>; units per second): over rough ground too, faster than a
     /// running man. Held to the rough ground's crawl, it was walked beside and struck all the way.
     /// </summary>
-    const float Pressed = 100;
+    public const float Pressed = 100;
     /// <summary>
     /// The roughness (a cell's cost over open flat ground's) taken at the top speed in a fight: held to a planned route's caution, the AI
     /// asked 7-9 m/s of a 12.5 m/s vehicle and made 4.5 on average, as fast as the guards run.
     /// </summary>
     const float RoughFree = 2;
+
+    /// <summary>
+    /// How a wheeled vehicle's leg driven by near searches takes its path's ground (<see cref="VehicleRoute.Roughness"/>): as
+    /// <see cref="Safe"/> does, roughness at <see cref="RoughFree"/> and, pressed, no slower than <see cref="Pressed"/>. Its path's costs
+    /// taken as a planned route's held kiting Rats to 5.5 m/s on ground of one rough cell, as fast as the guards run, and they were caught.
+    /// </summary>
+    public static (float Roughness, float Floor) Fight(bool pressed) => (RoughFree, pressed ? Pressed : 0);
 
     /// <summary>
     /// A cell's cost in open flat ground's units (-1: closed).
@@ -158,13 +203,38 @@ internal static class GroundFeel
         var forward = Vector2.Normalize(new Vector2(v.Forward.X, v.Forward.Z) + new Vector2(0, 1e-6f));
         var going = plan.Reverse ? -forward : forward;
         float distance = MathF.Max(LeastUnstick, UnstickShare * v.Definition.Size.Z);
-        state.UnstickTo = at - going * distance;
-        state.UnstickUntil = world.Tick + (long)(UnstickSeconds / dt);
         state.BlockedHeading = MathF.Atan2(plan.Point.X - at.X, plan.Point.Y - at.Y);
         state.BlockedUntil = world.Tick + (long)(BlockedSeconds / dt);
+        // It backs out only as far as the ground behind it is open (backed out blind, it went off an edge): with no room there it stays, its
+        // heading avoided, for the next look to choose another. Bodies behind it are its avoidance's (GroundAvoidance brakes for them).
+        int budget = BlockBudget;
+        var (room, _, _) = Probe(map, at - going * (v.Definition.Size.Z / 2), -going, distance, v.Definition.HalfWidth, ref budget,
+            GroundTactics.Bank(v), GroundTactics.Climb(v));
+        if (room < distance) distance = room - UnstickDone;
+        if (distance < UnstickDone)
+        {
+            if (CombatTrace.On) CombatTrace.State(world, v, "ai-unstick", "no room behind");
+            return null;
+        }
+
+        state.UnstickTo = at - going * distance;
+        state.UnstickUntil = world.Tick + (long)(UnstickSeconds / dt);
         state.Intent = CombatIntent.Unstick;
-        if (CombatTrace.On) CombatTrace.State(world, v, "ai-unstick", null);
+        if (CombatTrace.On) CombatTrace.State(world, v, "ai-unstick", Slope(v, map, going));
         return new CombatPlan(state.UnstickTo, UnstickSpeed, !plan.Reverse, CombatIntent.Unstick);
+    }
+
+    /// <summary>
+    /// For the trace: the grade ahead of the nose along <paramref name="going"/> and the vehicle's climb limit there.
+    /// </summary>
+    static string? Slope(Vehicle v, GroundMap? map, Vector2 going)
+    {
+        var nose = new Vector2(v.Position.X, v.Position.Z) + going * (v.Definition.Size.Z / 2 + ClimbSpan);
+        if (map is null || Rise(map, nose, going) is not { } rise) return null;
+
+        var limits = GroundTactics.Climb(v);
+        return string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"grade={rise.Grade:0.00} limit={(limits is null ? float.NaN : limits[rise.Type]):0.00} touching={v.Touching}");
     }
 
     /// <summary>

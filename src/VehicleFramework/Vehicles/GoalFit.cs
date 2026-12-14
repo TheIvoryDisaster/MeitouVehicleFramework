@@ -6,7 +6,8 @@ namespace VehicleFramework.Vehicles;
 /// <summary>
 /// The spot a plan really heads for: the goal as it was given when the vehicle (its whole convoy) fits there on
 /// ground it can stand on, else the nearest spot round it where it does. A goal set on the map lands on a mountain top, in a rock or in
-/// a lake as often as not, and the plan then had nowhere to end. Whether the spot can be reached is the plan's to find out.
+/// a lake as often as not, and the plan then had nowhere to end. Nor does it end under another vehicle's body or on another's spot
+/// (<see cref="RoutePlanner.Ask.Taken"/>). Whether the spot can be reached is the plan's to find out.
 /// </summary>
 internal static class GoalFit
 {
@@ -19,9 +20,9 @@ internal static class GoalFit
 
     /// <summary>
     /// The spot nearest <paramref name="goal"/> with <paramref name="room"/> units of even, open ground round it that the vehicle
-    /// drives up (<paramref name="climb"/>, by ground type); the goal itself when none is found.
+    /// drives up (<paramref name="climb"/>, by ground type), outside <paramref name="blocks"/>; the goal itself when none is found.
     /// </summary>
-    public static Vector3 Find(GroundMap map, Vector3 goal, float room, float[] climb)
+    public static Vector3 Find(GroundMap map, Vector3 goal, float room, float[] climb, IReadOnlyList<GroundPaths.Block>? blocks = null)
     {
         float need = room / GroundMap.Cell + 0.5f;
         foreach (int reach in Reaches)
@@ -32,7 +33,7 @@ internal static class GoalFit
             var types = new byte[side * side];
             map.Read(x0, z0, side, costs, heights, types);
             // One that wades (a walker) stands in the water its map leaves open.
-            var clear = Clearance(costs, heights, types, side, climb, map.Depth > GroundMap.Deep);
+            var clear = Clearance(costs, heights, types, side, climb, map.Depth > GroundMap.Deep, Blocked(blocks, x0, z0, side));
 
             // The fitting cell nearest the middle.
             int best = -1;
@@ -60,7 +61,7 @@ internal static class GoalFit
     /// Each cell's distance (cells) to the nearest ground a vehicle does not stand on: closed, costlier than <see cref="MostCost"/>,
     /// under water, or steeper than it drives up; the window's edge counts as such (what lies past it is not known).
     /// </summary>
-    static float[] Clearance(byte[] costs, float[] heights, byte[] types, int side, float[] climb, bool wades)
+    static float[] Clearance(byte[] costs, float[] heights, byte[] types, int side, float[] climb, bool wades, bool[]? blocked)
     {
         const float Far = 1e6f, Diagonal = 1.4142135f;
         var near = new float[side * side];
@@ -70,7 +71,7 @@ internal static class GoalFit
             {
                 int c = z * side + x;
                 bool edge = x == 0 || z == 0 || x == side - 1 || z == side - 1;
-                bool bad = edge || costs[c] == GroundMap.Closed || costs[c] / GroundMap.Unit > MostCost || !wades && types[c] == (byte)GroundType.Water;
+                bool bad = edge || blocked is not null && blocked[c] || costs[c] == GroundMap.Closed || costs[c] / GroundMap.Unit > MostCost || !wades && types[c] == (byte)GroundType.Water;
                 if (!bad)
                 {
                     float fallX = (heights[c + 1] - heights[c - 1]) / (2 * GroundMap.Cell), fallZ = (heights[c + side] - heights[c - side]) / (2 * GroundMap.Cell);
@@ -101,5 +102,27 @@ internal static class GoalFit
         }
 
         return near;
+    }
+
+    /// <summary>
+    /// The cells of the window under <paramref name="blocks"/> (null: none).
+    /// </summary>
+    static bool[]? Blocked(IReadOnlyList<GroundPaths.Block>? blocks, int x0, int z0, int side)
+    {
+        if (blocks is not { Count: > 0 }) return null;
+
+        var blocked = new bool[side * side];
+        foreach (var block in blocks)
+        {
+            int r = (int)MathF.Ceiling(block.Radius / GroundMap.Cell), bx = GroundMap.CellOf(block.At.X) - x0, bz = GroundMap.CellOf(block.At.Y) - z0;
+            for (int z = Math.Max(0, bz - r); z <= Math.Min(side - 1, bz + r); z++)
+                for (int x = Math.Max(0, bx - r); x <= Math.Min(side - 1, bx + r); x++)
+                {
+                    var middle = new Vector2((x0 + x + 0.5f) * GroundMap.Cell, (z0 + z + 0.5f) * GroundMap.Cell);
+                    if (Vector2.Distance(middle, block.At) <= block.Radius) blocked[z * side + x] = true;
+                }
+        }
+
+        return blocked;
     }
 }

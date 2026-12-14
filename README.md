@@ -20,7 +20,9 @@ Originally developed for [the MadBeep mod](https://github.com/deseven/MeitouMadB
 ### Driving
 - Move orders as for any character: the vehicle plans its way round terrain, buildings and water and follows it
 - Direct control with a held button
-- Convoys: columns on the ground and at sea, wedges in the air
+- Convoys: columns on the ground and at sea, wedges in the air. Vehicles parked close together set off one at a time, and a ground column's leader waits until all are out and closed up; a column keeps the pace its least stable member holds, and one near its spot parks without waiting for the last. While a driver is on its way under an order its riders stay aboard; the convoy stops when one of its vehicles gives up, breaks or loses a rider
+- Drivers slow for what would tip their vehicle over: bends, ground tilted across their way and crests, and a vehicle that tips easily is not sent along a slope it could roll on
+- Ground vehicles keep clear of each other under way, on any order: they keep behind one going their way and overtake a slow one, give way at crossings, pass one coming head on, and steer or find their way round one standing in their way; several sent to one point each park on a spot of their own
 - Decks and ramps: vehicles and characters carried on other vehicles, buildings on a deck
 
 ### Crew and cargo
@@ -32,6 +34,7 @@ Originally developed for [the MadBeep mod](https://github.com/deseven/MeitouMadB
 
 ### Damage
 - Crashes, hitting characters, fights round and against a vehicle
+- A combat AI for crews: a vehicle attacked with no order of the player's left fights on its own (a heavy, stable one runs the crowd down and backs over a pack that chases it, others keep their turrets' range, one without a turret keeps out of the way), never leaving its group; an order given before the fight is driven to its end first, and the player's order always comes first. Vehicles sent together fight together, keep off each other's ways and drive back to their places when it is over
 - Health, breaking down, repairs (the game's Engineer job included, given by Repair chosen with Shift held), explosions and wrecks; a destroyed vehicle's cargo is mostly lost, but some light goods are thrown out and lie round the wreck
 
 ### Look and sound

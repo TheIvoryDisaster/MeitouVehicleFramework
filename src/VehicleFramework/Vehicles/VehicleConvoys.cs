@@ -31,6 +31,11 @@ internal static class VehicleConvoys
     /// </summary>
     const float LeadCreep = 5;
     /// <summary>
+    /// How near its own place a vehicle is parking (units of way left): it goes on to it whatever the hindmost does. Held back there, the
+    /// members bunched short of their places stood in the hindmost's way, and it crept behind them as they crept for it.
+    /// </summary>
+    const float ParkReach = 300;
+    /// <summary>
     /// The gap a vehicle keeps behind another of its convoy on its way (units), how much faster than that one it may close per unit of gap past it
     /// (per second), and how far ahead it looks (seconds of its speed, past its own length).
     /// </summary>
@@ -47,9 +52,10 @@ internal static class VehicleConvoys
     #region Orders
 
     /// <summary>
-    /// The vehicles one move order sends to <paramref name="target"/> (each by its deck lanes, <see cref="VehicleDeckRoutes.Start"/>), a new convoy (<paramref name="convoy"/>): alone, there; several, each to its
-    /// place of a grid round it facing the way they go (from their middle), the nearest to the target in its front row, each row's places taken
-    /// from left to right as they stand.
+    /// The vehicles one move order sends to <paramref name="target"/> (each by its deck lanes, <see cref="VehicleDeckRoutes.Start"/>), a new convoy (<paramref name="convoy"/>): alone, there (on a way out first
+    /// from among parked vehicles, <see cref="VehicleColumns.SetOff"/>); several, each to its
+    /// place of a grid round it facing the way they go (from their middle), its places front row first and none under another vehicle that
+    /// stands there, given so that their ways in all are the shortest (<see cref="Assign"/>): taken by rank as they stood, their ways crossed.
     /// </summary>
     public static void Send(World world, VehicleSystem system, IReadOnlyList<Vehicle> moved, Vector3 target, int convoy)
     {
@@ -69,6 +75,7 @@ internal static class VehicleConvoys
         if (moved.Count == 1)
         {
             VehicleDeckRoutes.Start(system, moved[0], target);
+            if (moved[0].Route.Goal is { } goal) system.Columns.SetOff(world, system, moved, new Dictionary<Vehicle, Vector3> { [moved[0]] = goal }, target, convoy);
             return;
         }
 
@@ -80,19 +87,103 @@ internal static class VehicleConvoys
         int columns = (int)MathF.Ceiling(MathF.Sqrt(moved.Count));
 
         var byFront = moved.OrderByDescending(v => Vector2.Dot(Flat(v.Position), ahead)).ThenBy(v => v.Id.Value).ToList();
-        for (int r = 0; r * columns < byFront.Count; r++)
+        var spots = new List<Vector2>();
+        float reach = moved.Max(v => v.Definition.Radius);
+        for (int r = 0; spots.Count < moved.Count && r <= moved.Count; r++)
         {
-            var rank = byFront.Skip(r * columns).Take(columns).OrderBy(v => Vector2.Dot(Flat(v.Position), right)).ThenBy(v => v.Id.Value).ToList();
-            for (int c = 0; c < rank.Count; c++)
+            int count = Math.Min(columns, moved.Count - r * columns);
+            if (count <= 0) count = columns;
+            if (r == moved.Count) count = moved.Count - spots.Count;
+            for (int c = 0; c < count; c++)
             {
-                var at = Flat(target) + right * (side * (c - (rank.Count - 1) / 2f)) - ahead * (row * r);
-                places[rank[c]] = new Vector3(at.X, world.Walkability.GroundHeight(at.X, at.Y, target.Y), at.Y);
-                VehicleDeckRoutes.Start(system, rank[c], places[rank[c]]);
+                var at = Flat(target) + right * (side * (c - (count - 1) / 2f)) - ahead * (row * r);
+                // The last row tried takes its places whatever stands there: every vehicle gets one.
+                bool occupied = r < moved.Count && system.All.Any(o => !moved.Contains(o) && o.Carrier is null && !o.Aloft
+                    && Vector2.Distance(Flat(o.Position), at) < o.Definition.Radius + reach);
+                if (!occupied) spots.Add(at);
             }
+        }
+
+        var byId = moved.OrderBy(v => v.Id.Value).ToList();
+        var given = Assign(byId, spots);
+        for (int k = 0; k < byId.Count; k++)
+        {
+            var at = spots[given[k]];
+            places[byId[k]] = new Vector3(at.X, world.Walkability.GroundHeight(at.X, at.Y, target.Y), at.Y);
+        }
+
+        foreach (var v in byFront)
+        {
+            VehicleDeckRoutes.Start(system, v, places[v]);
+            v.Route.Group = true;
         }
 
         system.Columns.Form(world, system, byFront, places, target, convoy);
 
+    }
+
+    /// <summary>
+    /// The spot of <paramref name="spots"/> each vehicle goes to (by its index), each its own, the sum of the straight ways from where they
+    /// stand the least (the Hungarian method; such ways never cross). Deterministic: the vehicles come in order of their ids.
+    /// </summary>
+    internal static int[] Assign(IReadOnlyList<Vehicle> vehicles, IReadOnlyList<Vector2> spots)
+    {
+        var from = vehicles.Select(v => Flat(v.Position)).ToList();
+        return Assign(from, spots);
+    }
+
+    internal static int[] Assign(IReadOnlyList<Vector2> from, IReadOnlyList<Vector2> spots)
+    {
+        int n = from.Count, m = spots.Count;
+        if (m < n) throw new ArgumentException("fewer spots than vehicles");
+
+        // Rows the vehicles, columns the spots, 1-based (e-maxx's form).
+        var u = new double[n + 1];
+        var w = new double[m + 1];
+        var p = new int[m + 1];
+        var way = new int[m + 1];
+        for (int i = 1; i <= n; i++)
+        {
+            p[0] = i;
+            int j0 = 0;
+            var least = new double[m + 1];
+            var used = new bool[m + 1];
+            Array.Fill(least, double.MaxValue);
+            do
+            {
+                used[j0] = true;
+                int i0 = p[j0], j1 = 0;
+                double delta = double.MaxValue;
+                for (int j = 1; j <= m; j++)
+                {
+                    if (used[j]) continue;
+                    double cost = Vector2.Distance(from[i0 - 1], spots[j - 1]) - u[i0] - w[j];
+                    if (cost < least[j]) (least[j], way[j]) = (cost, j0);
+                    if (least[j] < delta) (delta, j1) = (least[j], j);
+                }
+
+                for (int j = 0; j <= m; j++)
+                {
+                    if (used[j]) (u[p[j]], w[j]) = (u[p[j]] + delta, w[j] - delta);
+                    else least[j] -= delta;
+                }
+
+                j0 = j1;
+            } while (p[j0] != 0);
+
+            do
+            {
+                int j1 = way[j0];
+                p[j0] = p[j1];
+                j0 = j1;
+            } while (j0 != 0);
+        }
+
+        var given = new int[n];
+        for (int j = 1; j <= m; j++)
+            if (p[j] != 0) given[p[j] - 1] = j - 1;
+
+        return given;
     }
 
     #endregion
@@ -101,7 +192,7 @@ internal static class VehicleConvoys
 
     /// <summary>
     /// Before the drivers drive: each vehicle's cap for this tick (<see cref="Vehicle.SpeedCap"/>), its speed mode's and its convoy's for a
-    /// player's driver, and the one that keeps it behind another of its convoy on its way.
+    /// player's driver, and the one that keeps it behind another of its convoy on its way; and the tip it drives by (<see cref="Vehicle.Tip"/>).
     /// </summary>
     public static void Step(World world, IReadOnlyList<Vehicle> vehicles, VehicleColumns columns, FlightWedges wedges)
     {
@@ -109,10 +200,11 @@ internal static class VehicleConvoys
         foreach (var v in vehicles)
         {
             (v.SpeedCap, v.SoftCap) = (float.MaxValue, false);
+            v.Tip = columns.Tip(v) ?? Stability.Tip(v.Definition);
             if (v.Route.Goal is null || DriverOf(world, v) is not { } cold) continue;
 
-            // The combat AI keeps to no speed mode nor convoy (VehicleCombat): only to those who walk with it.
-            if (v.Route.Tactic is not null)
+            // The combat AI keeps to no speed mode nor convoy (VehicleCombat), its steer nor its near search's leg: only to those who walk with it.
+            if (v.Route.Tactic is not null || v.Combat is { Seeking: true } && v.Route.Chase is not null)
             {
                 v.SpeedCap = Legs(world, v);
                 continue;
@@ -147,7 +239,7 @@ internal static class VehicleConvoys
     /// <summary>
     /// The cap of a player's driver's speed mode: its walk speed, <see cref="RunCap"/>, none, or in group speed its convoy's slowest top speed, and past
     /// <see cref="LeadSlack"/> ahead of the convoy's hindmost that one's ground speed less <see cref="FallBack"/> of the rest (at least
-    /// <see cref="LeadCreep"/>).
+    /// <see cref="LeadCreep"/>; none of that within <see cref="ParkReach"/> of its place, nor for one the hindmost keeps behind).
     /// </summary>
     static float ModeCap(World world, Vehicle v, CharacterCold cold, Dictionary<int, Convoy> groups)
     {
@@ -158,8 +250,11 @@ internal static class VehicleConvoys
             case SpeedMode.Run:
                 return RunCap(v);
             case SpeedMode.Group when groups.TryGetValue(v.Convoy, out var group):
-                float ahead = group.Left - VehicleDriver.Remaining(v) - LeadSlack;
-                return ahead <= 0 ? group.Top : MathF.Min(group.Top, MathF.Max(LeadCreep, group.HindSpeed - ahead * FallBack));
+                float left = VehicleDriver.Remaining(v), ahead = group.Left - left - LeadSlack;
+                // Nor one on the hindmost's way just ahead of it: that one keeps behind it (FollowCap), and held for it, both crept at the
+                // lead creep and a converging group stood 35-55 m short of its places.
+                bool before = group.Hind is { } hind && hind != v && Gap(hind, v) is not null;
+                return ahead <= 0 || left <= ParkReach || before ? group.Top : MathF.Min(group.Top, MathF.Max(LeadCreep, group.HindSpeed - ahead * FallBack));
             default:
                 return float.MaxValue;
         }
@@ -184,7 +279,7 @@ internal static class VehicleConvoys
     /// <summary>
     /// A convoy this tick: its slowest top speed, the most way any of it has left (its hindmost's) and the hindmost's ground speed.
     /// </summary>
-    readonly record struct Convoy(float Top, float Left, float HindSpeed);
+    readonly record struct Convoy(float Top, float Left, float HindSpeed, Vehicle? Hind);
 
     /// <summary>
     /// The convoys of the player's drivers in group speed, by convoy (its members on their way).
@@ -197,9 +292,9 @@ internal static class VehicleConvoys
             if (v.Route.Goal is null || DriverOf(world, v) is not { IsPlayer: true, RunSpeed: SpeedMode.Group }) continue;
 
             float left = VehicleDriver.Remaining(v);
-            var had = groups.GetValueOrDefault(v.Convoy, new Convoy(float.MaxValue, -1, 0));
-            var hind = left > had.Left ? (left, v.GroundSpeed) : (had.Left, had.HindSpeed);
-            groups[v.Convoy] = new Convoy(MathF.Min(had.Top, v.Definition.TopSpeed), hind.Item1, hind.Item2);
+            var had = groups.GetValueOrDefault(v.Convoy, new Convoy(float.MaxValue, -1, 0, null));
+            groups[v.Convoy] = left > had.Left ? new Convoy(MathF.Min(had.Top, v.Definition.TopSpeed), left, v.GroundSpeed, v)
+                : had with { Top = MathF.Min(had.Top, v.Definition.TopSpeed) };
         }
 
         return groups;

@@ -179,7 +179,7 @@ internal static class VehicleFitting
         bool worked = v.Definition.Operable && !v.Definition.Powerless;
         Refit(physics, v, next);
         VehicleInventories.Refit(world, v);
-        if (worked && (!next.Operable || next.Powerless)) system.Stopped(v);
+        if (worked && (!next.Operable || next.Powerless)) system.Stopped(world, v);
     }
 
     static void PutOut(World world, Vehicle v, Inventory from, ItemInstance item, int k)

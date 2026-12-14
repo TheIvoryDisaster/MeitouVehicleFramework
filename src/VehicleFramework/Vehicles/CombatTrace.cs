@@ -294,9 +294,10 @@ internal sealed class CombatTrace : ITickSystem, ICombatHitObserver, IKnockoutOb
     }
 
     /// <summary>
-    /// <paramref name="amount"/> of health taken from <paramref name="v"/> by <paramref name="cause"/>, by <paramref name="by"/> when somebody did it.
+    /// <paramref name="amount"/> of health taken from <paramref name="v"/> by <paramref name="cause"/>, by <paramref name="by"/> when somebody did it;
+    /// a crash's other vehicle (<paramref name="other"/>, 0: none, it met something else).
     /// </summary>
-    public static void Damage(World world, Vehicle v, float amount, DamageCause cause, CharacterId? by)
+    public static void Damage(World world, Vehicle v, float amount, DamageCause cause, CharacterId? by, int other = 0)
     {
         if (!Ready(world) || amount <= 0) return;
 
@@ -312,6 +313,7 @@ internal sealed class CombatTrace : ITickSystem, ICombatHitObserver, IKnockoutOb
 
             var line = Begin(world.Tick, "vdamage").I("v", v.Id.Value).S("cause", Name(cause)).N("amount", amount).N("hp", Health(v))
                 .N("health", v.Definition.Health - v.Damage).C("by", by ?? CharacterId.None);
+            if (cause == DamageCause.Crash) line.I("other", other);
             if (by is { } who && world.Characters.TryResolveNext(who, out int slot))
             {
                 var at = world.Characters.Next[slot].Position;
@@ -562,7 +564,8 @@ internal sealed class CombatTrace : ITickSystem, ICombatHitObserver, IKnockoutOb
             .B("broken", v.Broken).B("destroyed", v.Destroyed).B("held", v.Held).B("steer", v.Route.Steering)
             .X("gx", v.Route.Goal?.X ?? float.NaN).X("gz", v.Route.Goal?.Z ?? float.NaN).N("stuck", v.Route.Stuck).I("retries", v.Route.Retries)
             .I("aboard", aboard).I("deck", v.Aboard.Count).I("ridersdown", down).I("gunners", gunners).I("fighting", fighting).S("riders", riders)
-            .I("h10", close).I("h30", mid).I("h100", far).I("besiege", besieging).N("nearest", nearest);
+            .I("h10", close).I("h30", mid).I("h100", far).I("besiege", besieging).N("nearest", nearest)
+            .I("convoy", v.Convoy).S("role", vehicles.Columns.Role(v)).S("col", vehicles.Columns.Describe(v)).B("touch", v.Touching).I("touchv", v.TouchingVehicle);
         if (v.Combat is { Engaged: true } fight)
             line.S("ai", CombatSetting.Name(fight.Mode)).S("intent", Name(fight.Intent)).I("threats", fight.Picture.Threats)
                 .N("aiv", fight.Plan?.Speed / Unit ?? 0).B("aiback", fight.Plan?.Reverse == true)
@@ -570,7 +573,8 @@ internal sealed class CombatTrace : ITickSystem, ICombatHitObserver, IKnockoutOb
         // An air vehicle's: the height asked, how far the picture's middle is, and its turrets' reach from that height (metres).
         if (v.Combat is { Engaged: true, Plan: { Height: > 0 } air } aloft)
             line.N("aih", air.Height / Unit).N("aicrowd", Vector2.Distance(aloft.Picture.Centre, new Vector2(v.Position.X, v.Position.Z)) / Unit)
-                .N("aireach", AirTactics.Reach(world, v, air.Height) / Unit);
+                .N("aireach", AirTactics.Reach(world, v, air.Height) / Unit).X("aicx", aloft.Hold.X).X("aicz", aloft.Hold.Y)
+                .X("aiax", aloft.Anchor.X).X("aiaz", aloft.Anchor.Y);
         if (v.Walk is not null && v.Combat is { Engaged: true } held) line.B("onopen", held.OnOpen).N("openahead", held.OpenAhead / Unit);
         if (v.Walk is { } walk) line.N("balance", walk.Balance).S("walk", walk.Fallen ? "fallen" : walk.Toppling ? "toppling" : walk.Rise > 0 ? "rising" : "up");
         if (v.Flight is { } flight) line.S("phase", flight.Phase.ToString()).N("above", flight.Above / Unit);

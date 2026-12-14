@@ -113,7 +113,7 @@ internal sealed class VehicleCrashes(PopulationData? data, RngPurpose rolls)
             float share = excess / crash.BreakSpeed;
             // The energy grows with the mass: a vehicle laden past its design load takes more, a light one less.
             // At the break speed it breaks: the damage that leaves it broken.
-            system.Hurt(world, v, v.Definition.BrokenAt * v.Definition.Health * share * share * v.Mass / v.Definition.DesignMass, DamageCause.Crash);
+            system.Hurt(world, v, v.Definition.BrokenAt * v.Definition.Health * share * share * v.Mass / v.Definition.DesignMass, DamageCause.Crash, other: state.Other);
         }
 
         if (peak >= crash.RiderMinG) Jolt(world, v, (peak - crash.RiderMinG) / (crash.RiderFullG - crash.RiderMinG), before);

@@ -20,7 +20,8 @@ Where the framework is and where it is going. The phases are an order of work, n
 - More vehicle types and driving models: walkers on legs, an experimental hybrid model (done)
 - Electricity and fuel systems (done)
 - More engine types and energy sources beyond combustion and muscle
-- Combat AI: crews that use their vehicle in a fight on their own (keeping range, bringing turrets to bear, pulling out when it breaks)
+- Combat AI: crews that use their vehicle in a fight on their own once it has no order (running the crowd down, backing over a pack on its tail, keeping range, bringing turrets to bear, keeping out of the way when it can't fight; pulling out stays the player's order)
+- Groups on the move: setting off from a cluster one at a time, ground columns that form up before they go and keep the pace of their least stable member, vehicles keeping clear of each other (done); a convoy that fights as one (in progress: one group in and out of the fight, kept together by a soft leash and back to its places after it); next: a tipped vehicle righted by its crew, a tippy vehicle braking before a steep slope rather than on it
 - Modular vehicles built from in-game items (done)
 - Vehicle-specific weapons beyond the game's mounted turrets
 

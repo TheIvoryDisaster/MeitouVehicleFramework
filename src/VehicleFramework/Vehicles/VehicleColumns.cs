@@ -116,6 +116,41 @@ internal sealed class VehicleColumn
     /// How much longer the column is than it should be (units: the followers' gaps past theirs, added up).
     /// </summary>
     public float Stretch;
+
+    /// <summary>
+    /// A ground member's setting off (<see cref="VehicleColumns.Depart"/>): whether its turn came, whether it is out of the cluster it stood
+    /// in, the way out it drives until then (null: none, it finds its own): first backing straight from <see cref="From"/> against
+    /// <see cref="Heading"/> for <see cref="Back"/> units (the path that does it while it does), then ahead along <see cref="Exit"/>; and the
+    /// seconds it has been on it.
+    /// </summary>
+    public sealed class Departure
+    {
+        public bool Released, Out, Backed;
+        public IReadOnlyList<Vector3>? Exit, Backing;
+        public Vector2 From, Heading;
+        public float Back, Seconds;
+    }
+
+    public readonly Dictionary<Vehicle, Departure> Departures = [];
+    /// <summary>
+    /// A ground column: the members in the order they set off (the column's order), whether it is still forming up (the leader holds at its
+    /// forming point until all of them are out and closed up), the way out of the cluster (unit, toward the target), how far along the trail
+    /// the leader holds, the seconds until the next look for who sets off, the seconds nobody could while nobody moved, and the seconds it
+    /// has been forming.
+    /// </summary>
+    public readonly List<Vehicle> Departed = [];
+    /// <summary>
+    /// Whether it only sets its members off from their cluster one at a time and is gone once all are out (<see cref="VehicleColumns.SetOff"/>):
+    /// a group that makes no column, each then on its own way to its own place.
+    /// </summary>
+    public bool Scatter;
+    /// <summary>
+    /// The members that got there: done, whatever their drivers do after (one who gets out drops the vehicle's goal).
+    /// </summary>
+    public readonly HashSet<Vehicle> Arrived = [];
+    public bool Forming;
+    public Vector2 Way;
+    public float FormArc, Look, Idle, FormSeconds;
 }
 
 /// <summary>
@@ -147,12 +182,18 @@ internal sealed class VehicleColumns
     /// already slows for the ground and the bends), how much longer than it should be the column may be before the leader slows (units), how
     /// much slower per unit past that (per second), and the least it keeps.
     /// </summary>
-    const float LeadShare = 0.92f, FollowShare = 0.85f, Slack = 300, FallBack = 0.15f, Creep = 15;
+    const float LeadShare = 0.92f, FollowShare = 0.85f, Slack = 150, FallBack = 0.25f, Creep = 15;
     /// <summary>
     /// How much longer than it should be the column may get before the leader stops for the others, and how short it must be again before
     /// it goes on (units).
     /// </summary>
-    const float WaitStretch = 2000, GoStretch = 800;
+    const float WaitStretch = 600, GoStretch = 200;
+    /// <summary>
+    /// Forming up: the leader's forming point is the column's length along its way (its members' lengths and rest gaps), no farther than
+    /// this share of the way to the target; it drives there at <see cref="FormSpeed"/> (units per second) and holds until every follower is
+    /// out and within <see cref="ClosedGap"/> (units) of its gap, or <see cref="FormMost"/> seconds passed.
+    /// </summary>
+    const float FormShare = 0.3f, FormSpeed = 60, ClosedGap = 100, FormMost = 120;
     /// <summary>
     /// How fast the leader's cap changes (units per second squared).
     /// </summary>
@@ -169,14 +210,16 @@ internal sealed class VehicleColumns
     const float DoneGap = 40, DoneSpeed = 5, DoneSeconds = 3;
     /// <summary>
     /// The spots the followers pull up at once the leader is there: the room between two bodies side by side and one behind the other (units),
-    /// the rows behind the leader's tried, and the speed they drive there at (units per second).
+    /// the rows behind the leader's tried, and the speed they pull up at (units per second; one farther off comes on faster, braking down
+    /// to it on <see cref="EaseLeast"/>).
     /// </summary>
     const float ParkSide = 30, ParkRow = 30, ParkSpeed = 60;
     const int ParkRows = 5;
     /// <summary>
-    /// The sides tried in the row beside the leader (right, left) and in the rows behind it (right, left, straight behind).
+    /// The places across tried in the row beside the leader (right, left, then one farther out each side) and in the rows behind it (right,
+    /// left, straight behind, then farther out): a block as wide as it is deep, its farthest member nearer the point than a long tail of rows.
     /// </summary>
-    static readonly float[] Beside = [1, -1], Behind = [1, -1, 0];
+    static readonly float[] Beside = [1, -1, 2, -2], Behind = [1, -1, 0, 2, -2];
     /// <summary>
     /// How far a follower keeps off the trail where the ground lets it (units): its own offset at most, and a slow drift about it, and the
     /// drift's wavelength (units of the way, by vehicle: up to twice this): a line of its own that bends too gently to slow it.
@@ -209,6 +252,10 @@ internal sealed class VehicleColumns
     const float TakenShare = 0.9f;
 
     readonly Dictionary<int, VehicleColumn> _columns = [];
+    /// <summary>
+    /// Every vehicle, as of this tick's step.
+    /// </summary>
+    IReadOnlyList<Vehicle> _all = [];
 
     /// <summary>
     /// The column <paramref name="v"/> is in, or null.
@@ -232,15 +279,46 @@ internal sealed class VehicleColumns
     }
 
     /// <summary>
+    /// Whether <paramref name="v"/> is on its way out of its ground column's cluster (<see cref="Depart"/>).
+    /// </summary>
+    public bool Exiting(Vehicle v) => Of(v) is { Water: false } column && column.Departures.TryGetValue(v, out var d) && d is { Released: true, Out: false };
+
+    /// <summary>
+    /// Whether <paramref name="v"/> and <paramref name="other"/> are on one ground column's trail (its leader or followers out of the cluster
+    /// and not parking): the column keeps them apart, not <see cref="GroundAvoidance"/>.
+    /// </summary>
+    public bool Together(Vehicle v, Vehicle other)
+    {
+        if (v.Convoy != other.Convoy || Of(v) is not { Water: false, Scatter: false } column || Of(other) != column) return false;
+
+        return OnTrail(column, v) && OnTrail(column, other);
+    }
+
+    static bool OnTrail(VehicleColumn column, Vehicle v) =>
+        column.Departures.TryGetValue(v, out var d) && d.Out && (!column.Followers.TryGetValue(v, out var f) || f.Parking is null);
+
+    /// <summary>
+    /// The least tip of the members of the ground column <paramref name="v"/> is in (<see cref="Stability"/>; null: it is in none): the whole
+    /// column takes its bends and tilted ground as its least stable member can, so the pace is one all of them hold.
+    /// </summary>
+    public float? Tip(Vehicle v) => Of(v) is { Water: false, Scatter: false } column ? column.Members.Min(m => Stability.Tip(m.Definition)) : null;
+
+    /// <summary>
     /// The cap of <paramref name="v"/> as a member of a column (null: it is in none, or it is the leader of one that is there).
     /// </summary>
     public float? Cap(Vehicle v)
     {
         if (Of(v) is not { } column) return null;
+        if (column.Scatter)
+            return column.Departures.TryGetValue(v, out var setting) ? !setting.Released ? 0 : !setting.Out ? ExitSpeed : null : null;
         if (column.Members[0] == v) return column.Finishing ? null : column.LeaderCap;
         if (!column.Followers.TryGetValue(v, out var f)) return null;
 
-        return f.Parking is null ? f.Cap : ParkSpeed;
+        if (f.Parking is not { } spot) return f.Cap;
+
+        // Far back when the leader got there, it comes on as fast as it brakes down to its parking speed over the way left.
+        float left = Vector2.Distance(Flat(v.Position), Flat(spot));
+        return MathF.Sqrt(ParkSpeed * ParkSpeed + 2 * EaseLeast * left);
     }
 
     /// <summary>
@@ -261,12 +339,46 @@ internal sealed class VehicleColumns
         return mine.Place < theirs.Place;
     }
 
+    /// <summary>
+    /// <paramref name="v"/>'s part in its column (null: in none): lead, wait (its turn has not come), exit (on its way out), follow or done.
+    /// </summary>
+    public string? Role(Vehicle v)
+    {
+        if (Of(v) is not { } column) return null;
+        if (v.Route.Reached) return "done";
+        if (column.Departures.TryGetValue(v, out var d) && !d.Released) return "wait";
+        if (d is { Out: false }) return "exit";
+        if (column.Scatter) return "out";
+
+        return column.Members[0] == v ? "lead" : "follow";
+    }
+
+    /// <summary>
+    /// <paramref name="v"/>'s state in its column for the console and the traces (null: in none).
+    /// </summary>
+    public string? Describe(Vehicle v)
+    {
+        if (Of(v) is not { } column || Role(v) is not { } role) return null;
+        if (role == "done") return role;
+        if (column.Scatter) return $"set-off {role} #{column.Departed.IndexOf(v) + 1}";
+
+        int place = column.Members.IndexOf(v);
+        if (column.Members[0] == v)
+            return $"lead{(role == "exit" ? " exit" : "")} {column.Stretch:0}{(column.Forming ? " forming" : "")}{(column.Waiting ? " waiting" : "")}{(column.Finishing ? " finishing" : "")} c{column.LeaderCap:0}";
+        if (role is "wait" or "exit") return $"{(role == "wait" ? "waiting" : "exit")} #{place}";
+
+        var f = column.Followers[v];
+        if (!f.Started) return $"waiting #{place}";
+
+        return $"{(v.Route.Trailing ? "trail" : "rejoin")} {f.Behind:0} #{place} c{f.Cap:0}{(column.Water ? $" {(f.Own ? "own" : "line")} wide {f.Wide:0.00}" : "")}";
+    }
+
     #region Forming
 
     /// <summary>
     /// A move order's vehicles (nearest the target first) and their places: those on plain drives there whose player drivers keep group speed
-    /// make a column when they are at least two of one medium and start <see cref="Far"/> from the target, in <see cref="Order"/>; its leader is
-    /// sent to the target itself. The same vehicles sent again while they are a column stay one, with its trail.
+    /// make a column when they are at least two of one medium and start <see cref="Far"/> from the target, a ground column in the order its
+    /// members get out of their cluster (<see cref="Gather"/>), a sea column by <see cref="SeaLeader"/>; its leader is sent to the target itself. The same vehicles sent again while they are a column stay one, with its trail.
     /// </summary>
     public void Form(World world, VehicleSystem system, IReadOnlyList<Vehicle> ordered, IReadOnlyDictionary<Vehicle, Vector3> places, Vector3 target,
         int convoy)
@@ -275,18 +387,28 @@ internal sealed class VehicleColumns
         {
             var members = ordered.Where(v => v.Definition.Medium == medium && Grouped(world, v) && places.TryGetValue(v, out var place)
                 && v.Route.Goal == place && v.Route.Final is null && v.Route.Forced == 0).ToList();
-            if (members.Count < 2 || Vector2.Distance(Flat(members[0].Position), Flat(target)) < Far) continue;
+            if (members.Count < 2 || Vector2.Distance(Flat(members[0].Position), Flat(target)) < Far)
+            {
+                if (medium == VehicleMedium.Ground) SetOff(world, system, ordered, places, target, convoy);
+                continue;
+            }
 
             var old = _columns.FirstOrDefault(c => !c.Value.Finishing && c.Value.Members.Count == members.Count && members.All(c.Value.Members.Contains));
             var column = old.Value ?? new VehicleColumn();
             if (old.Value is not null) _columns.Remove(old.Key);
+            else if (medium == VehicleMedium.Water)
+            {
+                column.Members.AddRange(members.OrderByDescending(v => v == SeaLeader(members)));
+                foreach (var v in column.Members.Skip(1)) column.Followers[v] = new VehicleColumn.Follower();
+            }
             else
             {
-                column.Members.AddRange(medium == VehicleMedium.Water ? members.OrderByDescending(v => v == SeaLeader(members)) : Order(members));
+                Gather(world, system, column, members, target);
                 foreach (var v in column.Members.Skip(1)) column.Followers[v] = new VehicleColumn.Follower();
             }
 
             column.Places.Clear();
+            column.Arrived.Clear();
             foreach (var v in column.Members) column.Places[v] = places[v];
             column.Stage = 0;   // hulls: the route is taken anew from the leader's way to this order's point
 
@@ -306,30 +428,35 @@ internal sealed class VehicleColumns
             while (_columns.ContainsKey(key)) key = -key - 1;
             foreach (var v in column.Members) v.Convoy = key;
             _columns[key] = column;
+            if (CombatTrace.On)
+                CombatTrace.State(world, leader, "column-formed", $"{(medium == VehicleMedium.Water ? "water" : "ground")} order {string.Join(",", column.Members.Select(m => m.Id.Value))}");
         }
     }
 
     /// <summary>
-    /// The column's order from the vehicles nearest the target first: the foremost with a manned turret leads, the hindmost other one with a
-    /// manned turret goes last, the rest in between as they stand.
+    /// A new ground column's members as they stand, nearest the target first, and the one that sets off first in front as the leader: the
+    /// one whose way out of their cluster is the shortest (<see cref="Depart"/>); when nobody has a clear way out, the foremost with a
+    /// manned turret, or the foremost, and it finds its own. The others wait their turn.
     /// </summary>
-    static List<Vehicle> Order(List<Vehicle> byFront)
+    void Gather(World world, VehicleSystem system, VehicleColumn column, List<Vehicle> byFront, Vector3 target)
     {
-        var order = new List<Vehicle>(byFront);
-        var armed = order.Where(Armed).ToList();
-        if (armed.Count > 0)
+        var middle = byFront.Aggregate(Vector2.Zero, (sum, v) => sum + Flat(v.Position)) / byFront.Count;
+        var way = Flat(target) - middle;
+        column.Way = way.LengthSquared() > 1 ? Vector2.Normalize(way) : Vector2.UnitY;
+        column.Forming = true;
+        column.FormArc = MathF.Min(byFront.Sum(v => v.Definition.Size.Z) + (byFront.Count - 1) * RestGap, way.Length() * FormShare);
+        column.Members.AddRange(byFront);
+        foreach (var v in byFront) column.Departures[v] = new VehicleColumn.Departure();
+
+        var first = Next(column, system.All, system.GroundMap);
+        if (first is null)
         {
-            order.Remove(armed[0]);
-            order.Insert(0, armed[0]);
+            var leader = byFront.FirstOrDefault(Armed) ?? byFront[0];
+            LetGo(world, column, leader, null);
+            return;
         }
 
-        if (armed.Count > 1)
-        {
-            order.Remove(armed[^1]);
-            order.Add(armed[^1]);
-        }
-
-        return order;
+        LetGo(world, column, first.Value.Vehicle, first.Value.Way);
     }
 
     /// <summary>
@@ -351,33 +478,352 @@ internal sealed class VehicleColumns
 
     #endregion
 
+    #region Setting off
+
+    /// <summary>
+    /// A ground column setting off from where its members stand (engine choice): one at a time manoeuvres among the others. Those whose turn
+    /// has not come stand still, search nothing and are closed ground for everyone else. The next one is let go once nobody released is
+    /// still within <see cref="ClusterGap"/> of those waiting (looked at every <see cref="LookSeconds"/>): of those waiting, the one with the
+    /// shortest way out (<see cref="ColumnExits"/>: ahead, its swept body clear of every body round it and of what those still on their way
+    /// out will sweep), and so the column's order is the order they set off in. When none has a clear way out and nothing of the column
+    /// moves for <see cref="IdleSeconds"/>, the foremost along the way is let go to find its own. Seconds of game time: the same in every run.
+    /// </summary>
+    const float LookSeconds = 0.5f, ClusterGap = 40, IdleSeconds = 3;
+    /// <summary>
+    /// The speed a member drives its way out at (units per second), the most seconds it may take before it finds its own way on, and how
+    /// near its way's end (units past half its length) it is out.
+    /// </summary>
+    const float ExitSpeed = 40, ExitSeconds = 40, ExitEnd = 10;
+    /// <summary>
+    /// How near the backing leg's end (units) it goes ahead, and the seconds after it is let go within which the path it is given is its
+    /// own still (later, a path gone means it backed off something).
+    /// </summary>
+    const float BackEnd = 10, ExitStart = 0.2f;
+    /// <summary>
+    /// How far round a member another vehicle's body counts for its way out (units).
+    /// </summary>
+    const float ExitReach = 1500;
+    /// <summary>
+    /// The ground cost past which a way out does not go (<see cref="GroundMap.Unit"/> a flat cell; about 20 degrees of slope).
+    /// </summary>
+    const float ExitRough = 6 * GroundMap.Unit;
+    /// <summary>
+    /// The speed under which a member stands (units per second).
+    /// </summary>
+    const float StandSpeed = 3;
+
+    /// <summary>
+    /// Each tick of a ground column: the members on their way out checked (out at their way's end, when backing off something cleared it
+    /// or after <see cref="ExitSeconds"/>: then a leader finds its way to its goal and a follower to the trail), and the next one let go.
+    /// </summary>
+    void Depart(World world, VehicleColumn column, GroundMap? map, float dt)
+    {
+        foreach (var v in column.Members)
+        {
+            var d = column.Departures[v];
+            if (!d.Released || d.Out) continue;
+
+            d.Seconds += dt;
+            if (Exiting(v, d) is not { } why) continue;
+
+            d.Out = true;
+            Free(v);
+            if (CombatTrace.On) CombatTrace.State(world, v, "column-out", $"{why} after {d.Seconds:0.0} s");
+        }
+
+        if (column.Departures.Values.All(d => d.Released)) return;
+        if ((column.Look -= dt) > 0) return;
+
+        column.Look = LookSeconds;
+        if (Next(column, _all, map) is { } next)
+        {
+            column.Idle = 0;
+            LetGo(world, column, next.Vehicle, next.Way);
+            return;
+        }
+
+        bool still = column.Members.All(m => m.GroundSpeed < StandSpeed);
+        column.Idle = still ? column.Idle + LookSeconds : 0;
+        if (column.Idle < IdleSeconds) return;
+
+        column.Idle = 0;
+        var foremost = column.Members.Where(m => !column.Departures[m].Released).MaxBy(m => Vector2.Dot(Flat(m.Position), column.Way))!;
+        LetGo(world, column, foremost, null);
+    }
+
+    /// <summary>
+    /// Keeps <paramref name="v"/> on its way out (its backing leg's path, then the way ahead); why it is out (null: it is not): at the end,
+    /// its path cleared (it got stuck and backed off something) or <see cref="ExitSeconds"/> passed.
+    /// </summary>
+    static string? Exiting(Vehicle v, VehicleColumn.Departure d)
+    {
+        var route = v.Route;
+        if (d.Exit is not { } exit) return "no way";
+        if (d.Seconds >= ExitSeconds) return "time";
+        if (route.Reversing > 0) return null;
+
+        if (d.Backing is { } backing && !d.Backed && Vector2.Dot(Flat(v.Position) - d.From, -d.Heading) < d.Back - BackEnd)
+        {
+            if (ReferenceEquals(route.Path, backing)) return null;
+            if (d.Seconds > ExitStart) return "path gone";   // it backed off something: it finds its own way
+
+            Give(route, backing);
+            return null;
+        }
+
+        d.Backed = true;
+        if (Ended(v, exit)) return "end";
+        if (ReferenceEquals(route.Path, exit)) return null;
+        if (!ReferenceEquals(route.Path, d.Backing) && (d.Backing is not null || d.Seconds > ExitStart)) return "path gone";
+
+        Give(route, exit);
+        return null;
+    }
+
+    static void Give(VehicleRoute route, IReadOnlyList<Vector3> path) =>
+        (route.Path, route.Costs, route.Next, route.Stale, route.Partial, route.Trailing, route.Chase, route.Request) = (path, [], 0, false, true, true, null, 0);
+
+    /// <summary>
+    /// Whether <paramref name="v"/> is at the end of its way out: within half its length and <see cref="ExitEnd"/> of its last point, or past
+    /// the line across it there.
+    /// </summary>
+    static bool Ended(Vehicle v, IReadOnlyList<Vector3> exit)
+    {
+        var end = Flat(exit[^1]);
+        var along = end - Flat(exit[^2]);
+        float reach = v.Definition.Size.Z / 2 + ExitEnd;
+        if (Vector2.Distance(Flat(v.Position), end) < reach) return true;
+
+        return along.LengthSquared() > NoDirection && Vector2.Dot(Flat(v.Position) - end, Vector2.Normalize(along)) >= 0;
+    }
+
+    /// <summary>
+    /// The next one to set off and its way out, or null: nobody while one let go is still among those waiting (on its way out or past its end),
+    /// else as <see cref="Depart"/> says. The ways out of those still on theirs block it, whichever order sent them:
+    /// two groups sent at once from one cluster set off into each other's ways.
+    /// </summary>
+    (Vehicle Vehicle, ColumnExits.Way Way)? Next(VehicleColumn column, IReadOnlyList<Vehicle> all, GroundMap? map)
+    {
+        var waiting = column.Members.Where(m => !column.Departures[m].Released).ToList();
+        if (waiting.Count == 0) return null;
+
+        var waitingDiscs = new List<ColumnExits.Disc>();
+        foreach (var w in waiting) ColumnExits.Discs(ColumnExits.Body.Of(w), waitingDiscs);
+        foreach (var m in column.Members)
+        {
+            var d = column.Departures[m];
+            // Out at a short way's end or with none, it still drives through the others on its own way: the next one's way out, found past
+            // its body, had them meet.
+            if (d.Released && ColumnExits.Gap(ColumnExits.Body.Of(m), waitingDiscs) < ClusterGap) return null;
+        }
+
+        Func<Vector2, bool>? open = map is null ? null : p =>
+        {
+            var cell = map.CellAt(GroundMap.CellOf(p.X), GroundMap.CellOf(p.Y));
+            return cell.Cost != GroundMap.Closed && cell.Cost <= ExitRough;
+        };
+
+        (Vehicle Vehicle, ColumnExits.Way Way, float Front)? best = null;
+        foreach (var v in waiting)
+        {
+            var blocks = new List<ColumnExits.Disc>();
+            foreach (var other in all)
+            {
+                if (other == v || other.Carrier is not null) continue;
+                if (Vector2.Distance(Flat(other.Position), Flat(v.Position)) > ExitReach) continue;
+
+                ColumnExits.Discs(ColumnExits.Body.Of(other), blocks);
+                if ((Of(other) ?? column).Departures.TryGetValue(other, out var d) && d is { Released: true, Out: false, Exit: { } exit })
+                    ColumnExits.Sweep([.. exit.Select(Flat)], ReferenceEquals(other.Route.Path, exit) ? other.Route.Next : 0, other.Definition.Size.Z,
+                        2 * other.Definition.HalfWidth, blocks);
+            }
+
+            // Past the front of those still waiting; the last to go, or one alone, past the parked ones it stands among.
+            var cluster = waiting.Count > 1 ? waiting.Where(w => w != v) : Parked(v, all);
+            float front = cluster.Select(w => Vector2.Dot(Flat(w.Position), column.Way) + w.Definition.Radius).DefaultIfEmpty(float.MinValue).Max();
+            var body = ColumnExits.Body.Of(v);
+            var found = ColumnExits.Find(body, VehicleDriver.TurningCircle(v.Definition), column.Way, front, blocks, open, out int bodies, out int ground);
+            if (RouteTrace.On)
+                RouteTrace.Write($"column-exit {v.Definition.Id}#{v.Id.Value} turning {VehicleDriver.TurningCircle(v.Definition):0}: {(found is null ? "none" : $"{found.Length:0} back {found.Back:0}")} (ways met a body {bodies}, bad ground {ground})");
+            if (found is null) continue;
+
+            float ahead = Vector2.Dot(body.At, column.Way);
+            if (best is { } b && (found.Length > b.Way.Length || found.Length == b.Way.Length && ahead <= b.Front)) continue;
+
+            best = (v, found, ahead);
+        }
+
+        return best is { } chosen ? (chosen.Vehicle, chosen.Way) : null;
+    }
+
+    /// <summary>
+    /// <paramref name="v"/>'s turn to set off came: on <paramref name="exit"/> (null: none, it is out at once and finds its own way), next
+    /// in the column's order after those let go before it; the first is the leader.
+    /// </summary>
+    static void LetGo(World world, VehicleColumn column, Vehicle v, ColumnExits.Way? way)
+    {
+        var d = column.Departures[v];
+        (d.Released, d.Out, d.Backed, d.Seconds, d.Exit, d.Backing, d.Back) = (true, way is null, false, 0, null, null, 0);
+        if (way is not null)
+        {
+            float y = v.Position.Y;
+            var body = ColumnExits.Body.Of(v);
+            (d.From, d.Heading, d.Back) = (body.At, body.Forward, way.Back);
+            d.Exit = way.Points.Select(p => new Vector3(p.X, y, p.Y)).ToList();
+            // The backing leg's path runs half a body on past its end: the driver holds that far short of a path's end.
+            var end = body.At - body.Forward * (way.Back + body.Length / 2);
+            if (way.Back > 0) d.Backing = [v.Position, new Vector3(end.X, y, end.Y)];
+        }
+
+        column.Departed.Add(v);
+        Arrange(column);
+        if (way is null) Free(v);
+        if (CombatTrace.On)
+            CombatTrace.State(world, v, "column-set-off", $"#{column.Departed.Count} {(way is null ? "own way" : $"way out {way.Length / 10:0} m, back {way.Back / 10:0.#} m")}");
+    }
+
+    /// <summary>
+    /// The members in the column's order: those let go in the order they were, then those waiting as they were.
+    /// </summary>
+    static void Arrange(VehicleColumn column)
+    {
+        var order = column.Departed.Where(column.Members.Contains).Concat(column.Members.Where(m => !column.Departed.Contains(m))).ToList();
+        column.Members.Clear();
+        column.Members.AddRange(order);
+        foreach (var m in column.Members.Skip(1))
+            if (!column.Followers.ContainsKey(m)) column.Followers[m] = new VehicleColumn.Follower();
+    }
+
+    /// <summary>
+    /// A group sent by one order that makes no column (a short way, or not at group speed): those of its ground vehicles parked in a cluster
+    /// (<see cref="ClusterGap"/> of each other) set off one at a time as a column's do (<see cref="Depart"/>), each on its way out and then
+    /// on its own to its own place; the others wait still. Two or more, or one sent alone from among parked vehicles, else nothing is done.
+    /// </summary>
+    internal void SetOff(World world, VehicleSystem system, IReadOnlyList<Vehicle> ordered, IReadOnlyDictionary<Vehicle, Vector3> places, Vector3 target, int convoy)
+    {
+        var sent = ordered.Where(v => v.Definition.Medium == VehicleMedium.Ground && v.Definition.Walker is null && places.TryGetValue(v, out var place)
+            && v.Route.Goal == place && v.Route.Final is null && v.Route.Forced == 0 && !v.Route.Steering && v.GroundSpeed < StandSpeed).ToList();
+        var bodies = sent.ToDictionary(v => v, v => { var discs = new List<ColumnExits.Disc>(); ColumnExits.Discs(ColumnExits.Body.Of(v), discs); return discs; });
+        var members = sent.Where(v => sent.Any(o => o != v && ColumnExits.Gap(ColumnExits.Body.Of(v), bodies[o]) < ClusterGap)).ToList();
+        // One sent alone from among parked ones sets off on a way out too: squeezing out on its own way, it pushed against them.
+        if (sent.Count == 1 && Parked(sent[0], system.All).Any()) members = sent;
+        if (members.Count == 0 || members.Count < 2 && sent.Count > 1) return;
+
+        var column = new VehicleColumn { Scatter = true };
+        var middle = members.Aggregate(Vector2.Zero, (sum, v) => sum + Flat(v.Position)) / members.Count;
+        var way = Flat(target) - middle;
+        column.Way = way.LengthSquared() > 1 ? Vector2.Normalize(way) : Vector2.UnitY;
+        column.Members.AddRange(members);
+        foreach (var v in members)
+        {
+            column.Departures[v] = new VehicleColumn.Departure();
+            column.Places[v] = places[v];
+        }
+
+        int key = convoy;
+        while (_columns.ContainsKey(key)) key = -key - 1;
+        foreach (var v in members) v.Convoy = key;
+        _columns[key] = column;
+
+        var first = Next(column, system.All, system.GroundMap);
+        if (first is null) LetGo(world, column, members[0], null);
+        else LetGo(world, column, first.Value.Vehicle, first.Value.Way);
+        foreach (var v in members)
+            if (!column.Departures[v].Released) Hold(v);
+        if (CombatTrace.On) CombatTrace.State(world, column.Departed[0], "column-formed", $"set-off {string.Join(",", members.Select(m => m.Id.Value))}");
+    }
+
+    /// <summary>
+    /// The standing ground vehicles <paramref name="v"/> stands among (within <see cref="ClusterGap"/>), none it rides on or that rides.
+    /// </summary>
+    static IEnumerable<Vehicle> Parked(Vehicle v, IReadOnlyList<Vehicle> all)
+    {
+        var body = ColumnExits.Body.Of(v);
+        foreach (var other in all)
+        {
+            if (other == v || other.Carrier is not null || v.Carrier is not null || other.Aloft || other.Definition.Medium != VehicleMedium.Ground
+                || other.GroundSpeed >= StandSpeed || other.Id.Value == v.Under) continue;
+
+            var discs = new List<ColumnExits.Disc>();
+            ColumnExits.Discs(ColumnExits.Body.Of(other), discs);
+            if (ColumnExits.Gap(body, discs) < ClusterGap) yield return other;
+        }
+    }
+
+    /// <summary>
+    /// A setting-off group's tick (<see cref="SetOff"/>): one sent elsewhere or stopped leaves it, the others go on setting off; whether it
+    /// is still setting any off.
+    /// </summary>
+    bool Scattering(World world, int key, VehicleColumn column, GroundMap? map, float dt)
+    {
+        foreach (var gone in column.Members.Where(v => v.Route.Goal != column.Places[v]).ToArray()) Release(column, gone);
+        if (column.Members.Count == 0) return false;
+
+        Depart(world, column, map, dt);
+        foreach (var v in column.Members)
+            if (!column.Departures[v].Released) Hold(v);
+
+        if (column.Members.Any(v => column.Departures[v] is { Released: false } or { Out: false })) return true;
+
+        if (CombatTrace.On) CombatTrace.State(world, column.Members[0], "column-done", $"set off, {column.Members.Count} left");
+        foreach (var v in column.Members.ToArray()) Release(column, v);
+        return false;
+    }
+
+    /// <summary>
+    /// A member that waits its turn: it stands where it is and searches nothing.
+    /// </summary>
+    static void Hold(Vehicle v)
+    {
+        var route = v.Route;
+        if (route.Trailing && route.Path.Count == 0 && route.Chase is null) return;
+
+        (route.Path, route.Costs, route.Next, route.Stale, route.Partial, route.Trailing, route.Chase, route.Request) = ([], [], 0, false, true, true, null, 0);
+    }
+
+    #endregion
+
     #region Driving
 
     /// <summary>
-    /// Before the drivers drive: each column's members checked, its trail grown, its followers' paths and everyone's caps set; once the leader
-    /// is there the followers close up and stop, and with all of them stopped the column is gone. A member that stopped on the way (it failed,
-    /// its driver got out, or it was told to stop) stops the others too; the members that lost their driver so, for the player's message.
+    /// Before the drivers drive: each column's members checked, a ground column's next member let go (<see cref="Depart"/>), its trail grown,
+    /// its followers' paths and everyone's caps set; once the leader is there the followers close up and stop, and with all of them stopped
+    /// the column is gone. A column's member that stopped on the way (it failed, its driver got out, or it was told to stop) stops the others
+    /// too (<see cref="Cancel"/>); the members that lost their driver so, for the player's message.
     /// </summary>
-    public List<Vehicle> Step(World world, GroundMap? map, Func<float, float, float>? terrain, float dt)
+    public List<Vehicle> Step(World world, IReadOnlyList<Vehicle> all, GroundMap? map, Func<float, float, float>? terrain, float dt)
     {
+        _all = all;
         var driverless = new List<Vehicle>();
         foreach (var (key, column) in _columns.ToArray())
         {
-            if (Stopped(column) is { } stopped)
-            {
-                foreach (var v in column.Members) v.Route.Set(null);
+            foreach (var v in column.Members)
+                if (Done(v)) column.Arrived.Add(v);
 
-                _columns.Remove(key);
+            // Vehicles only setting off together go on without one that stopped (Scattering lets it go), as without one that failed.
+            if (!column.Scatter && Stopped(column) is { } stopped)
+            {
+                Cancel(world, key, column, stopped, stopped.Driver.IsNone ? "no driver" : "stopped");
                 if (stopped.Driver.IsNone) driverless.Add(stopped);
                 continue;
             }
 
-            // A member sent elsewhere or out of group speed goes its own way; when the leader does, the next one leads.
-            foreach (var gone in column.Members.Where(v => !Done(v) && (v.Route.Goal != column.Places[v] || !Grouped(world, v))).ToArray())
-                Release(column, gone);
-
-            if (column.Members.Count < 2 || column.Members.All(Done))
+            if (column.Scatter)
             {
+                if (!Scattering(world, key, column, map, dt)) _columns.Remove(key);
+                continue;
+            }
+
+            // A member sent elsewhere or out of group speed goes its own way; when the leader does, the next one leads.
+            foreach (var gone in column.Members.Where(v => !column.Arrived.Contains(v) && (v.Route.Goal != column.Places[v] || !Grouped(world, v))).ToArray())
+            {
+                if (CombatTrace.On) CombatTrace.State(world, gone, "column-left", "sent elsewhere");
+                Release(column, gone);
+            }
+
+            if (column.Members.Count < 2 || column.Members.All(column.Arrived.Contains))
+            {
+                if (CombatTrace.On && column.Members.Count > 0) CombatTrace.State(world, column.Members[0], "column-done", $"{column.Members.Count} left");
                 foreach (var v in column.Members.ToArray()) Release(column, v);
 
                 _columns.Remove(key);
@@ -385,16 +831,19 @@ internal sealed class VehicleColumns
             }
 
             var leader = column.Members[0];
-            if (column.Followers.Remove(leader)) Lead(column, leader);
-            column.Finishing |= Done(leader);
+            if (column.Followers.Remove(leader, out var was)) Lead(world, column, leader, was);
+            column.Finishing |= column.Arrived.Contains(leader);
             if (column.Water)
             {
                 Sail(column, leader, terrain, dt);
                 continue;
             }
 
-            Grow(column, leader, map);
-            Drive(column, leader, map, dt);
+            Depart(world, column, map, dt);
+            leader = column.Members[0];
+            if (column.Followers.Remove(leader, out was)) Lead(world, column, leader, was);
+            if (column.Departures[leader].Out) Grow(column, leader, map);
+            Drive(world, column, leader, map, dt);
         }
 
         return driverless;
@@ -403,7 +852,7 @@ internal sealed class VehicleColumns
     /// <summary>
     /// A member whose goal was dropped on the way (not one that got there), or null.
     /// </summary>
-    static Vehicle? Stopped(VehicleColumn column) => column.Members.FirstOrDefault(v => v.Route.Goal is null && !v.Route.Reached);
+    static Vehicle? Stopped(VehicleColumn column) => column.Members.FirstOrDefault(v => v.Route.Goal is null && !v.Route.Reached && !column.Arrived.Contains(v));
 
     /// <summary>
     /// Whether a member got there (its goal reached and dropped).
@@ -411,49 +860,82 @@ internal sealed class VehicleColumns
     static bool Done(Vehicle v) => v.Route.Goal is null && v.Route.Reached;
 
     /// <summary>
-    /// The followers behind one another (those set off in the order they are along the trail, then those waiting in theirs), their caps, and
-    /// the leader's pace; once the leader is there, each follower that closed up is done.
+    /// The followers behind one another (those out on the trail in the order they are along it, then the others in the order they set off
+    /// or wait), their caps, and the leader's pace; once the leader is there, each follower that closed up is done.
     /// </summary>
-    static void Drive(VehicleColumn column, Vehicle leader, GroundMap? map, float dt)
+    void Drive(World world, VehicleColumn column, Vehicle leader, GroundMap? map, float dt)
     {
-        if (column.Finishing && !column.Parked) Park(column, leader, map);
+        if (column.Finishing && !column.Parked) Park(world, column, leader, map);
 
-        var started = column.Members.Skip(1).Where(v => column.Followers[v].Started).OrderByDescending(v => column.Followers[v].Arc).ToList();
-        var waiting = column.Members.Skip(1).Where(v => !column.Followers[v].Started).ToList();
+        var on = column.Members.Skip(1).Where(v => column.Followers[v].Started).OrderByDescending(v => column.Followers[v].Arc).ToList();
+        var rest = column.Members.Skip(1).Where(v => !column.Followers[v].Started).ToList();
         column.Members.RemoveRange(1, column.Members.Count - 1);
-        column.Members.AddRange(started);
-        column.Members.AddRange(waiting);
+        column.Members.AddRange(on);
+        column.Members.AddRange(rest);
 
-        float stretch = 0, aheadArc = column.Arc[^1] + Vector2.Distance(Flat(leader.Position), column.Trail[^1]);
+        float stretch = 0, aheadArc = column.Trail.Count == 0 ? 0 : column.Arc[^1] + Vector2.Distance(Flat(leader.Position), column.Trail[^1]);
         for (int i = 1; i < column.Members.Count; i++)
         {
             var v = column.Members[i];
             var ahead = column.Members[i - 1];
             var f = column.Followers[v];
-            if (!Done(v) && f.Parking is null)
+            if (!column.Arrived.Contains(v) && f.Parking is null)
             {
                 stretch += MathF.Max(0, Follow(column, v, ahead, aheadArc, map, dt));
-                if (column.Finishing) Close(v, f, ahead, dt);
+                if (column.Finishing && f.Started) Close(v, f, column.Arrived.Contains(ahead), dt);
             }
 
             aheadArc = f.Arc;
         }
 
-        if (!column.Finishing) Pace(column, leader, stretch, dt);
+        if (!column.Finishing) Pace(world, column, leader, stretch, dt);
     }
 
     /// <summary>
-    /// The leader's cap: a steady pace (<see cref="LeadShare"/> of its own top speed, <see cref="FollowShare"/> of the slowest follower's at most;
-    /// its own driver slows for the ground and the bends), less the farther the column is stretched past <see cref="Slack"/>; stopped from
-    /// <see cref="WaitStretch"/> until it is down to <see cref="GoStretch"/>. It starts at <see cref="Creep"/> and changes by
-    /// <see cref="LeaderEase"/> a second at most.
+    /// The leader's cap: on its way out of the cluster <see cref="ExitSpeed"/>; while the column forms up, <see cref="FormSpeed"/> to its
+    /// forming point (<see cref="VehicleColumn.FormArc"/> along its trail), held there until every follower is out and closed up to within
+    /// <see cref="ClosedGap"/> of its gap (or <see cref="FormMost"/> passed); then a steady pace (<see cref="LeadShare"/> of its own top speed,
+    /// <see cref="FollowShare"/> of the slowest follower's at most; its own driver slows for the ground and the bends), less the farther the
+    /// column is stretched past <see cref="Slack"/>; stopped from <see cref="WaitStretch"/> until it is down to <see cref="GoStretch"/>. It
+    /// starts at <see cref="Creep"/> and changes by <see cref="LeaderEase"/> a second at most.
     /// </summary>
-    static void Pace(VehicleColumn column, Vehicle leader, float stretch, float dt)
+    static void Pace(World world, VehicleColumn column, Vehicle leader, float stretch, float dt)
     {
         column.Stretch = stretch;
-        column.Waiting = column.Waiting ? stretch > GoStretch : stretch > WaitStretch;
+        if (!column.Departures[leader].Out)
+        {
+            column.LeaderCap = ExitSpeed;
+            return;
+        }
+
+        if (column.Forming)
+        {
+            column.FormSeconds += dt;
+            bool closed = column.Followers.All(p => column.Departures[p.Key].Out && p.Value.Started && p.Value.Behind < ClosedGap);
+            if (closed || column.FormSeconds > FormMost)
+            {
+                column.Forming = false;
+                if (CombatTrace.On) CombatTrace.State(world, leader, "column-formed-up", $"{column.FormSeconds:0.0} s{(closed ? "" : " (timed out)")}");
+            }
+        }
+
         float cruise = MathF.Min(leader.Definition.TopSpeed * LeadShare, column.Members.Skip(1).Min(v => v.Definition.TopSpeed) * FollowShare);
-        float cap = column.Waiting ? 0 : stretch <= Slack ? cruise : MathF.Max(Creep, cruise - (stretch - Slack) * FallBack);
+        float cap;
+        if (column.Forming)
+        {
+            bool hold = column.Trail.Count > 0 && column.Arc[^1] + Vector2.Distance(Flat(leader.Position), column.Trail[^1]) >= column.FormArc;
+            if (hold != column.Waiting && CombatTrace.On) CombatTrace.State(world, leader, hold ? "column-hold" : "column-go", $"forming, stretch {stretch:0}");
+            column.Waiting = hold;
+            cap = hold ? 0 : MathF.Min(cruise, FormSpeed);
+        }
+        else
+        {
+            bool waiting = column.Waiting ? stretch > GoStretch : stretch > WaitStretch;
+            if (waiting != column.Waiting && CombatTrace.On) CombatTrace.State(world, leader, waiting ? "column-hold" : "column-go", $"stretch {stretch:0}");
+            column.Waiting = waiting;
+            cap = waiting ? 0 : stretch <= Slack ? cruise : MathF.Max(Creep, cruise - (stretch - Slack) * FallBack);
+        }
+
         column.LeaderCap = column.LeaderCap < 0 ? Creep : column.LeaderCap + Math.Clamp(cap - column.LeaderCap, -LeaderEase * dt, LeaderEase * dt);
     }
 
@@ -461,27 +943,44 @@ internal sealed class VehicleColumns
     /// Once the leader is there, a follower is done (its goal dropped as reached, it holds) when the one ahead is done too and it stopped within
     /// <see cref="DoneGap"/> of its gap, or when it got no farther along the trail for <see cref="DoneSeconds"/>.
     /// </summary>
-    static void Close(Vehicle v, VehicleColumn.Follower f, Vehicle ahead, float dt)
+    static void Close(Vehicle v, VehicleColumn.Follower f, bool aheadDone, float dt)
     {
         if (f.Arc > f.Farthest + FarthestStep) (f.Farthest, f.Still) = (f.Arc, 0);
         else f.Still += dt;
 
-        bool closed = Done(ahead) && f.Behind < DoneGap && v.GroundSpeed < DoneSpeed;
+        bool closed = aheadDone && f.Behind < DoneGap && v.GroundSpeed < DoneSpeed;
         if (closed || f.Still > DoneSeconds) v.Route.Arrive();
     }
 
     /// <summary>
-    /// A new leader: the trail starts again where it is, and the others find their way to it.
+    /// A new leader (<paramref name="was"/>: its state as a follower). On the trail with the others behind it, the trail is kept up to where it
+    /// is and goes on from there; else it starts again where it is, and the others find their way to it. Either way it finds its own way
+    /// to its goal from here.
     /// </summary>
-    static void Lead(VehicleColumn column, Vehicle leader)
+    static void Lead(World world, VehicleColumn column, Vehicle leader, VehicleColumn.Follower was)
     {
+        bool keep = !column.Water && was.Started && leader.Route.Trailing && column.Trail.Count > 1
+            && Vector2.Distance(Flat(leader.Position), column.Trail[Math.Min(was.At, column.Trail.Count - 1)]) < RejoinFar;
         Free(leader);
-        column.Trail.Clear();
-        column.Arc.Clear();
-        column.Cost.Clear();
-        column.Room.Clear();
-        (column.LeaderCap, column.Stage, column.Layout) = (-1, 0, null);
-        foreach (var f in column.Followers.Values) f.At = 0;
+        if (keep)
+        {
+            int count = Math.Min(was.At + 1, column.Trail.Count);
+            column.Trail.RemoveRange(count, column.Trail.Count - count);
+            column.Arc.RemoveRange(count, column.Arc.Count - count);
+            column.Cost.RemoveRange(count, column.Cost.Count - count);
+            foreach (var f in column.Followers.Values) f.At = Math.Min(f.At, count - 1);
+        }
+        else
+        {
+            column.Trail.Clear();
+            column.Arc.Clear();
+            column.Cost.Clear();
+            column.Room.Clear();
+            (column.LeaderCap, column.Stage, column.Layout) = (-1, 0, null);
+            foreach (var f in column.Followers.Values) f.At = 0;
+        }
+
+        if (CombatTrace.On) CombatTrace.State(world, leader, "column-lead", keep ? "trail kept" : "trail anew");
     }
 
     /// <summary>
@@ -558,40 +1057,48 @@ internal sealed class VehicleColumns
     /// held until the one ahead set off and is its gap away, then the speed of the one ahead, faster or slower by how far its gap is off what it
     /// should be. That difference (units; negative: too close; 0 while it waits).
     /// </summary>
-    static float Follow(VehicleColumn column, Vehicle v, Vehicle ahead, float aheadArc, GroundMap? map, float dt)
+    float Follow(VehicleColumn column, Vehicle v, Vehicle ahead, float aheadArc, GroundMap? map, float dt)
     {
         bool planned = map is not null;
         var f = column.Followers[v];
         var route = v.Route;
         var trail = column.Trail;
         var at = Flat(v.Position);
+        float lengths = (v.Definition.Size.Z + ahead.Definition.Size.Z) / 2;
+        float wanted = RestGap + Headway(v) * MathF.Max(0, v.GroundSpeed);
+
+        // Waiting its turn, on its way out, or out before the leader left a trail: no trail and no search of its own (its way out is
+        // Depart's); how far it is behind counts straight.
+        var d = column.Departures[v];
+        if (!d.Out || trail.Count == 0)
+        {
+            if (!d.Released || d.Out) Hold(v);
+            (f.Started, f.Arc, f.Cap) = (false, 0, d.Released && !d.Out ? ExitSpeed : 0);
+            f.Behind = Vector2.Distance(at, Flat(ahead.Position)) - lengths - wanted;
+            return f.Behind;
+        }
+
+        f.Started = true;
         while (f.At < trail.Count - 1 && Vector2.DistanceSquared(at, trail[f.At + 1]) <= Vector2.DistanceSquared(at, trail[f.At])) f.At++;
 
         float off = Vector2.Distance(at, trail[f.At]);
         f.Rejoin = MathF.Max(0, f.Rejoin - dt);
         if (route.Reversing > 0) f.Rejoin = RejoinSeconds;
-        else if (off > RejoinFar || !f.Started) f.Rejoin = MathF.Max(f.Rejoin, 1);
+        else if (off > RejoinFar) f.Rejoin = MathF.Max(f.Rejoin, 1);
         bool own = planned && v.Definition.Medium == VehicleMedium.Ground && f.Rejoin > 0;
 
         // The gap between its nose and the tail of the one ahead: along the trail, and while it is off the trail no more than straight there.
-        float lengths = (v.Definition.Size.Z + ahead.Definition.Size.Z) / 2;
         f.Arc = column.Arc[f.At] - off;
         float gap = aheadArc - f.Arc - lengths;
         if (off > RejoinFar / 2) gap = MathF.Min(gap, Vector2.Distance(at, Flat(ahead.Position)) - lengths);
 
-        float wanted = RestGap + Headway(v) * MathF.Max(0, v.GroundSpeed);
         f.Behind = gap - wanted;
-
-        // It sets off once the one ahead has and is its gap away.
-        bool aheadGone = ahead == column.Members[0] || column.Followers[ahead].Started;
-        if (!f.Started && aheadGone && f.Behind > 0) f.Started = true;
-
-        f.Cap = f.Started ? MathF.Max(0, MathF.Max(0, ahead.GroundSpeed) + Close(v, f.Behind)) : 0;
+        f.Cap = MathF.Max(0, MathF.Max(0, ahead.GroundSpeed) + Close(v, f.Behind));
 
         if (own) Rejoin(column, v, f, aheadArc - lengths - wanted);
         else Trail(column, v, f, map);
 
-        return f.Started ? f.Behind : 0;
+        return f.Behind;
     }
 
     /// <summary>
@@ -599,15 +1106,28 @@ internal sealed class VehicleColumns
     /// <paramref name="most"/> (behind the one ahead) and no nearer than <see cref="RejoinLeast"/> (a point beside it is no way to drive),
     /// with a search of its own; its cap keeps it behind the one ahead.
     /// </summary>
-    static void Rejoin(VehicleColumn column, Vehicle v, VehicleColumn.Follower f, float most)
+    void Rejoin(VehicleColumn column, Vehicle v, VehicleColumn.Follower f, float most)
     {
         float far = Math.Clamp(most - column.Arc[f.At], RejoinLeast, RejoinAhead);
         int to = f.At;
         while (to < column.Trail.Count - 1 && column.Arc[to + 1] - column.Arc[f.At] <= far) to++;
+        while (to > f.At && Under(column.Trail[to], v)) to--;
 
         var route = v.Route;
         if (route.Trailing) (route.Path, route.Next, route.Costs) = ([], 0, []);
         (route.Trailing, route.Chase) = (false, new Vector3(column.Trail[to].X, v.Position.Y, column.Trail[to].Y));
+    }
+
+    /// <summary>
+    /// Whether <paramref name="point"/> lies under another vehicle than <paramref name="v"/> (within its footprint's radius and
+    /// <paramref name="v"/>'s half width): no point to plan to.
+    /// </summary>
+    bool Under(Vector2 point, Vehicle v)
+    {
+        foreach (var other in _all)
+            if (other != v && other.Carrier is null && Vector2.Distance(point, Flat(other.Position)) < other.Definition.Radius + v.Definition.HalfWidth) return true;
+
+        return false;
     }
 
     /// <summary>
@@ -713,28 +1233,39 @@ internal sealed class VehicleColumns
     }
 
     /// <summary>
-    /// The leader is there: each follower not done gets a spot beside it, nearest first (<see cref="Spots"/>: a row beside it, then rows
+    /// The leader is there: each follower not done gets a spot beside it not on one that is, nearest first (<see cref="Spots"/>: a row beside it, then rows
     /// behind, right before left), on open ground under its whole body, and drives there on its own; one without a spot closes up on the trail.
     /// </summary>
-    static void Park(VehicleColumn column, Vehicle leader, GroundMap? map)
+    static void Park(World world, VehicleColumn column, Vehicle leader, GroundMap? map)
     {
         column.Parked = true;
-        var taken = new List<Vector2>();
+        // One already stopped where its order ended (right behind the leader) holds the spot it stands on.
+        var taken = column.Members.Skip(1).Where(Done).Select(v => Flat(v.Position)).ToList();
+        int parked = 0, waiting = 0;
         foreach (var v in column.Members.Skip(1))
         {
             var f = column.Followers[v];
-            if (Done(v) || Spot(column, leader, v, map, taken) is not { } spot) continue;
+            if (Done(v)) continue;
+            if (Spot(column, leader, v, map, taken) is not { } spot)
+            {
+                waiting++;
+                continue;
+            }
 
             taken.Add(Flat(spot));
             Free(v);
             v.Route.Set(spot);
+            v.Route.Placed = true;
             (f.Parking, column.Places[v]) = (spot, spot);
+            parked++;
         }
+
+        if (CombatTrace.On) CombatTrace.State(world, leader, "column-park", $"{parked} to spots, {waiting} close up on the trail");
     }
 
     /// <summary>
-    /// The first free spot for <paramref name="v"/> round the stopped <paramref name="leader"/>: beside it right and left, then in the rows
-    /// behind it right, left and straight behind, each <see cref="ParkSide"/> from its neighbour and <see cref="ParkRow"/> from the row before,
+    /// The first free spot for <paramref name="v"/> round the stopped <paramref name="leader"/>: beside it, then in the rows behind it, across
+    /// as <see cref="Beside"/> and <see cref="Behind"/> say, each <see cref="ParkSide"/> from its neighbour and <see cref="ParkRow"/> from the row before,
     /// not taken and with open ground under the body; null when none of <see cref="ParkRows"/> rows has one.
     /// </summary>
     static Vector3? Spot(VehicleColumn column, Vehicle leader, Vehicle v, GroundMap? map, List<Vector2> taken)
@@ -761,7 +1292,9 @@ internal sealed class VehicleColumns
 
     /// <summary>
     /// Whether the ground under a body of <paramref name="size"/> at <paramref name="at"/> facing <paramref name="forward"/> (its corners, edge
-    /// middles and middle, <see cref="OffsetRoom"/> wider) is worked out, open and not rough; any ground without a map.
+    /// middles and middle, <see cref="OffsetRoom"/> wider) is open and not too rough to drive onto (<see cref="ExitRough"/>: a spot on a
+    /// hillside's slope is one), its blocks worked out now if they are not yet (asked only once, as the leader gets there); any ground without
+    /// a map.
     /// </summary>
     static bool Clear(GroundMap? map, Vector2 at, Vector2 forward, Vector2 right, Vector3 size)
     {
@@ -773,7 +1306,7 @@ internal sealed class VehicleColumns
             for (int k = -1; k <= 1; k++)
             {
                 var p = at + forward * (i * halfLength) + right * (k * halfWidth);
-                if (!map.TryAt(p.X, p.Y, out byte cost) || cost > RoughCost) return false;
+                if (map.CellAt(GroundMap.CellOf(p.X), GroundMap.CellOf(p.Y)).Cost > ExitRough) return false;
             }
         }
 
@@ -1575,6 +2108,8 @@ internal sealed class VehicleColumns
         column.Members.Remove(v);
         column.Places.Remove(v);
         column.Followers.Remove(v);
+        column.Departures.Remove(v);
+        column.Departed.Remove(v);
         Free(v);
     }
 
@@ -1589,17 +2124,27 @@ internal sealed class VehicleColumns
     }
 
     /// <summary>
-    /// Ends the order of every vehicle of <paramref name="failed"/>'s column (none: nothing); the vehicles it stopped, the failed one left out.
+    /// Ends the order of every vehicle of <paramref name="failed"/>'s column, which gave up for <paramref name="why"/> (its own order is the
+    /// caller's): a convoy stops as a whole. Members the combat AI took over left the column before and fight on. Whether it stopped any.
     /// </summary>
-    public IReadOnlyList<Vehicle> Cancel(Vehicle failed)
+    public bool Cancel(World world, Vehicle failed, string why)
     {
-        if (Of(failed) is not { } column) return [];
+        if (Of(failed) is not { } column) return false;
+        if (!column.Scatter) return Cancel(world, failed.Convoy, column, failed, why);
 
-        var others = column.Members.Where(v => v != failed && !Done(v)).ToList();
+        // Vehicles only setting off together go on without it.
+        Release(column, failed);
+        return false;
+    }
+
+    bool Cancel(World world, int key, VehicleColumn column, Vehicle failed, string why)
+    {
+        if (CombatTrace.On) CombatTrace.State(world, failed, "column-cancel", why);
+        var others = column.Members.Where(v => v != failed && !Done(v) && !column.Arrived.Contains(v)).ToList();
         foreach (var v in others) v.Route.Set(null);
 
-        _columns.Remove(failed.Convoy);
-        return others;
+        _columns.Remove(key);
+        return others.Count > 0;
     }
 
     /// <summary>

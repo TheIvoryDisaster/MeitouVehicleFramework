@@ -394,6 +394,10 @@ internal sealed class Vehicle(VehicleId id, VehicleDefinition definition, BodyHa
     /// </summary>
     internal float SpeedCap = float.MaxValue;
     /// <summary>
+    /// The tip its driver drives by this tick (<see cref="Stability"/>): its own, in a ground column the least of its members'. Not saved.
+    /// </summary>
+    internal float Tip = Stability.None;
+    /// <summary>
     /// The drive's power now in watts (<see cref="VehicleSystem"/>'s count each tick: an engine's, or the work of who drives, pushes and pulls).
     /// </summary>
     internal float Watts;
@@ -408,9 +412,18 @@ internal sealed class Vehicle(VehicleId id, VehicleDefinition definition, BodyHa
     /// </summary>
     internal float EvadeTurn, EvadeSide, EvadeHold;
     /// <summary>
+    /// A ground vehicle keeping clear of other vehicles (<see cref="GroundAvoidance"/>). Not saved.
+    /// </summary>
+    internal readonly GroundAvoidance.State Avoid = new();
+    /// <summary>
     /// The speed a hull makes at full throttle with its driver now (<see cref="HullDynamics.Attainable"/>; 0: not counted yet).
     /// </summary>
     internal float Attainable;
+    /// <summary>
+    /// The last tick its driver had a task (<see cref="VehicleExits.Committed"/>; min: none since the load). Not saved: after a load a parked
+    /// vehicle's riders are free.
+    /// </summary>
+    internal long CommittedTick = long.MinValue;
     /// <summary>
     /// The convoy of its last move order (<see cref="VehicleConvoys"/>: the vehicles one order sent; 0 none). Not saved.
     /// </summary>
@@ -419,6 +432,10 @@ internal sealed class Vehicle(VehicleId id, VehicleDefinition definition, BodyHa
     /// Whether its body touched anything in the last step (a static, another vehicle). Not saved.
     /// </summary>
     internal bool Touching;
+    /// <summary>
+    /// The other vehicle its body touched in the last step (0: none). Not saved.
+    /// </summary>
+    internal int TouchingVehicle;
     public DriveInput Input = DriveInput.Hold;
     /// <summary>
     /// A restored vehicle's riders by lasting id, seated at its first step (null: none waiting).
@@ -643,6 +660,15 @@ internal sealed class VehicleRoute
     /// </summary>
     public bool Lying;
     /// <summary>
+    /// Whether the goal is a spot already chosen with room for the vehicle (a column's parking spot): its plan ends there as it is
+    /// (<see cref="GoalFit"/> moved one beside another's spot away, the others' spots being closed to it).
+    /// </summary>
+    public bool Placed;
+    /// <summary>
+    /// Whether the goal is its own place among several vehicles one order sent (<see cref="VehicleConvoys.Send"/>).
+    /// </summary>
+    public bool Group;
+    /// <summary>
     /// The spots the vehicle got stuck at, closed for its searches until their tick (<see cref="VehicleDriver"/>).
     /// </summary>
     public List<(Vector2 At, float Radius, long Until)> Blocks = [];
@@ -706,6 +732,16 @@ internal sealed class VehicleRoute
     /// speed it gives (<see cref="VehicleDriver.Tactical"/>); no search, no arrival. Null: not the AI's.
     /// </summary>
     public TacticalSteer? Tactic;
+    /// <summary>
+    /// The combat AI's speed for a leg it drives by near searches (<see cref="Seek"/>; units per second): the driver's cap besides its own.
+    /// </summary>
+    public float Pace = float.MaxValue;
+    /// <summary>
+    /// How the driver takes its path's ground on the combat AI's leg (<see cref="Seek"/>): its costs over <see cref="Roughness"/> (1: as
+    /// planned; a fight's share, <see cref="GroundFeel.Fight"/>), and no slower for them than <see cref="RoughFloor"/> (units per second: pressed
+    /// by hostiles). Tilt and crests are taken as ever.
+    /// </summary>
+    public float Roughness = 1, RoughFloor;
 
     /// <summary>
     /// Sets the combat AI's point and how it is driven (<see cref="Tactic"/>), the rest of the route dropped when it was not the AI's already.
@@ -745,8 +781,8 @@ internal sealed class VehicleRoute
         (Final, Forced, Lane, Stale, Asked, Steering, Steered) = (null, 0, null, false, null, false, 0);
         (Partial, Beyond, Costs, Fails, StuckAt, Blocked) = (false, 0, [], 0, null, null);
         (Trailing, Chase, Nearest, NoCloser, CameIn, Reached, Best, SinceBest) = (false, null, float.MaxValue, 0, false, false, float.MaxValue, 0);
-        (Disagree, Swing, Lenient, Lying, Backed) = (0, 0, false, false, 0);
-        (PlanFor, PlanRequest, Rejoin, RejoinFails, Stall) = (null, 0, false, 0, 0);
+        (Disagree, Swing, Lenient, Lying, Backed, Placed, Group) = (0, 0, false, false, 0, false, false);
+        (PlanFor, PlanRequest, Rejoin, RejoinFails, Stall, Pace, Roughness, RoughFloor) = (null, 0, false, 0, 0, float.MaxValue, 1, 0);
         Blocks.Clear();
     }
 

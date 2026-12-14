@@ -42,14 +42,15 @@ internal static class CombatArena
         (d.Turning is { TurnRate: > 0 } skid ? d.TopSpeed / skid.TurnRate : 0) + d.Size.Z;
 
     /// <summary>
-    /// The middle of the nearest round of open ground its passes and turns fit in (<see cref="ArenaRadius"/>), centres tried out to
-    /// <see cref="ArenaReach"/>; null when none.
+    /// The middle of the round of open ground its passes and turns fit in (<see cref="ArenaRadius"/>) nearest its anchor
+    /// (<see cref="TacticContext.Anchor"/>: it stays with its group), centres tried out to <see cref="ArenaReach"/>; null when none.
     /// </summary>
     public static Vector2? Arena(in TacticContext c)
     {
         int budget = Budget;
         float radius = ArenaRadius(c.Vehicle.Definition);
-        if (Fits(c.Map, c.At, radius, ref budget)) return c.At;
+        var from = c.Anchored ? c.Anchor : c.At;
+        if (Fits(c.Map, from, radius, ref budget)) return from;
 
         for (float r = ArenaStep; r <= ArenaReach; r += ArenaStep)
         {
@@ -57,7 +58,7 @@ internal static class CombatArena
             for (int k = 0; k < count; k++)
             {
                 float a = k * 2 * MathF.PI / count;
-                var centre = c.At + new Vector2(MathF.Sin(a), MathF.Cos(a)) * r;
+                var centre = from + new Vector2(MathF.Sin(a), MathF.Cos(a)) * r;
                 if (Fits(c.Map, centre, radius, ref budget)) return centre;
             }
         }
@@ -92,7 +93,7 @@ internal static class CombatArena
     public static CombatPlan? Gather(in TacticContext c, CombatPlan plan)
     {
         var state = c.State;
-        if (state.Arena is not { } arena || plan.Intent is CombatIntent.Charge or CombatIntent.BreakOut or CombatIntent.Flee) return null;
+        if (state.Arena is not { } arena || plan.Intent is CombatIntent.Charge or CombatIntent.BreakOut or CombatIntent.Avoid) return null;
 
         float radius = ArenaRadius(c.Vehicle.Definition), off = Vector2.Distance(c.At, arena);
         bool was = state.Gathering;

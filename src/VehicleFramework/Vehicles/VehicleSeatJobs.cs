@@ -143,6 +143,10 @@ internal sealed class VehicleSeatJobs(VehicleSystem vehicles) : Ai.IJobSource
         if (Parse(cold.Jobs[k].Site) is not { } post || vehicles.Find(post.Vehicle) is not { } v) return Ai.DecisionCheck.No("its vehicle is gone");
         if (cold.Riding is { } seated && seated.Vehicle == v.Id && seated.Seat == post.Seat) return Ai.DecisionCheck.Runs;
         if (!VehicleRiders.Usable(v) || post.Seat >= v.Riders.Length) return Ai.DecisionCheck.No("its vehicle can't be boarded");
+        // One who took the wheel (the combat AI's takeover) keeps it while its driving is wanted: moving back to its own seat left nobody
+        // driving, the AI let go and the takeover came again, dozens of times a fight.
+        if (cold.Riding is { } over && over.Vehicle == v.Id && v.Steers(over.Seat) && VehicleExits.Committed(world, v))
+            return Ai.DecisionCheck.No("it drives its vehicle");
         if (!v.Riders[post.Seat].IsNone) return Ai.DecisionCheck.No("its seat is taken");
         if (!VehicleRiders.Takes(v, post.Seat, cold)) return Ai.DecisionCheck.No("its seat takes no animal");
         if (!Able(world, slot, cold, v)) return Ai.DecisionCheck.No("it can't get to its seat now");

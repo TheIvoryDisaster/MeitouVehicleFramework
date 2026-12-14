@@ -12,8 +12,9 @@ internal readonly record struct FlightTactic(float Height);
 /// <summary>
 /// The air vehicle's combat mode (<see cref="CombatChoice"/>): one that can attack assaults while armoured and over
 /// <see cref="CombatChoice.AssaultHealth"/> of its health (held to <see cref="CombatChoice.AssaultHold"/>), keeps its range under that, and
-/// leaves (<see cref="CombatMode.AirEvade"/>) once its health comes within <see cref="LeaveMargin"/> of its break: broken in the air it loses
-/// power and comes down among its enemies, which loses the crew, so it stops fighting before that. One that cannot attack evades.
+/// keeps out of reach (<see cref="CombatMode.AirAvoid"/>) once its health comes within <see cref="LeaveMargin"/> of its break: broken in the
+/// air it loses power and comes down among its enemies, which loses the crew, so it stops fighting before that. One that cannot attack avoids
+/// them too. It never leaves its group: pulling out is the player's order.
 /// </summary>
 internal static class AirChoice
 {
@@ -24,10 +25,10 @@ internal static class AirChoice
 
     public static (CombatMode Mode, string Why) Choose(Vehicle v, CombatMode current)
     {
-        if (!CombatChoice.CanAttack(v)) return (CombatMode.AirEvade, "no turret worked");
+        if (!CombatChoice.CanAttack(v)) return (CombatMode.AirAvoid, "no turret worked");
 
         float health = CombatChoice.Health(v), breaks = 1 - v.Definition.BrokenAt;
-        if (health <= breaks + LeaveMargin) return (CombatMode.AirEvade, "health near its break");
+        if (health <= breaks + LeaveMargin) return (CombatMode.AirAvoid, "health near its break");
 
         bool armoured = v.Definition.Armoured;
         float line = current == CombatMode.AirAssault ? CombatChoice.AssaultHold : CombatChoice.AssaultHealth;
@@ -38,7 +39,7 @@ internal static class AirChoice
 }
 
 /// <summary>
-/// The air modes' planners (<see cref="CombatMode.AirAssault"/>, <see cref="CombatMode.AirRange"/>, <see cref="CombatMode.AirEvade"/>) and
+/// The air modes' planners (<see cref="CombatMode.AirAssault"/>, <see cref="CombatMode.AirRange"/>, <see cref="CombatMode.AirAvoid"/>) and
 /// what they share: the orbit (<see cref="Orbit"/>, round a point with the side its worked guns face toward the middle) and the reach of the
 /// hostiles that shoot (<see cref="Danger"/>: a crossbow's or a manned turret's bolt by its height factor). Melee can't reach a vehicle in
 /// the air: only what shoots hurts it, so the modes go by that. Every plan moves: a vehicle hanging still over a crossbow is its easiest mark.
@@ -51,7 +52,7 @@ internal static class AirTactics
     {
         CombatMode.AirAssault => AirAssault.Plan(c),
         CombatMode.AirRange => AirRange.Plan(c),
-        CombatMode.AirEvade => AirEvade.Plan(c),
+        CombatMode.AirAvoid => AirAvoid.Plan(c),
         _ => null,
     };
 
@@ -84,9 +85,18 @@ internal static class AirTactics
     /// </summary>
     public const float CentreSpeed = 50;
     /// <summary>
-    /// How far from where a mode began the middle it circles may go (units).
+    /// The soft leash of the middle it circles (units from its anchor, <see cref="TacticContext.Anchor"/>: its group's, else its order's place):
+    /// free within <see cref="LeashSoft"/>, past it drawn back, never past <see cref="LeashFirm"/>. A 30 m tether to an order's place 15 m
+    /// from a gate held the orbit over the wall all fight.
     /// </summary>
-    const float Leash = 300;
+    public const float LeashSoft = 1000, LeashFirm = 1500;
+    /// <summary>
+    /// What stands raised (a wall, a roof: units over the ground) and how far its circle keeps off it (units past its radius): its middle stops
+    /// short of it on its way out from the anchor and is pushed off it, <see cref="ClearStep"/> at a time, at most <see cref="ClearSteps"/>
+    /// times. Circling over a wall it climbed over it and back down every turn, level with the crossbowmen on the wall walk.
+    /// </summary>
+    const float Raised = 60, StandOff = 100, ClearStep = 100;
+    const int ClearSteps = 8, ClearRays = 12;
     /// <summary>
     /// The most hostiles that shoot that are kept in mind.
     /// </summary>
@@ -208,17 +218,22 @@ internal static class AirTactics
     static Vector2 Perp(Vector2 d) => new(d.Y, -d.X);
 
     /// <summary>
-    /// The middle an orbit goes round now: the one it had, moved toward <paramref name="want"/> at <see cref="CentreSpeed"/> at most, and never
-    /// farther than <see cref="Leash"/> from where the mode began (<see cref="CombatState.Anchor"/>): it lets the enemy come to it rather than
-    /// chase them into their town, where it flew high over the roofs and its bolts met walls. A mode's first look takes it as it is. Kept in
-    /// <see cref="CombatState.Hold"/>.
+    /// The middle an orbit of <paramref name="radius"/> goes round now: the one it had, moved toward <paramref name="want"/> at
+    /// <see cref="CentreSpeed"/> at most, held by the soft leash to its anchor (its group's, else its order's place, kept in
+    /// <see cref="CombatState.Anchor"/>; where the mode began without one) and on open ground (<see cref="Clear"/>): it lets the enemy come out
+    /// to it rather than chase them into their town, where it flew high over the roofs and its bolts met walls. A mode's first look takes it as
+    /// it is. Kept in <see cref="CombatState.Hold"/>.
     /// </summary>
-    public static Vector2 Follow(in TacticContext c, Vector2 want, bool fresh)
+    public static Vector2 Follow(in TacticContext c, Vector2 want, float radius, bool fresh)
     {
         var state = c.State;
-        if (fresh) state.Anchor = c.At;
+        if (c.Anchored) state.Anchor = c.Anchor;
+        else if (fresh) state.Anchor = c.At;
         var off = want - state.Anchor;
-        if (off.Length() > Leash) want = state.Anchor + Vector2.Normalize(off) * Leash;
+        float far = off.Length();
+        if (far > LeashSoft)
+            want = state.Anchor + off / far * (LeashSoft + (LeashFirm - LeashSoft) * (far - LeashSoft) / (far - LeashSoft + LeashFirm - LeashSoft));
+        want = Clear(c, state.Anchor, want, radius);
         if (fresh) return state.Hold = want;
 
         var to = want - state.Hold;
@@ -226,6 +241,56 @@ internal static class AirTactics
         state.Hold += to.Length() > most ? Vector2.Normalize(to) * most : to;
         return state.Hold;
     }
+
+    /// <summary>
+    /// <paramref name="want"/> on open ground for a circle of <paramref name="radius"/>: no farther out from <paramref name="anchor"/> than the
+    /// first raised cell on the way past the anchor's own (less the circle and <see cref="StandOff"/>), then pushed off the raised cells its
+    /// circle and the stand-off take in, away from where they lie round it (its own cell counted for none: raised all round, it cancelled out
+    /// and the middle stayed over a gate). What the survey does not know yet counts as open.
+    /// </summary>
+    static Vector2 Clear(in TacticContext c, Vector2 anchor, Vector2 want, float radius)
+    {
+        if (c.World.SystemOf<VehicleSystem>()?.Survey is not { } survey) return want;
+
+        var world = c.World;
+        float keep = radius + StandOff;
+        var off = want - anchor;
+        float far = off.Length();
+        if (far > 1)
+        {
+            var dir = off / far;
+            for (float s = FlightSurvey.Cell; s <= far + keep; s += FlightSurvey.Cell)
+                if (RaisedAt(world, survey, anchor + dir * s))
+                {
+                    want = anchor + dir * MathF.Max(0, MathF.Min(far, s - keep));
+                    break;
+                }
+        }
+
+        for (int step = 0; step < ClearSteps; step++)
+        {
+            var push = Vector2.Zero;
+            for (int k = 0; k < ClearRays; k++)
+            {
+                float heading = k * MathF.Tau / ClearRays;
+                var ray = new Vector2(MathF.Sin(heading), MathF.Cos(heading));
+                for (float s = FlightSurvey.Cell / 2; s <= keep; s += FlightSurvey.Cell / 2)
+                    if (RaisedAt(world, survey, want + ray * s))
+                    {
+                        push -= ray * (1 - s / (keep + FlightSurvey.Cell));
+                        break;
+                    }
+            }
+
+            if (push.LengthSquared() < 1e-6f) break;
+            want += Vector2.Normalize(push) * ClearStep;
+        }
+
+        return want;
+    }
+
+    static bool RaisedAt(World world, FlightSurvey survey, Vector2 p) =>
+        survey.Top(p.X, p.Y, world.Tick) is { } top && top - Ground(world, p) > Raised;
 
     /// <summary>
     /// Round <paramref name="centre"/> at <paramref name="radius"/> and <paramref name="height"/>, at <paramref name="speed"/> at most (what its
@@ -316,31 +381,6 @@ internal static class AirTactics
     public static float Reach(World world, Vehicle v, float height) =>
         GroundTactics.TurretReach(world, v) * MathF.Sqrt(RangedFormulas.HeightFactor(height + ShooterBarrel, 1e-3f));
 
-    /// <summary>
-    /// The away heading from the threats (the vehicle's nose's way when it stands on them) that leads out of the shooters' reach soonest: of
-    /// <see cref="Headings"/> headings, the one most away whose point <see cref="FleeLook"/> ahead is reached by the fewest shooters, the one held
-    /// (<see cref="CombatState.Hold"/>) a little preferred.
-    /// </summary>
-    public static Vector2 Away(in TacticContext c, float height, Vector2 keep)
-    {
-        var shooters = Shooters(c);
-        var away = GroundTactics.Away(c);
-        var best = away;
-        float bestScore = float.MinValue;
-        for (int k = 0; k < Headings; k++)
-        {
-            float heading = k * MathF.Tau / Headings;
-            var dir = new Vector2(MathF.Sin(heading), MathF.Cos(heading));
-            float score = Vector2.Dot(dir, away) + KeepWeight * Vector2.Dot(dir, keep) - DangerWeight * Danger(c.World, shooters, c.At + dir * FleeLook, height)
-                - (Tall(c.World, c.Vehicle, c.At, dir, height) ? TallWeight : 0);
-            if (score > bestScore) (best, bestScore) = (dir, score);
-        }
-
-        return best;
-    }
-
-    const int Headings = 16;
-    const float FleeLook = 400, KeepWeight = 0.3f, DangerWeight = 0.5f, TallWeight = 1;
 }
 
 /// <summary>
@@ -367,8 +407,8 @@ internal static class AirAssault
         var v = c.Vehicle;
         bool fresh = c.State.HoldUntil == long.MinValue;
         if (fresh) c.State.HoldUntil = c.World.Tick;
-        var centre = AirTactics.Follow(c, Target(c), fresh);
         float radius = MathF.Max(Radius, AirTactics.LeastRadius(v));
+        var centre = AirTactics.Follow(c, Target(c), radius, fresh);
         float top = v.Definition.TopSpeed;
         return AirTactics.Orbit(c, centre, radius, Height, RoundShare * top, InShare * top, CombatIntent.Orbit, shy: false, fresh);
     }
@@ -415,39 +455,53 @@ internal static class AirRange
         var v = c.Vehicle;
         bool fresh = c.State.HoldUntil == long.MinValue;
         if (fresh) c.State.HoldUntil = c.World.Tick;
-        var centre = AirTactics.Follow(c, AirTactics.Threats(c), fresh);
         float reach = AirTactics.Reach(c.World, v, Height);
         float flat = MathF.Sqrt(MathF.Max(0, reach * reach - Height * Height));
         float radius = MathF.Max(ReachShare * flat, AirTactics.LeastRadius(v));
+        var centre = AirTactics.Follow(c, AirTactics.Threats(c), radius, fresh);
         float top = v.Definition.TopSpeed;
         return AirTactics.Orbit(c, centre, radius, Height, RoundShare * top, InShare * top, CombatIntent.Orbit, shy: true, fresh, WidestShare * flat);
     }
 }
 
 /// <summary>
-/// <see cref="CombatMode.AirEvade"/>: away from the threats at full speed and high, out of the shooters' reach soonest, holding its heading a
-/// while, until nobody fights it (the AI then lets it go and it hovers where it is: it is far from them, and it lands nowhere near them).
+/// <see cref="CombatMode.AirAvoid"/>: a shy orbit (as <see cref="AirRange"/>'s) high over its group's rear (behind its middle along the axis
+/// from the threats; alone, over its anchor), out of the shooters' reach: it stays with its group, there for the player's orders. A run
+/// straight away took a helicopter 300 m from its group, and pulling out is the player's order.
 /// </summary>
-internal static class AirEvade
+internal static class AirAvoid
 {
     /// <summary>
-    /// The least height over the ground (units; its cruise height if higher) and the seconds a heading is held.
+    /// The least height over the ground (units; its cruise height if higher), how far behind its group's middle (alone, its anchor) it circles (units), its radius
+    /// (units, at least <see cref="AirTactics.LeastRadius"/>), the widest a shooter's reach pushes it (a share of the radius), and its share of
+    /// its top speed round and on its way in.
     /// </summary>
-    const float Height = 320, HoldSeconds = 3;
-    /// <summary>
-    /// How far ahead the point it flies at lies (units: far past its stopping way, so it goes at its top speed).
-    /// </summary>
-    const float FleeAhead = 3000;
+    const float Height = 320, Back = 600, Radius = 300, Widest = 3, RoundShare = 0.3f, InShare = 0.7f;
 
     public static CombatPlan Plan(in TacticContext c)
     {
-        var state = c.State;
         var v = c.Vehicle;
+        bool fresh = c.State.HoldUntil == long.MinValue;
+        if (fresh) c.State.HoldUntil = c.World.Tick;
         float height = MathF.Max(Height, v.Definition.Flight!.CruiseHeight);
-        bool held = c.World.Tick < state.HoldUntil;
-        var keep = held ? state.Hold : Vector2.Zero;
-        var dir = AirTactics.Away(c, height, keep);
-        if (!held) (state.Hold, state.HoldUntil) = (dir, c.World.Tick + c.Ticks(HoldSeconds));
-        return new CombatPlan(c.At + dir * FleeAhead, v.Definition.TopSpeed, false, CombatIntent.Flee, height);
+        float radius = MathF.Max(Radius, AirTactics.LeastRadius(v));
+        var centre = AirTactics.Follow(c, Rear(c), radius, fresh);
+        float top = v.Definition.TopSpeed;
+        return AirTactics.Orbit(c, centre, radius, height, RoundShare * top, InShare * top, CombatIntent.Avoid, shy: true, fresh, Widest * radius);
+    }
+
+    /// <summary>
+    /// <see cref="Back"/> behind its group's middle (alone, its anchor) away from the threats: over the anchor itself, an order's place by a
+    /// gate, it circled over the gate.
+    /// </summary>
+    static Vector2 Rear(in TacticContext c)
+    {
+        if (c.Group is { Facing: true } g) return g.Centre - g.Axis * Back;
+
+        var from = c.Anchored ? c.Anchor : c.At;
+        if (c.Picture.Count == 0) return from;
+
+        var axis = AirTactics.Threats(c) - from;
+        return axis.LengthSquared() > 1 ? from - Vector2.Normalize(axis) * Back : from;
     }
 }

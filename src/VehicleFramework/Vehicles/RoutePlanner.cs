@@ -45,6 +45,18 @@ internal static class RoutePlanner
         /// The radius of the vehicle's tightest turn (units): the way's turns are ones it drives.
         /// </summary>
         public float Circle { get; init; }
+        /// <summary>
+        /// The spots the others sent with it go to (each its own): no place for its end (<see cref="GoalFit"/>).
+        /// </summary>
+        public IReadOnlyList<GroundPaths.Block> Taken { get; init; } = [];
+        /// <summary>
+        /// Whether the goal is kept as given (<see cref="VehicleRoute.Placed"/>).
+        /// </summary>
+        public bool Placed { get; init; }
+        /// <summary>
+        /// The steepest the ground may lean across the way (<see cref="GroundPaths.Ask.Tilt"/>).
+        /// </summary>
+        public float? Tilt { get; init; }
     }
 
     /// <summary>
@@ -106,7 +118,7 @@ internal static class RoutePlanner
         GroundMap.Patient = wait;
         try
         {
-            ask = ask with { Goal = GoalFit.Find(fine, given, ask.Room, ask.Climb) };
+            if (!ask.Placed) ask = ask with { Goal = GoalFit.Find(fine, given, ask.Room, ask.Climb, [.. ask.Blocks, .. ask.Taken]) };
         }
         finally
         {
@@ -453,6 +465,7 @@ internal static class RoutePlanner
         var check = new FarCheck.Ask(ask.HalfWidth, ask.Blocks, ask.Climb)
         {
             Roads = ask.Roads,
+            Tilt = ask.Tilt,
             Driven = partial =>
             {
                 watch.Advance();
@@ -479,7 +492,7 @@ internal static class RoutePlanner
             if (left <= GroundPaths.Reach && !lastTried)
             {
                 var last = GroundPaths.Find(fine, new GroundPaths.Ask(from, Heading(points, ask.Forward), ask.Goal, true, null, ask.HalfWidth,
-                    ask.Circle, ask.Blocks) { Climb = ask.Climb, Roads = ask.Roads });
+                    ask.Circle, ask.Blocks) { Climb = ask.Climb, Roads = ask.Roads, Tilt = ask.Tilt });
                 if (!last.Whole && wait && waits++ < MaxWaits)
                 {
                     Sleep();
