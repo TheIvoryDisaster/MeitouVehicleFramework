@@ -267,6 +267,20 @@ public sealed record SetFireMode(VehicleId Vehicle, string Station, FireMode Mod
 public sealed record FlightModeOrder(VehicleId Vehicle, FlightMode Mode) : SimCommand, IPausedCommand;
 
 /// <summary>
+/// Direct 3D steering for an air vehicle (a mod's keyboard or stick flight): horizontal X and Z (world, -1..1 of its top speed) and vertical
+/// Y (-1..1 of its climb or descent rate), held briefly until the next order arrives or a zero vector releases it back to hover. Only while
+/// crewed, operable and fuelled; ignores non-air vehicles and a failing or falling one.
+/// </summary>
+public sealed record FlightSteerOrder(VehicleId Vehicle, Vector3 Steer) : SimCommand
+{
+    /// <summary>
+    /// Optional heading to turn its nose toward (radians about up from +z toward +x; null: turn toward the horizontal steer while moving,
+    /// else keep its heading).
+    /// </summary>
+    public float? Yaw { get; init; }
+}
+
+/// <summary>
 /// The framework's cheats: switched for every vehicle of the world until it is left; not saved.
 /// </summary>
 public enum VehicleCheat

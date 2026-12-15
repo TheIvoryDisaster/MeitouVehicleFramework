@@ -557,6 +557,8 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
                 Combat.Ordered(world, flown, mode.Mode);
                 SetMode(flight, mode.Mode);
             }
+            else if (command is FlightSteerOrder steer && Find(steer.Vehicle) is { Flight: { } steerFlight, Destroyed: false } steered)
+                SteerFlight(steered, steerFlight, steer);
             else if (command is DamageVehicle hit && Find(hit.Vehicle) is { } hurt && hit.Damage > 0) Hurt(world, hurt, hit.Damage, DamageCause.Command);
             else if (command is SetVehicleFuel fill && Find(fill.Vehicle) is { Destroyed: false } filled && float.IsFinite(fill.Litres))
                 FuelTanks.Fill(filled, fill.Litres, fill.Slot, world.Tick);
@@ -599,6 +601,30 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         if (mode == FlightMode.Land && flight is { Phase: FlightPhase.Hover, Landing: false }) flight.LandAsked = true;
         else if (mode == FlightMode.Hover && flight.Phase is FlightPhase.Hover or FlightPhase.Descend)
             (flight.Phase, flight.Landing, flight.Spot, flight.LandAsked) = (FlightPhase.Hover, false, null, false);
+    }
+
+    /// <summary>
+    /// Direct 3D steering (<see cref="FlightSteerOrder"/>): clamps the vector, clears any route or landing, and refreshes the short hold
+    /// (a zero vector without a heading releases it back to hover at once).
+    /// </summary>
+    static void SteerFlight(Vehicle v, FlightState flight, FlightSteerOrder order)
+    {
+        if (!float.IsFinite(order.Steer.X) || !float.IsFinite(order.Steer.Y) || !float.IsFinite(order.Steer.Z)) return;
+        if (order.Yaw is { } y && !float.IsFinite(y)) return;
+
+        var flat = new Vector2(order.Steer.X, order.Steer.Z);
+        if (flat.LengthSquared() > 1) flat = Vector2.Normalize(flat);
+        var clamped = new Vector3(flat.X, Math.Clamp(order.Steer.Y, -1, 1), flat.Y);
+
+        if (clamped == Vector3.Zero && order.Yaw is null)
+        {
+            if (flight.DirectLeft > 0) FlightPilot.ReleaseDirect(v, flight);
+            return;
+        }
+
+        if (v.Route.Goal is not null) v.Route.Set(null);
+        (flight.Target, flight.Landing, flight.LandAsked, flight.Spot) = (null, false, false, null);
+        (flight.DirectSteer, flight.DirectYaw, flight.DirectLeft) = (clamped, order.Yaw, FlightPilot.DirectHold);
     }
 
     /// <summary>
