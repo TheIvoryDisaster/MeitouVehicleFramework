@@ -464,3 +464,27 @@ msgstr "{1}: gli operai possono prenderne il carburante per altri serbatoi. {2}:
 
 msgid "Not used by the engine when fitted"
 msgstr "Montato, non usato dal motore"
+
+msgid "{1}: {2}"
+msgstr "{1}: {2}"
+
+msgid "Fire at will"
+msgstr "Fuoco a volontà"
+
+msgid "Fire only when ordered"
+msgstr "Sparare solo su ordine"
+
+msgid "Hold fire"
+msgstr "Cessate il fuoco"
+
+msgid "Ammo"
+msgstr "Munizioni"
+
+msgid "Ammo store"
+msgstr "Deposito munizioni"
+
+msgid "The ammo store takes only ammunition."
+msgstr "Il deposito munizioni accetta solo munizioni."
+
+msgid "This storage doesn't take that."
+msgstr "Questo vano non lo accetta."

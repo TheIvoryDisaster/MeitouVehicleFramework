@@ -129,8 +129,9 @@ internal static class VehicleFitting
     /// Fits <paramref name="v"/> to what lies in its components inventory, when that is not what it is fitted with. An item that
     /// is in no slot's section, is no component, is not kept there (<see cref="VehicleDefinition.Kept"/>: it does not fit its slot, or
     /// its slot is a component's that is gone) or is a slot's second is put out beside the vehicle first, and so is an item in its storage
-    /// that the storage does not take (<see cref="InventoryDefinition.Only"/>: the engine can't refuse a drop into a container's main grid).
-    /// A wreck stays as it was destroyed.
+    /// that the storage does not take (<see cref="InventoryDefinition.Only"/>: a move by hand is refused up front, <see cref="VehicleSystem.Refuses"/>, any other way in is not)
+    /// and one in its ammo store that is no ammunition (<see cref="VehicleSystem.IsAmmo"/>). The ammo store is resized with the components
+    /// (<see cref="VehicleAmmo.Refit"/>). A wreck stays as it was destroyed.
     /// </summary>
     public static void Sync(World world, VehicleSystem system, VehiclePhysics physics, Vehicle v)
     {
@@ -141,6 +142,9 @@ internal static class VehicleFitting
             foreach (var grid in v.Inventories)
                 for (int i = grid.Items.Count - 1; i >= 0; i--)
                     if (!storage.Takes(grid.Items[i].Record)) PutOut(world, v, grid, grid.Items[i], out_++);
+        if (v.AmmoStore is { } store)
+            for (int i = store.Items.Count - 1; i >= 0; i--)
+                if (!system.IsAmmo(store.Items[i].Record)) PutOut(world, v, store, store.Items[i], out_++);
 
         var bare = v.Definition.Bare;
         if (bare.Slots.Count == 0 && v.Components.Items.Count == 0) return;
@@ -179,6 +183,7 @@ internal static class VehicleFitting
         bool worked = v.Definition.Operable && !v.Definition.Powerless;
         Refit(physics, v, next);
         VehicleInventories.Refit(world, v);
+        VehicleAmmo.Refit(world, v);
         if (worked && (!next.Operable || next.Powerless)) system.Stopped(world, v);
     }
 

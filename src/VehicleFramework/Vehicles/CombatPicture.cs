@@ -77,16 +77,20 @@ internal sealed class CombatPicture
     void Crew(World world, CombatSystem combat, Vehicle v)
     {
         var table = world.Characters;
-        foreach (var rider in v.Riders)
+        for (int seat = 0; seat < v.Riders.Length; seat++)
         {
+            var rider = v.Riders[seat];
             if (rider.IsNone || !table.TryResolveNext(rider, out int me)) continue;
 
-            var aim = table.Cold(me)?.CarriedTurret is { } turret ? combat.TurretOf(turret.Key)?.Aim : null;
+            Vector3? aim = null;
+            for (int i = 0; i < v.Stations.Length && aim is null; i++)
+                if (v.Stations[i] is { Worked: true, Aim: { } point } station && station.Operator == rider) aim = point;
+
             var st = combat.StateOf(rider);
             bool aiming = false, answered = false;
             for (int i = 0; i < Count && !(aiming && answered); i++)
             {
-                if (!aiming && aim is { } point && Vector2.DistanceSquared(Hostiles[i].At, new Vector2(point.X, point.Z)) < AimNear * AimNear)
+                if (!aiming && aim is { } aimed && Vector2.DistanceSquared(Hostiles[i].At, new Vector2(aimed.X, aimed.Z)) < AimNear * AimNear)
                 {
                     aiming = true;
                     Aiming++;

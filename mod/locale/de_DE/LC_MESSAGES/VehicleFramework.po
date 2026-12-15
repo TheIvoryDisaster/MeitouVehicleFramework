@@ -464,3 +464,27 @@ msgstr "{1}: Arbeiter dürfen seinen Treibstoff für andere Tanks entnehmen. {2}
 
 msgid "Not used by the engine when fitted"
 msgstr "Eingebaut nicht vom Motor genutzt"
+
+msgid "{1}: {2}"
+msgstr "{1}: {2}"
+
+msgid "Fire at will"
+msgstr "Feuer frei"
+
+msgid "Fire only when ordered"
+msgstr "Nur auf Befehl feuern"
+
+msgid "Hold fire"
+msgstr "Feuer einstellen"
+
+msgid "Ammo"
+msgstr "Munition"
+
+msgid "Ammo store"
+msgstr "Munitionslager"
+
+msgid "The ammo store takes only ammunition."
+msgstr "Das Munitionslager nimmt nur Munition auf."
+
+msgid "This storage doesn't take that."
+msgstr "Dieser Stauraum nimmt das nicht auf."

@@ -11,7 +11,8 @@ namespace VehicleFramework.Display;
 /// A vehicle breaking and blowing up, as heard and seen: when its <see cref="VehicleSnapshot.BrokeTick"/> moves
 /// on, a <see cref="BreakSynth"/> at it; when its <see cref="VehicleSnapshot.BlastTick"/> does, an <see cref="ExplosionSynth"/> at the
 /// blast's point (lower and longer the heavier the vehicle, each one of its own character), a fireball there, and one burst of dark smoke and one of sparks, all sized
-/// by the vehicle (mod/vehicle_blast.pu). Display only, by the frame.
+/// by the vehicle (mod/vehicle_blast.pu); and when a shell bursts (<see cref="VehicleSnapshots"/>' <c>Bursts</c>), the same at its point, sized
+/// by its definition (<see cref="ShellDefinition.FireSize"/>, <see cref="ShellDefinition.SoundSize"/>). Display only, by the frame.
 /// </summary>
 sealed class BlastEffects(ModContext mod)
 {
@@ -51,6 +52,10 @@ sealed class BlastEffects(ModContext mod)
     /// </summary>
     readonly Dictionary<VehicleId, (long Broke, long Blast)> _seen = [];
     /// <summary>
+    /// The shells' bursts already shown, by the shell's number.
+    /// </summary>
+    readonly HashSet<int> _burst = [];
+    /// <summary>
     /// The sounds playing, and the real seconds each has left.
     /// </summary>
     readonly List<(ModStream Stream, double Left, GuardedStream<ISampleStream> Guard)> _sounding = [];
@@ -67,6 +72,7 @@ sealed class BlastEffects(ModContext mod)
             foreach (var (stream, _, _) in _sounding) mod.Streams.Stop(stream, 0);
             _sounding.Clear();
             _seen.Clear();
+            _burst.Clear();
             _debris.Clear();
             _world = frame.WorldNumber;
         }
@@ -83,6 +89,7 @@ sealed class BlastEffects(ModContext mod)
                     $"the break sound of {v.Definition.Id}");
         }
 
+        Bursts(frame.Snapshot.Bursts);
         for (int k = _sounding.Count - 1; k >= 0; k--)
         {
             var (stream, left, guard) = _sounding[k];
@@ -118,15 +125,38 @@ sealed class BlastEffects(ModContext mod)
             db -= LaterDb * less;
         }
 
-        Play(blast.Voice, () => new ExplosionSynth(Rate, seed, sound), ExplosionSynth.Seconds, v.BlastPoint, db, blast.HeardTo,
-            $"the explosion sound of {d.Id}");
-
-        var at = v.BlastPoint;
-        // A blast under the water is heard only.
-        if (at.Y < WorldWater.Height) return;
-
         // By the body's width: a car's fireball swallows it, a big hull's is a part of it (it has several).
         float size = Math.Clamp(MathF.Min(d.Size.X, d.Size.Z) / UnitsPerFireSize, SmallestFire, BiggestFire);
+        Explode(blast, v.BlastPoint, size, sound, db, seed, $"the explosion sound of {d.Id}");
+    }
+
+    /// <summary>
+    /// The shells' bursts not shown yet: each an explosion at its point.
+    /// </summary>
+    void Bursts(IReadOnlyList<BurstView> bursts)
+    {
+        _burst.RemoveWhere(id => !bursts.Any(b => b.Id == id));
+        foreach (var b in bursts)
+        {
+            if (!_burst.Add(b.Id)) continue;
+
+            var shell = b.Definition;
+            Explode(shell.Blast, b.Point, shell.FireSize, shell.SoundSize, shell.Blast.VolumeDb, unchecked(b.Id * 7919 + (int)b.Tick),
+                $"the burst sound of {shell.Id}");
+        }
+    }
+
+    /// <summary>
+    /// An explosion at <paramref name="at"/>: its sound (the blast's voice, else the synthesizer at <paramref name="sound"/>'s size) and, above
+    /// the water, its fireball, smoke and sparks at <paramref name="size"/>.
+    /// </summary>
+    void Explode(BlastDefinition blast, Vector3 at, float size, float sound, float db, int seed, string what)
+    {
+        Play(blast.Voice, () => new ExplosionSynth(Rate, seed, sound), ExplosionSynth.Seconds, at, db, blast.HeardTo, what);
+
+        // A blast under the water is heard only.
+        if (at.Y < WorldWater.Height || !(size > 0)) return;
+
         mod.PlayEffect(FireSystem, EffectAnchor.At(at).Sized(size), FireSeconds);
         mod.PlayEffect(SmokeSystem, EffectAnchor.At(at).Sized(size).Lit(), SmokeSeconds);
         mod.PlayEffect(SparkSystem, EffectAnchor.At(at).Sized(size), SparkSeconds);

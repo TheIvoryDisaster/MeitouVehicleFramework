@@ -464,3 +464,27 @@ msgstr "{1}：作業者が他のタンク用に燃料を抜き取れる。{2}：
 
 msgid "Not used by the engine when fitted"
 msgstr "取り付けてもエンジンは使わない"
+
+msgid "{1}: {2}"
+msgstr "{1}：{2}"
+
+msgid "Fire at will"
+msgstr "自由射撃"
+
+msgid "Fire only when ordered"
+msgstr "命令時のみ射撃"
+
+msgid "Hold fire"
+msgstr "射撃中止"
+
+msgid "Ammo"
+msgstr "弾薬"
+
+msgid "Ammo store"
+msgstr "弾薬庫"
+
+msgid "The ammo store takes only ammunition."
+msgstr "弾薬庫には弾薬しか入りません。"
+
+msgid "This storage doesn't take that."
+msgstr "この収納には入れられません。"

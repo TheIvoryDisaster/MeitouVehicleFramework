@@ -7,11 +7,11 @@ namespace VehicleFramework.Vehicles;
 /// used first: what they cover costs the drive nothing. The batteries built there give what the generators and the engine do not
 /// cover, each up to its rate while it holds charge, and charge from what is left over (the engine's spare too, at the drive's
 /// cost, though no driver keeps an engine running to charge them), by the game's own figures.
-/// What draws: its lamps while they shine (<see cref="VehicleLight.Draw"/>), each turret while it is manned
-/// (<see cref="TurretSeat.Draw"/>) and the buildings it carries on its deck that draw power as the game has them (a lamp by
+/// What draws: its lamps while they shine (<see cref="VehicleLight.Draw"/>), each weapon station while somebody sits at it (its
+/// weapons' <see cref="WeaponDefinition.Draw"/>) and the buildings it carries on its deck that draw power as the game has them (a lamp by
 /// night, a turret always; switched off at the building, none). When more is asked than the generator makes, whole consumers go
-/// without until the rest fits: the deck's buildings from the last taken aboard back, then the turrets from the last seat back, the
-/// lamps last. A turret without power is not manned (<see cref="Vehicle.Mans"/>: its seat is an ordinary one meanwhile), lamps
+/// without until the rest fits: the deck's buildings from the last taken aboard back, then the stations from the last back, the
+/// lamps last. A station without power is not worked (<see cref="Vehicle.Mans"/>: its operator is an ordinary rider meanwhile), lamps
 /// without do not shine, a building without is as one the game gives no power. Found again every tick from what is saved: no
 /// state of its own.
 /// <para>A carried building is the vehicle's to supply: the game has it on no town's power, and what the vehicle gives is written
@@ -28,12 +28,6 @@ internal static class VehicleElectrics
         foreach (var light in d.Lights) draw += light.Draw;
         return draw;
     }
-
-    /// <summary>
-    /// What the turret of <paramref name="seat"/> asks for now (units): its draw while somebody mans it who acts there.
-    /// </summary>
-    static float TurretDraw(Vehicle v, int seat) =>
-        v.Definition.Seats[seat].Turret is { Draw: > 0 } turret && !v.Riders[seat].IsNone && !v.Passive[seat] ? turret.Draw : 0;
 
     /// <summary>
     /// The machine of the building <paramref name="id"/> on <paramref name="v"/>'s deck when it draws power, and what it asks
@@ -137,7 +131,7 @@ internal static class VehicleElectrics
     public static float Wanted(World world, Vehicle v)
     {
         float wanted = 0;
-        for (int s = 0; s < v.Riders.Length; s++) wanted += TurretDraw(v, s);
+        for (int i = 0; i < v.Stations.Length; i++) wanted += VehicleWeapons.Asks(v, i);
         foreach (string id in v.Cargo) wanted += Carried(world, v, id)?.Draw ?? 0;
 
         return MathF.Max(0, wanted - DeckMakes(world, v) - DeckStores(world, v));
@@ -175,12 +169,12 @@ internal static class VehicleElectrics
             if (!v.LampsDead) left -= lamps;
         }
 
-        for (int s = 0; s < v.Riders.Length; s++)
+        for (int i = 0; i < v.Stations.Length; i++)
         {
-            float draw = TurretDraw(v, s);
-            v.Dead[s] = draw > left;
+            float draw = VehicleWeapons.Asks(v, i);
+            v.Stations[i].Unpowered = draw > left;
             asked += draw;
-            if (!v.Dead[s]) left -= draw;
+            if (!v.Stations[i].Unpowered) left -= draw;
         }
 
         v.DeckDead = 0;

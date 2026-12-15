@@ -65,7 +65,7 @@ internal static class VehicleWeights
     }
 
     /// <summary>
-    /// The load now: every rider's and deck passenger's weight, the items in each of its inventories, the fuel in its tanks, and each carried vehicle's
+    /// The load now: every rider's and deck passenger's weight, the items in each of its inventories and in its ammo store, the fuel in its tanks, and each carried vehicle's
     /// mass (its load as last counted). A fuel item (<paramref name="fuels"/>) in its own storage weighs what its litres left do, not its record's
     /// weight: fuel's load is the same in a tank and in cans; a tank (<paramref name="components"/>) lying there weighs its record's weight and its
     /// fuel's.
@@ -83,6 +83,7 @@ internal static class VehicleWeights
                 else if (components.TryGetValue(item.Record, out var tank) && tank.Fuel + tank.FuelCargo is > 0 and var holds)
                     load += ((item.Quantity - 1) * holds + FuelTanks.Litres(item, holds)) * VehicleDefinition.FuelDensity;
         }
+        load += v.AmmoStore?.ContentWeight() ?? 0;
         for (int s = 0; s < v.Riders.Length; s++)
             if (!v.Definition.Seats[s].Walks) load += Person(world, v.Riders[s]);   // a walker carries itself
         foreach (var a in v.Aboard) load += Person(world, a);

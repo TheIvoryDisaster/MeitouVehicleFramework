@@ -99,6 +99,11 @@ sealed class VehicleWindow(ModContext mod, VehicleDisplay display, EngineRevs re
 
     const string Ellipsis = "...";
 
+    /// <summary>
+    /// The most rows the overview has without weapon stations, and the rows a warning under them takes.
+    /// </summary>
+    const int OverviewRows = 8, WarningRows = 2;
+
     readonly MyGuiLayout _layout = VehicleWindowLayout.Build();
 
     /// <summary>
@@ -635,6 +640,8 @@ sealed class VehicleWindow(ModContext mod, VehicleDisplay display, EngineRevs re
                     : Array.Empty<(string, string)>(),
                 (Texts.Tr("Seats"), Texts.Tr("{1} of {2} taken", taken, d.Seats.Count)),
                 (Texts.Tr("Storage"), Storage(v)),
+                .. d.AmmoGrid is { } ammo && !v.Destroyed ? [(Texts.Tr("Ammo store"), Texts.Tr("{1} x {2}, {3} items", ammo.Width, ammo.Height, v.AmmoItems))] : Array.Empty<(string, string)>(),
+                .. FireModes(v),
             ]),
             .. d.Fuelled || d.FuelCargoCapacity > 0 ? [Fuel(v)] : Array.Empty<Figures>(),
             new(Texts.Tr("Drive"),
@@ -648,6 +655,18 @@ sealed class VehicleWindow(ModContext mod, VehicleDisplay display, EngineRevs re
         if (electricity.Count > 0) groups.Add(new(Texts.Tr("Electricity"), electricity));
 
         return groups;
+    }
+
+    /// <summary>
+    /// A row per weapon station with a weapon on it: its name and its fire mode (as many as the overview's page has room for beside a warning).
+    /// </summary>
+    static IEnumerable<(string Name, string Value)> FireModes(VehicleSnapshot v)
+    {
+        var stations = v.Definition.Stations;
+        return Enumerable.Range(0, Math.Min(stations.Count, v.Stations.Length))
+            .Where(i => stations[i].Weapons.Count > 0)
+            .Take(VehicleWindowLayout.Rows - OverviewRows - (v.Definition.AmmoGrid is null ? 0 : 1) - WarningRows)
+            .Select(i => (v.Definition.StationName(i), VehicleMenus.ModeName(v.Stations[i].Mode)));
     }
 
     /// <summary>
@@ -736,12 +755,12 @@ sealed class VehicleWindow(ModContext mod, VehicleDisplay display, EngineRevs re
     {
         var d = v.Definition;
         float most = (d.Power.Source == PowerSource.Engine ? d.Power.Generates : 0) + v.DeckMakes;
-        if (!(most > 0) && !(VehicleElectrics.LampDraw(d) > 0) && !d.Seats.Any(s => s.Turret is { Draw: > 0 }) && v.DeckDead == 0) yield break;
+        if (!(most > 0) && !(VehicleElectrics.LampDraw(d) > 0) && !d.Stations.Any(s => s.Draw > 0) && v.DeckDead == 0) yield break;
 
         yield return (Texts.Tr("In use"), Texts.Tr("{1} of {2}", N(v.ElectricLoad), N(most)));
         if (most > 0) yield return (Texts.Tr("Generator load"), Power(v.EngineLoad * d.Power.UnitWatts));
         if (v.DeckFlow != 0) yield return (Texts.Tr("Batteries"), (v.DeckFlow > 0 ? "+" : "-") + N(MathF.Abs(v.DeckFlow)));
-        int turrets = v.Dead.Count(dead => dead);
+        int turrets = v.Stations.Count(s => s.Unpowered);
         string[] without =
         [
             .. v.LampsDead ? [Texts.Tr("lights")] : Array.Empty<string>(),

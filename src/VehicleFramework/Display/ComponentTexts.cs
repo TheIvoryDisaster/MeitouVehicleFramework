@@ -68,7 +68,7 @@ sealed class ComponentTexts(VehicleFrameworkMod framework) : IUiExtension
     }
 
     /// <summary>
-    /// What the component is, as rows of a label and a value: an engine's power, what its generator makes and what it burns at full power, a tank's litres (and its switches as it starts where they differ from the usual, used by the engine, taking fuel and giving none, and whether several workers may work at it), a turret's draw, the seats, turrets and storage it brings, a gearbox's top speed, then the
+    /// What the component is, as rows of a label and a value: an engine's power, what its generator makes and what it burns at full power, a tank's litres (and its switches as it starts where they differ from the usual, used by the engine, taking fuel and giving none, and whether several workers may work at it), a turret's draw, the seats, turrets, storage and ammo store it brings, a gearbox's top speed, then the
     /// mod's own <see cref="ComponentDefinition.Details"/>.
     /// </summary>
     internal static IEnumerable<(string Label, string Value)> Figures(ComponentDefinition component)
@@ -86,11 +86,14 @@ sealed class ComponentTexts(VehicleFrameworkMod framework) : IUiExtension
             if (!component.FuelTakes) yield return (Texts.Tr("Takes no fuel when fitted"), "");
             if (component.FuelShared) yield return (Texts.Tr("Several workers at once"), "");
         }
-        if (component.Turret is { Draw: > 0 } gun) yield return (Texts.Tr("Electricity"), gun.Draw.ToString("0.#", CultureInfo.InvariantCulture));
-        int turrets = component.Seats.Count(s => s.Turret is not null);
-        if (component.Seats.Count > turrets) yield return (Texts.Tr("Seats"), (component.Seats.Count - turrets).ToString(CultureInfo.InvariantCulture));
+        if (component.Weapon is { Draw: > 0 } gun) yield return (Texts.Tr("Electricity"), gun.Draw.ToString("0.#", CultureInfo.InvariantCulture));
+        // A gunner's seat is counted with its mount, not as a seat.
+        int gunners = component.Weapons.Where(w => !w.Operator.IsDriver).Select(w => w.Operator.SeatIndex).Distinct().Count();
+        int turrets = component.Weapons.Sum(w => w.Places.Count);
+        if (component.Seats.Count > gunners) yield return (Texts.Tr("Seats"), (component.Seats.Count - gunners).ToString(CultureInfo.InvariantCulture));
         if (turrets > 0) yield return (Texts.Tr("Turrets"), turrets.ToString(CultureInfo.InvariantCulture));
         if (component.Inventory is { } grid) yield return (Texts.Tr("Storage"), VehicleWindow.Grids(grid));
+        if (component.AmmoRoom is { } ammo) yield return (Texts.Tr("Ammo store"), Texts.Tr("{1} x {2}", ammo.Width, ammo.Height));
         if (component.Gearing is { TopSpeed: var top } && float.IsFinite(top))
             yield return (Texts.Tr("Max speed"), Texts.Tr("{1,num} km/h", (int)MathF.Round(top * VehicleMenus.UnitsPerSecondToKmh)));
         foreach (var detail in component.Details) yield return (component.Text(detail.Label), detail.Watts > 0 ? VehicleWindow.Power(detail.Watts) : detail.Value);

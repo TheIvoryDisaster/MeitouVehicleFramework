@@ -39,6 +39,10 @@ public sealed record SpawnVehicle(string Definition, Vector3 Position, float Yaw
     /// ones). A slot not named is empty, and what a slot doesn't take, or no registered component, is left out.
     /// </summary>
     public IReadOnlyDictionary<string, string>? Components { get; init; }
+    /// <summary>
+    /// What is put into its ammo store (ammunition) and its storage (anything else), how many by item record id (<see cref="VehicleTemplate.Cargo"/>; null: nothing).
+    /// </summary>
+    public IReadOnlyDictionary<string, int>? Cargo { get; init; }
 }
 
 /// <summary>
@@ -111,8 +115,8 @@ public sealed record SetVehicleFuel(VehicleId Vehicle, float Litres) : SimComman
 }
 
 /// <summary>
-/// Puts <see cref="Count"/> items of <see cref="Record"/> into a vehicle's storage as a hand does, whatever the storage takes (the console's
-/// <c>vehicle stow</c>, a test tool).
+/// Puts <see cref="Count"/> items of <see cref="Record"/> into a vehicle as a hand does: ammunition into its ammo store where it has one, anything
+/// else into its storage, whatever the storage takes (the console's <c>vehicle stow</c>, a test tool).
 /// </summary>
 public sealed record StowVehicleItems(VehicleId Vehicle, string Record, int Count) : SimCommand;
 
@@ -247,6 +251,15 @@ public enum FuelSwitch
     Gives,
     Takes,
 }
+
+/// <summary>
+/// Sets the player's switch of one of a vehicle's weapon stations (<see cref="FireMode"/>, <see cref="Vehicle.Stations"/>): its menu's fire
+/// row, the console's <c>vehicle fire</c>. Taken while paused too.
+/// </summary>
+/// <param name="Vehicle">The vehicle.</param>
+/// <param name="Station">The station's id in the vehicle (<see cref="WeaponStation.Id"/>).</param>
+/// <param name="Mode">What it does from now on.</param>
+public sealed record SetFireMode(VehicleId Vehicle, string Station, FireMode Mode) : SimCommand, IPausedCommand;
 
 /// <summary>
 /// Sets what an air vehicle does where it is sent: its menu's mode row. Taken while paused too.

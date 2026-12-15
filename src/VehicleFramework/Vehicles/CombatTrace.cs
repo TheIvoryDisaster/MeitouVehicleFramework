@@ -89,7 +89,7 @@ internal sealed class CombatTrace : ITickSystem, ICombatHitObserver, IKnockoutOb
             var fired = default(Shot);
             var book = Of(world);
             bool shot = hit.Source == CombatHitSource.Projectile && book.Shots.TryGetValue(hit.Sequence, out fired);
-            bool turret = shot ? fired.Turret : hit.Source == CombatHitSource.Projectile && ac?.CarriedTurret is not null;
+            bool turret = shot ? fired.Turret : hit.Source == CombatHitSource.Projectile && Gunner(ac);
             int mine = shot ? fired.Vehicle : VehicleOf(ac), theirs = VehicleOf(dc);
             string via = hit.Source switch
             {
@@ -406,16 +406,21 @@ internal sealed class CombatTrace : ITickSystem, ICombatHitObserver, IKnockoutOb
             int v = VehicleOf(cold);
             if (v < 0) continue;
 
-            bool turret = cold.CarriedTurret is not null;
+            bool turret = Gunner(cold);
             int seat = SeatOf(cold);
             book.Shots[p.Id] = new Shot(world.Tick, v, seat, turret);
-            var target = turret ? AimedAt(world, combat, cold.CarriedTurret!.Key, g) : Target(world, combat, g);
+            var target = cold.CarriedTurret is { } carried ? AimedAt(world, combat, carried.Key, g) : Target(world, combat, g);
             var from = table.Next[g].Position;
             var line = Begin(world.Tick, "shot").I("v", v).I("seat", seat).S("via", turret ? "turret" : "hand").I("proj", p.Id);
             Who(world, line, "gunner", p.Shooter, cold).C("target", target >= 0 ? table.IdOf(target) : CharacterId.None)
                 .N("d", target >= 0 ? Vector3.Distance(from, table.Next[target].Position) / Unit : -1).End();
         }
     }
+
+    /// <summary>
+    /// Whether <paramref name="cold"/> shoots a gun, not a hand weapon: a weapon station's (a mod's gun) or a turret it carries.
+    /// </summary>
+    static bool Gunner(CharacterCold? cold) => cold is not null && (cold.ModGun is not null || cold.CarriedTurret is not null);
 
     /// <summary>
     /// The character nearest the aim point of turret <paramref name="key"/> (its target as the gun leads it), -1 none.

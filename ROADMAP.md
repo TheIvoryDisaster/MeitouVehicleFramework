@@ -5,7 +5,7 @@ Where the framework is and where it is going. The phases are an order of work, n
 - Three physics models: ground vehicles on wheels or tracks (steered by their wheels or by their sides' drive, turning on the spot; on two wheels, balanced by their riders), water vehicles on hulls, air vehicles on rotors or gas
 - Direct control, move orders with global pathfinding, formations (columns on the ground and at sea, wedges in the air) and obstacle avoidance
 - Two means of propulsion: combustion engines and muscle power (paddled, pushed and pulled vehicles, driven by their crew's strength)
-- Seats and crew: drivers, passengers, gunners at mounted turrets, walking seats for those who push or pull; animals and those who are down as passengers, put in by whoever carries them; seats out of the weather
+- Seats and crew: drivers, passengers, gunners, walking seats for those who push or pull; animals and those who are down as passengers, put in by whoever carries them; seats out of the weather
 - Vehicle jobs for the characters: a seat held as a job, repairs through the Engineer job
 - Carrier decks and ramps: characters, other vehicles and buildable objects carried on a vehicle
 - Cargo: inventories (one grid or several), and weight that changes how a vehicle drives, floats and flies; some of a destroyed vehicle's cargo thrown out round its wreck
@@ -23,7 +23,7 @@ Where the framework is and where it is going. The phases are an order of work, n
 - Combat AI: crews that use their vehicle in a fight on their own once it has no order (running the crowd down, backing over a pack on its tail, keeping range, bringing turrets to bear, keeping out of the way when it can't fight; pulling out stays the player's order)
 - Groups on the move: setting off from a cluster one at a time, ground columns that form up before they go and keep the pace of their least stable member, vehicles keeping clear of each other (done); a convoy that fights as one (in progress: one group in and out of the fight, kept together by a soft leash and back to its places after it); next: a tipped vehicle righted by its crew, a tippy vehicle braking before a steep slope rather than on it
 - Modular vehicles built from in-game items (done)
-- Vehicle-specific weapons beyond the game's mounted turrets
+- Vehicle weapons: weapon stations worked by a gunner or the driver (mounts and arms with carriages and dead zones; an operator's stations share one target they can bear on), the game's turrets and the framework's own guns as parts, weapons of a mod's own, ammunition from the vehicle's ammo store (one grid that the weapon parts add room to, ammunition only), fire modes and attack orders, synthesized shots, guns' accuracy by Turrets skill, Gatling guns (spin-up, rates past the tick, spinning barrels, a continuous sound), shells that fly an arc and burst (on buildings too, which shelter people) for a mod's own launching weapons on a lofted aim, with the count of hostiles and friends round a point (in progress: needs testing in the game); next: the game's turrets on a vehicle using bolts from its ammo store (a vehicle's weapons have their cost), a job that restocks the store as the refuelling one fills the tanks, the combat AI using several stations of a vehicle together, more kinds of fire (bursts)
 
 ## Phase III: a place in the world
 - Integration with the game world: vehicles as a part of it, not only something spawned from the console

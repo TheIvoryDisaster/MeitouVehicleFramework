@@ -9,7 +9,7 @@ namespace VehicleFramework.Display;
 /// A vehicle's right-click rows and its selection panel. The rows, on the vehicle's menu and on a rider's (for its
 /// vehicle): one per seat ("Sit: " and its name; unavailable while the seat is taken or the vehicle broken or overturned; chosen with Shift
 /// held it gives the seat as a job, as the game's rows do; for one who carries somebody, "Put in: " for each free seat instead), its ramp's
-/// for its driver, its lights' for one with lights, Repair while it
+/// for its driver, its lights' for one with lights, a fire mode's for each weapon station with a weapon, Repair while it
 /// is damaged (with Shift held: the Engineer job), Refuel while it stands and its tanks or transport tank take fuel (with Shift held: the Refuelling job), Recover while it lies flipped, Exit vehicle for the selected characters in it, Inventory for one with its own storage and Vehicle
 /// info. The panel: its name, its speed over the ground, its engine's speed (one with an engine) and its status (Broken, else Normal), and its Condition bar.
 /// </summary>
@@ -123,6 +123,8 @@ sealed class VehicleMenus(ModContext mod, VehicleDisplay display, EngineRevs rev
                 () => enqueue(new FlightModeOrder(vehicle.Id, next) { Tick = tick })));
         }
 
+        FireModes(verbs, vehicle, tick, enqueue);
+
         // Repair: the selected characters not seated walk to it and mend it.
         // With Shift held it is the game's Engineer job instead, as on a building.
         if (vehicle.Health < 1 && !vehicle.Destroyed)
@@ -156,9 +158,43 @@ sealed class VehicleMenus(ModContext mod, VehicleDisplay display, EngineRevs rev
                 string storage = VehicleInventories.Key(vehicle.Id, grid);
                 verbs.Add(new(grids.Count == 1 ? Texts.Tr("Inventory") : Texts.Tr("Inventory {1}", grid + 1), () => mod.Interface.OpenContainer(storage)));
             }
+        // Its ammo store, the only place its weapons take ammunition from.
+        if (vehicle.Definition.AmmoGrid is not null && !vehicle.Destroyed)
+        {
+            string ammo = VehicleAmmo.Key(vehicle.Id);
+            verbs.Add(new(Texts.Tr("Ammo"), () => mod.Interface.OpenContainer(ammo)));
+        }
         verbs.Add(new(Texts.Tr("Vehicle info"), () => display.Info.Open(vehicle.Id)));
         return verbs;
     }
+
+    /// <summary>
+    /// One row per weapon station with a weapon on it (none for a wreck): its name and the next of its fire modes, which it switches to
+    /// (at will, only when ordered, hold fire, round again).
+    /// </summary>
+    static void FireModes(List<UiMenuVerb> verbs, VehicleSnapshot vehicle, long tick, Action<SimCommand> enqueue)
+    {
+        var stations = vehicle.Definition.Stations;
+        for (int i = 0; i < stations.Count && i < vehicle.Stations.Length && !vehicle.Destroyed; i++)
+        {
+            if (stations[i].Weapons.Count == 0) continue;
+
+            var next = vehicle.Stations[i].Mode switch { FireMode.AtWill => FireMode.Ordered, FireMode.Ordered => FireMode.Hold, _ => FireMode.AtWill };
+            string id = stations[i].Id;
+            verbs.Add(new(Texts.Tr("{1}: {2}", vehicle.Definition.StationName(i), ModeName(next)),
+                () => enqueue(new SetFireMode(vehicle.Id, id, next) { Tick = tick })));
+        }
+    }
+
+    /// <summary>
+    /// A fire mode as the menu and the window show it.
+    /// </summary>
+    internal static string ModeName(FireMode mode) => mode switch
+    {
+        FireMode.Ordered => Texts.Tr("Fire only when ordered"),
+        FireMode.Hold => Texts.Tr("Hold fire"),
+        _ => Texts.Tr("Fire at will"),
+    };
 
     /// <summary>
     /// One row per seat that takes the lead, in the seats' order (none for a wreck): the lead walks there, or moves at once when it sits in the

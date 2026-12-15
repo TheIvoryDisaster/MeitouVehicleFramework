@@ -87,7 +87,7 @@ sealed class VehicleTools(VehicleFrameworkMod framework, VehicleDisplay display)
         if (template.Length == 0) return Templates(found);
         var components = Components(found, template);
         bool stock = template.Equals(VehicleTemplate.Stock, StringComparison.OrdinalIgnoreCase);
-        enqueue(new SpawnVehicle(found.Id, target, 0) { Components = stock ? null : components, Tick = tick });
+        enqueue(new SpawnVehicle(found.Id, target, 0) { Components = stock ? null : components, Cargo = found.TemplateCargo(template), Tick = tick });
         return $"{found.Name} ({found.Id}){(colon < 0 ? "" : ":" + template.ToLowerInvariant())} at {Where(target)}";
     }
 

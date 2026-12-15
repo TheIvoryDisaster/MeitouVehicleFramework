@@ -91,6 +91,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     readonly WalkerLegs _legs;
     readonly VehicleBlasts _blasts;
     readonly VehicleSalvage _salvage;
+    readonly VehicleWeapons _weapons;
     readonly VehicleObstacles _obstacles = new();
     /// <summary>
     /// The population data (the item factory a saved inventory is filled from; null in a bare test world).
@@ -139,6 +140,8 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         _legs = new WalkerLegs(data, crashRolls);
         _blasts = new VehicleBlasts(data, crashRolls);
         _salvage = new VehicleSalvage(crashRolls);
+        Shells = new VehicleShells(KnownShells(definitions.Values, _components.Values));
+        _weapons = new VehicleWeapons(crashRolls, Shells);
         _definitions = definitions;
         _environment = environment;
         _ground = ground ?? new PlainGround();
@@ -162,6 +165,29 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     internal GroundMap? GroundMap => _paths?.Map;
 
     internal VehicleOrders Orders { get; }
+    /// <summary>
+    /// The shells in flight (<see cref="VehicleShells"/>).
+    /// </summary>
+    internal VehicleShells Shells { get; }
+
+    /// <summary>
+    /// The shells the registered weapons may launch, by id (<see cref="WeaponDefinition.Shells"/>): the first of an id is kept.
+    /// </summary>
+    static Dictionary<string, ShellDefinition> KnownShells(IEnumerable<VehicleDefinition> definitions, IEnumerable<ComponentDefinition> components)
+    {
+        var known = new Dictionary<string, ShellDefinition>(StringComparer.Ordinal);
+        foreach (var shell in WeaponDefinition.Registered(definitions, components).SelectMany(w => w.Shells)) known.TryAdd(shell.Id, shell);
+
+        return known;
+    }
+
+    /// <summary>
+    /// A shell's burst at <paramref name="point"/> in the name of the character in slot <paramref name="shooter"/> (-1: nobody), the rolls set
+    /// apart by <paramref name="key"/>: the characters it struck, with their shares (<see cref="VehicleBlasts.Burst"/>; a building between
+    /// shelters, <see cref="ShellCover"/>). Serial phases.
+    /// </summary>
+    internal List<(int Slot, float Share)> Burst(World world, BlastDefinition blast, Vector3 point, int shooter, ulong key) =>
+        _blasts.Burst(world, this, _physics, blast, point, shooter, key, ShellCover);
     internal VehicleListeners Listeners { get; }
     internal VehicleExits Exits { get; } = new();
     internal VehicleSieges Sieges { get; }
@@ -171,6 +197,17 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     /// The items that are fuel, litres by item record (a full unit's, <see cref="FuelItems"/>).
     /// </summary>
     internal IReadOnlyDictionary<string, float> Fuels { get; }
+    /// <summary>
+    /// The items that are ammunition (<see cref="VehicleAmmo.Kinds"/>), found once they are first asked for.
+    /// </summary>
+    HashSet<string>? _ammo;
+
+    /// <summary>
+    /// Whether <paramref name="record"/>'s items are ammunition: what a registered weapon uses, or what one of the game's crossbows loads. Only
+    /// they go into an ammo store.
+    /// </summary>
+    public bool IsAmmo(string record) =>
+        (_ammo ??= VehicleAmmo.Kinds(_definitions.Values, _components.Values, _data?.Combat.Crossbows ?? [])).Contains(record);
     internal VehicleSeatJobs SeatJobs { get; }
 
     public void Register(Ai.ChooserRegistry chooser)
@@ -191,6 +228,11 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     /// </summary>
     internal FlightSurvey? Survey => _survey ??= _environment is { } known ? new FlightSurvey(known) : null;
     FlightSurvey? _survey;
+    /// <summary>
+    /// The buildings as the shells see them (<see cref="BuildingCover"/>; made once the environment is there, none before).
+    /// </summary>
+    internal BuildingCover? ShellCover => _cover ??= _environment is { } known ? new BuildingCover(known) : null;
+    BuildingCover? _cover;
     internal int LastConvoy;
 
     internal Vehicle? Find(VehicleId id)
@@ -400,6 +442,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         if (Find(id) is not { } v) return;
 
         Listeners.Removed(world, id);
+        VehicleWeapons.Forget(world, v);
         for (int s = 0; s < v.Riders.Length; s++)
             if (!v.Riders[s].IsNone) VehicleRiders.Leave(world, v, s, world.Characters.TryResolveNext(v.Riders[s], out int slot) ? slot : -1, LeaveReason.Removed);
 
@@ -480,12 +523,19 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     #region Ticking
 
     /// <summary>
-    /// A test tool's items put into <paramref name="v"/>'s storage one by one, into the first grid with room; what finds none is not made.
+    /// A test tool's items put into <paramref name="v"/>'s storage one by one, as <see cref="Stow(Vehicle, string, int)"/>.
     /// </summary>
-    void Stow(Vehicle v, StowVehicleItems stow)
+    void Stow(Vehicle v, StowVehicleItems stow) => Stow(v, stow.Record, stow.Count);
+
+    /// <summary>
+    /// <paramref name="count"/> items of <paramref name="record"/> put into <paramref name="v"/> one by one: ammunition into its ammo store
+    /// where it has one, anything else into the first grid of its storage with room; what finds none is not made.
+    /// </summary>
+    void Stow(Vehicle v, string record, int count)
     {
-        for (int n = 0; n < stow.Count; n++)
-            if (_data?.Items.Create(stow.Record) is not { } item || !v.Inventories.Any(grid => grid.Add(item))) return;
+        var into = IsAmmo(record) && v.AmmoStore is { } store ? [store] : v.Inventories;
+        for (int n = 0; n < count; n++)
+            if (Factory?.Create(record) is not { } item || !into.Any(grid => grid.Add(item))) return;
     }
 
     /// <summary>
@@ -510,6 +560,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             else if (command is DamageVehicle hit && Find(hit.Vehicle) is { } hurt && hit.Damage > 0) Hurt(world, hurt, hit.Damage, DamageCause.Command);
             else if (command is SetVehicleFuel fill && Find(fill.Vehicle) is { Destroyed: false } filled && float.IsFinite(fill.Litres))
                 FuelTanks.Fill(filled, fill.Litres, fill.Slot, world.Tick);
+            else if (command is SetFireMode fire && Find(fire.Vehicle) is { Destroyed: false } armed) VehicleWeapons.SetMode(armed, fire.Station, fire.Mode);
             else if (command is SetFuelTap tap && Find(tap.Vehicle) is { Destroyed: false } tapped
                 && tapped.Definition.FuelSlots.ToList().FindIndex(s => s.Slot == tap.Slot) is >= 0 and var at
                 && (tap.Switch != FuelSwitch.Use || tapped.Definition.FuelSlots[at].Fuel > 0))
@@ -613,8 +664,13 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         if (!spawn.Driver.IsNone) Seat(world, id, spawn.Driver);
         foreach (var passenger in spawn.Passengers) Seat(world, id, passenger);
 
+        if (Find(id) is not { } v) return;
+
+        // In the record ids' order: the commands' dictionaries have none of their own.
+        foreach (var (record, count) in (spawn.Cargo ?? new Dictionary<string, int>()).OrderBy(c => c.Key, StringComparer.Ordinal)) Stow(v, record, count);
+
         // One with a ramp starts lowering it at once: with its deck closed nobody could get to it.
-        if (Find(id) is { } v) VehicleRamps.Fall(v);
+        VehicleRamps.Fall(v);
     }
 
     /// <summary>
@@ -627,7 +683,11 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         SeatJobs.Step(world);
         Exits.Step(world, this);
         Spaces.Publish(world, _vehicles, Horns);   // where the bodies ended last tick, for this tick's movement
-        if (_vehicles.Count == 0) return;
+        if (_vehicles.Count == 0)
+        {
+            StepShells(world);
+            return;
+        }
 
         long started = CombatTrace.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         Sieges.Step(world);
@@ -672,6 +732,8 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         foreach (var v in _vehicles) _collisions.Step(world, v, _physics!);
         foreach (var v in _vehicles) _legs.Step(world, this, v, _vehicles, _physics!);
         foreach (var v in _vehicles) Settle(world, v);
+        foreach (var v in _vehicles) _weapons.Step(world, v);
+        StepShells(world);
         foreach (var v in _vehicles) Flood(world, v);
         foreach (var v in _vehicles) Burn(world, v);
         foreach (var v in _vehicles) _blasts.Step(world, this, _physics!, v);
@@ -684,6 +746,9 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             _legs.Forget(world.Tick);
         }
     }
+
+    void StepShells(World world) =>
+        Shells.Step(world, ShellCover, (shell, point, shooter) => Burst(world, shell.Definition.Blast, point, shooter, VehicleShells.Key(shell.Id)));
 
     void StepOne(Vehicle v, VehicleDynamics.Surfaces surfaces, float watts, float dt, float time)
     {
@@ -979,7 +1044,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         v.Destroyed = true;
         v.BurnUntil = world.Tick + (long)(BurnSeconds / world.TickSeconds);
         _salvage.Scatter(world, v);
-        v.Inventories = [];
+        (v.Inventories, v.AmmoStore) = ([], null);
         FuelTanks.Spill(v, world.Tick);
         v.Blown = VehicleCargo.Wreck(world, v);
         Repairs.Forget(v.Id);
@@ -1171,7 +1236,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     /// <see cref="VehicleRiders.LimpTilt"/> (<see cref="Roll"/>); every other rider of a vehicle
     /// that broke or lies overturned (<see cref="VehicleRiders.Usable"/>) stays seated while it still slides or tumbles and gets out once it is
     /// slower than <see cref="VehicleExits.ExitSpeed"/>. One in a fight gets out once it may (<see cref="VehicleExits.MayLeave"/>: the vehicle slow
-    /// and the rider past its boarding grace), but a turret seat's gunner fights from it; so does one the chooser started on another job
+    /// and the rider past its boarding grace), but one who works a weapon station (<see cref="Vehicle.Mans"/>) fights from it; so does one the chooser started on another job
     /// of its list. One who may not fight where it sits (<see cref="VehicleRiders.MayFight"/>: a busy driver, one shut in without a crossbow
     /// while the vehicle is under way) stops fighting. One not the player's who comes to in its seat gets out once it may.
     /// </summary>
@@ -1244,11 +1309,20 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     }
 
     /// <summary>
-    /// Whether a fighter may take on a target (the engine's ask, on any thread): not a rider who may not fight where it sits
+    /// Whether a fighter may take on a target (the engine's ask, on any thread): while a station's operator chooses its target, only one of
+    /// its stations can bear on (<see cref="VehicleWeapons.Bearable"/>); else not a rider who may not fight where it sits
     /// (<see cref="VehicleRiders.MayFight"/>).
     /// </summary>
-    public bool Allows(World world, in Combat.EngageAsk ask) =>
-        !world.Characters.TryResolveNext(ask.Attacker, out int slot) || world.Characters.Cold(slot) is not { } cold || VehicleRiders.MayFight(world, cold);
+    public bool Allows(World world, in Combat.EngageAsk ask)
+    {
+        if (_weapons.Bearable(world, ask) is { } bearable) return bearable;
+        if (!world.Characters.TryResolveNext(ask.Attacker, out int slot) || world.Characters.Cold(slot) is not { } cold) return true;
+
+        // A target choice of one at a weapon station is the station's (the game's turret choice asks in the operator's name): a driver
+        // starts no fight of its own, so no other choice of its comes here while it drives.
+        return ask.Kind == Meitou.Simulation.Combat.EngageKind.Choice && cold.Riding is { } seat && Find(seat.Vehicle) is { } v && v.Mans(seat.Seat)
+            || VehicleRiders.MayFight(world, cold);
+    }
 
     internal FlightFalls Falls { get; } = new();
 
@@ -1517,6 +1591,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         foreach (var v in _vehicles)
         {
             foreach (var storage in v.Inventories) changed += Change(storage, change);
+            if (v.AmmoStore is { } store) changed += Change(store, change);
             changed += Change(v.Components, change);
         }
         foreach (var machine in world.Machines.All)
@@ -1539,7 +1614,8 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         return changed;
     }
 
-    public Locks.Fixture? Container(World world, string site) => VehicleInventories.Find(world, site) ?? VehicleComponents.Find(world, site);
+    public Locks.Fixture? Container(World world, string site) =>
+        VehicleInventories.Find(world, site) ?? VehicleAmmo.Find(world, site) ?? VehicleComponents.Find(world, site);
 
     /// <summary>
     /// Why <paramref name="item"/> may not be installed into <paramref name="slot"/> of vehicle <paramref name="vehicle"/> now, in
@@ -1565,20 +1641,43 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     }
 
     public bool Reaches(World world, int slot, string site) =>
-        VehicleInventories.Inside(world, slot, site) || VehicleComponents.Reaches(world, this, slot, site);
+        VehicleInventories.Inside(world, slot, site) || VehicleAmmo.Inside(world, slot, site) || VehicleComponents.Reaches(world, this, slot, site);
 
     public IReadOnlyList<Items.ContainerSection> Sections(World world, string site) =>
         VehicleComponents.Of(this, site) is { } v ? VehicleComponents.Sections(v.Definition) : [];
 
     /// <summary>
-    /// The rule of a components inventory's slots for a move by hand: what goes in is what <see cref="Refusal"/> lets in, and
-    /// nothing comes out of a vehicle under way. Another mod's container, and a move already refused, are left as they are.
+    /// The engine's name of a container's main grid in an ask.
+    /// </summary>
+    const string MainGrid = "main";
+
+    /// <summary>
+    /// The rule of a vehicle's containers for a move by hand. A components inventory's slots: what goes in is what
+    /// <see cref="Refusal"/> lets in, and nothing comes out of a vehicle under way. A main grid: the ammo store takes only
+    /// ammunition, a storage only what it is for (<see cref="InventoryDefinition.Only"/>). Another mod's container, and a move
+    /// already refused, are left as they are.
     /// </summary>
     public string? Refuses(World world, in Items.ContainerSectionAsk ask)
     {
-        if (ask.Refusal is not null || VehicleComponents.Of(this, ask.Site) is not { } v) return ask.Refusal;
+        if (ask.Refusal is not null) return ask.Refusal;
+        if (ask.Section.Name == MainGrid) return ask.Use == Items.StorageUse.Put ? Unsuited(ask.Site, ask.Item.Record) : null;
+        if (VehicleComponents.Of(this, ask.Site) is not { } v) return null;
 
         return ask.Use == Items.StorageUse.Take ? VehicleFitting.Locked(v) : VehicleFitting.Refusal(this, v, ask.Section.Name, ask.Item);
+    }
+
+    /// <summary>
+    /// Why <paramref name="record"/>'s items don't go into the main grid of the container <paramref name="site"/> names (null: they
+    /// do, or it is no ammo store and no storage of a vehicle's).
+    /// </summary>
+    string? Unsuited(string site, string record)
+    {
+        if (Find(VehicleAmmo.Owner(site)) is { AmmoStore: not null })
+            return IsAmmo(record) ? null : Texts.Tr("The ammo store takes only ammunition.");
+
+        return Find(VehicleInventories.Owner(site)) is { Definition.Inventory: { } storage } && !storage.Takes(record)
+            ? Texts.Tr("This storage doesn't take that.")
+            : null;
     }
 
     #endregion
@@ -1590,9 +1689,9 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     /// a snapshot without it is a world just made or loaded that tells nothing yet (the notice read in its save, for one).
     /// </summary>
     public object? Publish(World world) =>
-        _vehicles.Count == 0 && _cheats.Count == 0 && NoticeRead == 0
+        _vehicles.Count == 0 && _cheats.Count == 0 && NoticeRead == 0 && Shells.Count == 0 && Shells.Bursts().Length == 0
             ? VehicleViews.None
-            : new VehicleViews(Views()) { Cheats = new HashSet<VehicleCheat>(_cheats), NoticeRead = NoticeRead };
+            : new VehicleViews(Views()) { Cheats = new HashSet<VehicleCheat>(_cheats), NoticeRead = NoticeRead, Shells = Shells.Views(), Bursts = Shells.Bursts() };
 
     VehicleSnapshot[] Views()
     {
@@ -1669,9 +1768,11 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             DeckFlow = v.DeckFlow,
             LampsDead = v.LampsDead,
             DeckDead = v.DeckDead,
-            Dead = [.. v.Dead],
+            Stations = [.. v.Stations.Select((state, i) => StationView.Of(state, v.Definition.Stations[i]))],
             Burning = v.Destroyed ? (world?.Tick ?? 0) < v.BurnUntil : v.Broken,
             Items = v.Inventories.Sum(i => i.Items.Count),
+            AmmoItems = v.AmmoStore?.Items.Count ?? 0,
+            AmmoRounds = VehicleAmmo.Rounds(v.AmmoStore),
             Load = v.Load,
             Fuel = v.Fuel,
             FuelCargo = v.FuelCargo,
@@ -1718,25 +1819,32 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     /// <summary>
     /// Writes the vehicles for the save (<see cref="VehicleSave"/>), between ticks.
     /// </summary>
-    public void Write(Stream stream) => VehicleSave.Write(stream, Saved(), NoticeRead, FuelCharged);
+    public void Write(Stream stream)
+    {
+        var (shells, next) = Shells.Saved();
+        VehicleSave.Write(stream, Saved(), NoticeRead, FuelCharged, shells, next);
+    }
 
     /// <summary>
     /// Puts the saved vehicles back, right after the save is loaded (<see cref="VehicleSave"/>): each with its inventories' items
-    /// (<see cref="VehicleInventories.Load"/>).
+    /// (<see cref="VehicleInventories.Load"/>) and its ammo store's (<see cref="VehicleAmmo.Load"/>).
     /// </summary>
     public void Read(Stream stream)
     {
         var save = VehicleSave.Read(stream);
         NoticeRead = save.NoticeRead;
         FuelCharged = save.FuelCharges;
+        Shells.Restore(save.Shells, save.NextShell);
         foreach (var (saved, items) in save.Vehicles)
         {
-            var inventories = Restore(saved);
-            if (_data is null || inventories.Length == 0 || items is null && saved.MoreItems is null) continue;
+            if (Restore(saved) is not { } v) continue;
 
             // What a storage smaller than the saved one no longer takes goes on the ground at the vehicle's first step.
-            var spilled = VehicleInventories.Load([items, .. saved.MoreItems ?? []], inventories, _data.Items, _vehicles[^1].Definition.Inventory);
-            if (spilled.Count > 0) _vehicles[^1].Spilled = spilled;
+            var spilled = new List<Items.ItemInstance>();
+            if (_data is not null && v.Inventories.Length > 0 && (items is not null || saved.MoreItems is not null))
+                spilled.AddRange(VehicleInventories.Load([items, .. saved.MoreItems ?? []], v.Inventories, _data.Items, v.Definition.Inventory));
+            if (Factory is not null && !v.Destroyed) spilled.AddRange(VehicleAmmo.Load(saved.Ammo, v.AmmoStore, Factory, IsAmmo));
+            if (spilled.Count > 0) v.Spilled = spilled;
         }
     }
 
@@ -1756,6 +1864,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
                 Components = v.Components.Items.GroupBy(i => i.Section).ToDictionary(g => g.Key, g => g.First().Record),
                 ComponentItems = Locks.ContainerSave.Write(v.Components),
                 Inventories = v.Inventories,
+                Ammo = v.AmmoStore is { Items.Count: > 0 } store ? Locks.ContainerSave.Write(store) : null,
                 LightsOff = v.LightsOff,
                 Engine = v.EngineOn || v.EngineIdle > 0
                     ? [v.EngineOn ? 1 : 0, (int)Math.Min(int.MaxValue, (_world?.Tick ?? v.EngineStarted) - v.EngineStarted), v.EngineIdle, v.Driver.IsNone ? 0 : 1]
@@ -1774,6 +1883,8 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
                 Uses = v.Definition.FuelSlots.Count > 0 ? [.. v.Definition.FuelSlots.Where((_, i) => v.Taps[i].Use).Select(s => s.Slot)] : null,
                 Gives = v.Definition.FuelSlots.Count > 0 ? [.. v.Definition.FuelSlots.Where((_, i) => v.Taps[i].Gives).Select(s => s.Slot)] : null,
                 Takes = v.Definition.FuelSlots.Count > 0 ? [.. v.Definition.FuelSlots.Where((_, i) => v.Taps[i].Takes).Select(s => s.Slot)] : null,
+                Weapons = VehicleWeapons.Saved(v),
+                WeaponTargets = v.TargetsWaiting ?? VehicleWeapons.Targets(_world, v),
             };
         }
     }
@@ -1846,14 +1957,14 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
 
     /// <summary>
     /// Puts a saved vehicle back: its body at the pose with its components (one that is no longer registered or no longer fits: none), its riders seated at its first
-    /// step once they are in the world (a definition no mod registers now is dropped with a log line); the caller fills its inventories, returned.
+    /// step once they are in the world (a definition no mod registers now is dropped with a log line: null); the caller fills its inventories and its ammo store.
     /// </summary>
-    Items.Inventory[] Restore(SavedVehicle saved)
+    Vehicle? Restore(SavedVehicle saved)
     {
         if (!_definitions.TryGetValue(saved.Definition, out var bare))
         {
             Console.Error.WriteLine($"vehicles  a saved vehicle's definition '{saved.Definition}' is not registered: dropped");
-            return [];
+            return null;
         }
 
         var d = bare.WithInstalled(Installed(bare, saved));
@@ -1865,7 +1976,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         (v.RampDown, v.RampLowered) = d.Ramp is null ? (false, 0) : (saved.RampDown, saved.RampDown ? 1 : 0);
         (v.Damage, v.Broken) = (Math.Clamp(saved.Damage, 0, d.Health), saved.Damage >= d.BrokenAt * d.Health);
         v.Destroyed = saved.Damage >= d.Health;
-        if (v.Destroyed) v.Inventories = [];
+        if (v.Destroyed) (v.Inventories, v.AmmoStore) = ([], null);
         v.LightsOff = saved.LightsOff;
         // Absent: the chassis' own regular tank full, its transport tank empty.
         if (saved.OwnFuel is { } own && float.IsFinite(own)) v.OwnFuel = Math.Clamp(own, 0, FuelTanks.Own(d, FuelPool.Tanks));
@@ -1879,6 +1990,8 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             if (saved.Takes is { } takes) v.Taps[i] = v.Taps[i] with { Takes = takes.Contains(slot) };
         }
         Unpool(v, saved);
+        VehicleWeapons.Restore(v, saved.Weapons);
+        v.TargetsWaiting = saved.WeaponTargets;
         if (saved.Engine is { Length: 4 } engine && !v.Broken)
             (v.EngineOn, v.EngineStarted, v.EngineIdle, v.EngineResumed) = (engine[0] != 0, (_world?.Tick ?? 0) - Math.Max(0, engine[1]), Math.Max(0, engine[2]), engine[3] != 0);
         v.Down = saved.Down && d.Balance is not null;
@@ -1892,7 +2005,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
 
         Resume(v, saved);
         _vehicles.Add(v);
-        return v.Inventories;
+        return v;
     }
 
     /// <summary>
@@ -1927,6 +2040,12 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             VehicleSeatJobs.Restore(world, v, holders);
         }
 
+        if (v.TargetsWaiting is { } targets)
+        {
+            v.TargetsWaiting = null;
+            VehicleWeapons.Retarget(world, v, targets);
+        }
+
         if (v.Waiting is not { } waiting) return;
 
         v.Waiting = null;
@@ -1938,7 +2057,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     }
 
     /// <summary>
-    /// Adds every vehicle's pose, motion, wheels, riders, those on its deck, route and storage (each grid's items and their counts), and the walks to seats.
+    /// Adds every vehicle's pose, motion, wheels, riders, those on its deck, route, storage (each grid's items and their counts) and ammo store (its size, its items, their counts and charges), and the walks to seats.
     /// </summary>
     public void Hash(ref StateHasher hasher)
     {
@@ -1968,6 +2087,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
                 hasher.Add(inventory.Items.Count);
                 foreach (var item in inventory.Items) hasher.Add(item.Quantity);
             }
+            VehicleAmmo.Hash(ref hasher, v.AmmoStore);
             foreach (var slot in v.Definition.AllSlots)
                 hasher.Add(v.Definition.Installed.TryGetValue(slot.Id, out var component) ? Rng.StableHash(component.Id) : 0);
             hasher.Add(v.Broken);
@@ -1986,6 +2106,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             // The grace after a task only while it lasts: a world without one keeps its hash.
             if (_world is { } now && VehicleExits.Lingers(now, v)) hasher.Add(v.CommittedTick);
             VehicleCombat.Hash(ref hasher, v);
+            VehicleWeapons.Hash(ref hasher, v);
             if (v.Definition.Balance is not null) hasher.Add(v.Down);
             if (v.Walk is { } walk)
             {
@@ -2043,6 +2164,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         hasher.Add(Horns.Count);
         hasher.Add(Falls.Count);
         hasher.Add(Wedges.Count);
+        Shells.Hash(ref hasher);
         foreach (var cheat in _cheats.Order()) hasher.Add((int)cheat);
         hasher.Add(NoticeRead);
     }

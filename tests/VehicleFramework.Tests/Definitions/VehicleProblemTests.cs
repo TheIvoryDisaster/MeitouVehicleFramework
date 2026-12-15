@@ -87,9 +87,29 @@ public class VehicleProblemTests
         { "stock component with negative weight", d => d with { Slots = [TestVehicles.Slot("tyres", "tyres", TestVehicles.Component("a", "tyres", -5))] } },
         { "negative resistance", d => d with { Resistance = -1 } },
         { "engine sound with idle over top", d => d with { EngineSound = new EngineSoundDefinition(5000, 1000) } },
-        { "turret seat without a building", d => d with
+        { "weapon station worked from a seat it does not have", d => d with { Slots = [.. d.Slots, GunSlot], Weapons = [Mount("gun", d.Seats.Count)] } },
+        { "weapon station's place naming a slot it does not have", d => d with { Weapons = [Mount("nowhere")] } },
+        { "two weapon stations of one id", d => d with { Slots = [.. d.Slots, GunSlot], Weapons = [Mount("gun"), Mount("gun")] } },
+        { "weapon station id with a slash", d => d with { Slots = [.. d.Slots, GunSlot], Weapons = [Mount("gun") with { Id = "a/b" }] } },
+        { "weapon station without a place", d => d with { Weapons = [new WeaponStationDefinition("arm", Vector3.Zero, 0)] } },
+        { "plain mount with two places", d => d with
             {
-                Seats = [.. d.Seats, new SeatDefinition(Vector3.Zero) { Turret = new TurretSeat("", Vector3.Zero, 0) }],
+                Slots = [.. d.Slots, GunSlot],
+                Weapons = [Mount("gun") with { Places = [new WeaponPlace(Vector3.Zero) { Slot = "gun" }, new WeaponPlace(Vector3.UnitX) { Slot = "gun" }] }],
+            } },
+        { "weapon place with a slot and a weapon built in", d => d with
+            {
+                Slots = [.. d.Slots, GunSlot],
+                Weapons = [Mount("gun") with { Places = [new WeaponPlace(Vector3.Zero) { Slot = "gun", Weapon = TurretWeapon.Of("harpoon") }] }],
+            } },
+        { "carriage turning past half round", d => d with
+            {
+                Slots = [.. d.Slots, GunSlot],
+                Weapons = [Mount("gun") with { Carriage = new CarriageDefinition { Left = 4 } }],
+            } },
+        { "stock component's weapon station worked from a seat it does not have", d => d with
+            {
+                Slots = [TestVehicles.Slot("tyres", "tyres", TestVehicles.Component("a", "tyres") with { Slots = [GunSlot], Weapons = [Mount("gun", 0)] })],
             } },
         { "no crash tolerance", d => d with { Crashes = new CrashDefinition { MinG = 0 } } },
         { "inventory without a width", d => d with { Inventory = new InventoryDefinition(0, 4) } },
@@ -100,6 +120,14 @@ public class VehicleProblemTests
                 Slots = [TestVehicles.Slot("tyres", "tyres", TestVehicles.Component("a", "tyres") with { Inventory = new InventoryDefinition(4, 4) { Count = 0 } })],
             } },
     };
+
+    static readonly SlotDefinition GunSlot = new("gun") { Kind = "gun" };
+
+    /// <summary>
+    /// A mount for the weapon in slot <paramref name="slot"/>, worked by seat <paramref name="seat"/> (-1: the driver).
+    /// </summary>
+    static WeaponStationDefinition Mount(string slot, int seat = -1) =>
+        WeaponStationDefinition.Mount("mount", slot, Vector3.Zero, 0, seat < 0 ? WeaponOperator.Driver : WeaponOperator.Seat(seat));
 
     [Theory]
     [MemberData(nameof(BrokenCars))]

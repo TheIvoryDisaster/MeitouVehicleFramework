@@ -21,6 +21,12 @@ public sealed record VehicleTemplate(string Name)
     public IReadOnlyDictionary<string, ComponentDefinition> Components { get; init; } = new Dictionary<string, ComponentDefinition>();
 
     /// <summary>
+    /// What a vehicle spawned with it carries, how many by item record id: ammunition in its ammo store (where it has one), anything else in its
+    /// storage. A refit of a vehicle that exists leaves both alone, and what finds no room is not made.
+    /// </summary>
+    public IReadOnlyDictionary<string, int> Cargo { get; init; } = new Dictionary<string, int>();
+
+    /// <summary>
     /// Whether <paramref name="name"/> may name a template.
     /// </summary>
     internal static bool Named(string name) =>

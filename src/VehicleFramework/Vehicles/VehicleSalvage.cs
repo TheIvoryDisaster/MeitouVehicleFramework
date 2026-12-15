@@ -5,7 +5,7 @@ using Meitou.Simulation.Items;
 namespace VehicleFramework.Vehicles;
 
 /// <summary>
-/// What of a destroyed vehicle's storage survives its end: every unit of every stack on its own, by a chance that falls with the unit's weight
+/// What of a destroyed vehicle's storage and ammo store survives its end: every unit of every stack on its own, by a chance that falls with the unit's weight
 /// (<see cref="Chance"/>), thrown out to a spot of its own round the wreck within its blast's reach, where it lies as a ground item from the
 /// tick of the blast; the rest is lost with the storage. A unit whose spots all lie in water sinks and is lost too. The installed components
 /// are not storage: the wreck keeps them. Serial phases.
@@ -39,7 +39,7 @@ internal sealed class VehicleSalvage(RngPurpose rolls)
     internal static float Chance(float weight) => MostChance * Math.Clamp(1 - weight / NoneFrom, 0, 1);
 
     /// <summary>
-    /// <paramref name="v"/> was destroyed: what of its storage survives lies round it on the ground; its inventories are emptied. Returns how many
+    /// <paramref name="v"/> was destroyed: what of its storage and its ammo store survives lies round it on the ground; both are emptied. Returns how many
     /// units were thrown out and how many were lost.
     /// </summary>
     public (int Thrown, int Lost) Scatter(World world, Vehicle v)
@@ -49,7 +49,7 @@ internal sealed class VehicleSalvage(RngPurpose rolls)
         float near = MathF.Max(d.Size.X, d.Size.Z) / 2 + Clear, far = near + reach;
         ulong key = (ulong)v.Id.Value ^ Salt, unit = 0;
         int thrown = 0, lost = 0;
-        foreach (var inventory in v.Inventories)
+        foreach (var inventory in v.AmmoStore is { } store ? [.. v.Inventories, store] : v.Inventories)
         {
             foreach (var item in inventory.Items)
             {

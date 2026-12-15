@@ -464,3 +464,27 @@ msgstr "{1}: 작업자가 다른 탱크를 위해 연료를 빼 갈 수 있다. 
 
 msgid "Not used by the engine when fitted"
 msgstr "장착해도 엔진이 쓰지 않음"
+
+msgid "{1}: {2}"
+msgstr "{1}: {2}"
+
+msgid "Fire at will"
+msgstr "자유 사격"
+
+msgid "Fire only when ordered"
+msgstr "명령 시에만 사격"
+
+msgid "Hold fire"
+msgstr "사격 중지"
+
+msgid "Ammo"
+msgstr "탄약"
+
+msgid "Ammo store"
+msgstr "탄약고"
+
+msgid "The ammo store takes only ammunition."
+msgstr "탄약고에는 탄약만 넣을 수 있습니다."
+
+msgid "This storage doesn't take that."
+msgstr "이 보관함에는 넣을 수 없습니다."

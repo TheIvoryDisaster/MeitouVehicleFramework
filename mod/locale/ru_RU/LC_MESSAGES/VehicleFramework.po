@@ -464,3 +464,27 @@ msgstr "{1}: рабочие могут брать его топливо для �
 
 msgid "Not used by the engine when fitted"
 msgstr "Установленный, двигатель его не использует"
+
+msgid "{1}: {2}"
+msgstr "{1}: {2}"
+
+msgid "Fire at will"
+msgstr "Огонь по готовности"
+
+msgid "Fire only when ordered"
+msgstr "Стрелять только по приказу"
+
+msgid "Hold fire"
+msgstr "Прекратить огонь"
+
+msgid "Ammo"
+msgstr "Боеприпасы"
+
+msgid "Ammo store"
+msgstr "Боеукладка"
+
+msgid "The ammo store takes only ammunition."
+msgstr "В боеукладку можно класть только боеприпасы."
+
+msgid "This storage doesn't take that."
+msgstr "Это хранилище такого не принимает."

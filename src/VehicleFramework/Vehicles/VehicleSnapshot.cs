@@ -169,7 +169,7 @@ public sealed record VehicleSnapshot(VehicleId Id, VehicleDefinition Definition,
     public float EngineAge { get; init; }
     /// <summary>
     /// The electricity asked for aboard and what its generator makes of that now (units, <see cref="VehicleElectrics"/>), whether
-    /// its lamps ask and get none, the seats whose turret does and how many of its deck's buildings do.
+    /// its lamps ask and get none and how many of its deck's buildings do (a weapon station's: <see cref="StationView.Unpowered"/>).
     /// </summary>
     public int DeckDead { get; init; }
     public float ElectricAsked { get; init; }
@@ -178,7 +178,10 @@ public sealed record VehicleSnapshot(VehicleId Id, VehicleDefinition Definition,
     public float DeckMakes { get; init; }
     public float DeckFlow { get; init; }
     public bool LampsDead { get; init; }
-    public bool[] Dead { get; init; } = [];
+    /// <summary>
+    /// Its weapon stations now, in the order of the definition's <see cref="VehicleDefinition.Stations"/>.
+    /// </summary>
+    public StationView[] Stations { get; init; } = [];
     /// <summary>
     /// Whether it is a hull lying on the ground, standing: its menu offers Recover.
     /// </summary>
@@ -207,6 +210,12 @@ public sealed record VehicleSnapshot(VehicleId Id, VehicleDefinition Definition,
     /// How many items its inventories hold, all grids together (0 without one).
     /// </summary>
     public int Items { get; init; }
+    /// <summary>
+    /// How many items its ammo store holds and how many shots they are (0 without one; its size is its definition's
+    /// <see cref="VehicleDefinition.AmmoGrid"/>).
+    /// </summary>
+    public int AmmoItems { get; init; }
+    public int AmmoRounds { get; init; }
     /// <summary>
     /// What it carries on top of its definition's mass, in kilograms.
     /// </summary>
@@ -326,6 +335,11 @@ public sealed record VehicleViews(IReadOnlyList<VehicleSnapshot> All)
     /// The number of the last notice the player has read in this game (0: none).
     /// </summary>
     public int NoticeRead { get; init; }
+    /// <summary>
+    /// The shells in flight, and those that burst within the last second (<see cref="VehicleShells"/>).
+    /// </summary>
+    public IReadOnlyList<ShellView> Shells { get; init; } = [];
+    public IReadOnlyList<BurstView> Bursts { get; init; } = [];
 }
 
 /// <summary>
@@ -339,6 +353,12 @@ public static class VehicleSnapshots
         /// The vehicles in the snapshot (empty without any).
         /// </summary>
         public IReadOnlyList<VehicleSnapshot> Vehicles => snapshot.Extra<VehicleViews>()?.All ?? [];
+
+        /// <summary>
+        /// The shells in flight and the bursts of the last second in the snapshot (empty without any).
+        /// </summary>
+        public IReadOnlyList<ShellView> Shells => snapshot.Extra<VehicleViews>()?.Shells ?? [];
+        public IReadOnlyList<BurstView> Bursts => snapshot.Extra<VehicleViews>()?.Bursts ?? [];
 
         /// <summary>
         /// The number of the framework's last notice read in this game (0: none).
@@ -376,7 +396,7 @@ public readonly record struct TankView(int Slot, bool Transport, float Capacity,
 
 /// <summary>
 /// A vehicle as a save keeps it (<see cref="Saving.VehicleSave"/>): its definition's id, pose, each seat's rider by lasting id, whether its ramp is
-/// down, the damage it has taken, its components and its inventory.
+/// down, the damage it has taken, its components, its inventory and its ammo store.
 /// </summary>
 internal readonly record struct SavedVehicle(string Definition, Vector3 Position, Quaternion Rotation, LastingId[] Riders, bool RampDown, float Damage)
 {
@@ -398,6 +418,10 @@ internal readonly record struct SavedVehicle(string Definition, Vector3 Position
     /// The items of its inventory's further grids as the save has them (null: one grid or none); read, the first grid's beside it.
     /// </summary>
     public string?[]? MoreItems { get; init; }
+    /// <summary>
+    /// Its ammo store's items as the engine's container save writes them (null: none, or an older save).
+    /// </summary>
+    public string? Ammo { get; init; }
     /// <summary>
     /// Who holds each seat as a job, by seat (null: nobody).
     /// </summary>
@@ -436,6 +460,14 @@ internal readonly record struct SavedVehicle(string Definition, Vector3 Position
     public string[]? Uses { get; init; }
     public string[]? Gives { get; init; }
     public string[]? Takes { get; init; }
+    /// <summary>
+    /// Its weapon stations by id, as <see cref="VehicleWeapons.Saved"/> writes them (null: none, or an older save).
+    /// </summary>
+    public Dictionary<string, float[]>? Weapons { get; init; }
+    /// <summary>
+    /// Its weapon stations' targets by id, as <see cref="VehicleWeapons.Targets"/> writes them (null: none, or an older save).
+    /// </summary>
+    public Dictionary<string, ulong[]>? WeaponTargets { get; init; }
     /// <summary>
     /// Its engine (null: off and not idling, or an older save): whether it ran, the ticks since its last start began, the ticks it
     /// had idled and whether it had a driver (<see cref="VehicleEngines"/>).
@@ -494,4 +526,37 @@ public sealed class BlastFloor
         float far = float.Lerp(_heights[(j + 1) * Side + i], _heights[(j + 1) * Side + i + 1], a);
         return float.Lerp(near, far, b);
     }
+}
+
+/// <summary>
+/// A weapon station as the display gets it (<see cref="VehicleSnapshot.Stations"/>): where its carriage stands (its turn and tilt, or the
+/// turn of each part of one of the game's turrets; radians), the player's switch, whether somebody works it, whether it asks for
+/// electricity and gets none, whether it has a target and bears on it, and the tick of each weapon's last shot (-1: none yet).
+/// </summary>
+public sealed record StationView(float[] Angles, FireMode Mode, bool Worked, bool Unpowered, bool Aiming, bool Bears, long[] Fired)
+{
+    /// <summary>
+    /// Who works it, what it aims at and what the player ordered it onto (none: nobody, nothing).
+    /// </summary>
+    public CharacterId Operator { get; init; } = CharacterId.None;
+    public CharacterId Target { get; init; } = CharacterId.None;
+    public CharacterId Ordered { get; init; } = CharacterId.None;
+    /// <summary>
+    /// The shots each weapon has fired, in its weapons' order.
+    /// </summary>
+    public int[] Shots { get; init; } = [];
+    /// <summary>
+    /// How each weapon looks now, in its weapons' order (<see cref="IVehicleWeapon.Look"/>): its spin and whether it fires.
+    /// </summary>
+    public WeaponLook[] Looks { get; init; } = [];
+
+    internal static StationView Of(StationState state, WeaponStation station) =>
+        new([.. state.Angles], state.Mode, state.Worked, state.Unpowered, !state.Target.IsNone, state.Bears, [.. state.Weapons.Select(w => w.FiredTick)])
+        {
+            Operator = state.Operator,
+            Target = state.Target,
+            Ordered = state.Ordered,
+            Shots = [.. state.Weapons.Select(w => w.Shots)],
+            Looks = [.. state.Weapons.Select((w, k) => k < station.Weapons.Count ? station.Weapons[k].Weapon.Behaviour.Look(w.Memory) : default)],
+        };
 }

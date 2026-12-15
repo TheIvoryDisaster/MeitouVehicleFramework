@@ -31,6 +31,10 @@ sealed class VehicleDisplay(ModContext mod)
     VehicleRotorAudio Rotors => field ??= new VehicleRotorAudio(mod);
     VehicleHornAudio Horns => field ??= new VehicleHornAudio(mod);
     BlastEffects Blasts => field ??= new BlastEffects(mod);
+    WeaponEffects Shots => field ??= new WeaponEffects(mod);
+    VehicleSpinAudio Spins => field ??= new VehicleSpinAudio(mod);
+    VehicleMechanismAudio Mechanisms => field ??= new VehicleMechanismAudio(mod);
+    ShellDrawing Shells => field ??= new ShellDrawing(mod);
     StepSounds Steps => field ??= new StepSounds(mod);
     TyreTracks Tracks { get; } = new();
     readonly VehicleNav _nav = new(mod);
@@ -130,6 +134,10 @@ sealed class VehicleDisplay(ModContext mod)
         Horns.Update(frame);
         if (_fuses.Count > 0) Fuses(frame);
         Blasts.Update(frame);
+        Shots.Update(frame);
+        Spins.Update(frame);
+        Mechanisms.Update(frame);
+        Shells.Draw(frame);
         Steps.Update(frame);
         Tracks.Update(frame);
         _nav.Update(frame.Snapshot);

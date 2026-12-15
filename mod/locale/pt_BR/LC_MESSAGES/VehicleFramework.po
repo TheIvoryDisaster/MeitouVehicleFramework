@@ -464,3 +464,27 @@ msgstr "{1}: os trabalhadores podem tirar seu combustível para outros tanques. 
 
 msgid "Not used by the engine when fitted"
 msgstr "Instalado, o motor não o usa"
+
+msgid "{1}: {2}"
+msgstr "{1}: {2}"
+
+msgid "Fire at will"
+msgstr "Fogo à vontade"
+
+msgid "Fire only when ordered"
+msgstr "Atirar só sob ordem"
+
+msgid "Hold fire"
+msgstr "Cessar fogo"
+
+msgid "Ammo"
+msgstr "Munição"
+
+msgid "Ammo store"
+msgstr "Depósito de munição"
+
+msgid "The ammo store takes only ammunition."
+msgstr "O depósito de munição só aceita munição."
+
+msgid "This storage doesn't take that."
+msgstr "Este armazenamento não aceita isso."

@@ -26,20 +26,20 @@ static class VehicleConsole
     const float TipLift = 10, UnitsPerMetre = 10;
 
     const string Usage = "vehicle board <vehicle> [seat] | vehicle put <vehicle> <seat> | vehicle job <vehicle> <seat> | vehicle engineer | vehicle leave | vehicle ramp <vehicle> up|down | vehicle repair <vehicle> | vehicle refuel <vehicle> | vehicle refuelling | vehicle tap <vehicle> <slot> use|gives|takes on|off | vehicle fuel <vehicle> <litres> [slot] | vehicle stow <vehicle> <item record> [count] | vehicle "
-        + "damage <vehicle> <amount> | vehicle break <vehicle> | vehicle slots <vehicle> | vehicle install <vehicle> <slot> <component> [ground] | vehicle remove <vehicle> <slot> | vehicle lights <vehicle> auto|off | vehicle mode <vehicle> land|hover | vehicle recover <vehicle> | vehicle tip <vehicle> [degrees] | vehicle "
+        + "damage <vehicle> <amount> | vehicle break <vehicle> | vehicle slots <vehicle> | vehicle install <vehicle> <slot> <component> [ground] | vehicle remove <vehicle> <slot> | vehicle lights <vehicle> auto|off | vehicle mode <vehicle> land|hover | vehicle weapons <vehicle> | vehicle fire <vehicle> <station> at-will|ordered|hold | vehicle recover <vehicle> | vehicle tip <vehicle> [degrees] | vehicle "
         + "launch <vehicle> <degrees> <m/s> [seconds] [--yaw <degrees>] | vehicle shove <vehicle> <m/s> [degrees] | vehicle combat <vehicle> auto|off|ground_assault|ground_range|ground_avoid|mech_assault|mech_range|mech_avoid|air_assault|air_range|air_avoid | vehicle wheels <vehicle> | vehicle ground <vehicle> [cells] | vehicle far <vehicle> [cells] | vehicle sea <vehicle> [cells] | vehicle info <vehicle>";
 
     internal static void Register(ModContext mod, VehicleWindow info)
     {
         mod.AddConsoleCommand("vehicles", "vehicles", "every vehicle: id, definition, position, speed, held, goal and the path points ahead, its "
             + "wheels on the ground of all and how many spin, its riders (~: one who does nothing from its seat, an animal or one who is down), how many stand on its closed deck, its ramp (down or up, how far lowered, its stretch), "
-            + "health (0..1, broken, down, flipped), its up, its mass and load (kg), its components by slot (and whether it is inoperable), its fuel (litres in the tanks its engine uses and its burn now in litres an hour, dry: none left there), each tank's litres of what it holds and its switches (tanks: by slot, chassis and chassis-cargo the chassis' own; u its engine uses it, g it gives fuel, t it takes fuel, - none), its inventory's items and size and the tick its horn last sounded (read-only)", List);
+            + "health (0..1, broken, down, flipped), its up, its mass and load (kg), its components by slot (and whether it is inoperable), its fuel (litres in the tanks its engine uses and its burn now in litres an hour, dry: none left there), each tank's litres of what it holds and its switches (tanks: by slot, chassis and chassis-cargo the chassis' own; u its engine uses it, g it gives fuel, t it takes fuel, - none), its inventory's items and size, its ammo store's items, rounds and size and the tick its horn last sounded (read-only)", List);
         mod.AddConsoleCommand("vehicle", Usage, "board: the selected characters walk to vehicle <vehicle> (its number in vehicles) and get in, the "
             + "first to seat [seat] (from 0) when given, as a right click on it does; put: the first selected character that carries somebody puts it in "
             + "that seat, as its menu row does; job: the first selected character holds that seat as a job, as its row chosen with Shift does; engineer: "
             + "the selected characters take the Engineer job, as Repair chosen with Shift does; leave: the selected characters get out; ramp: the ramp goes "
-            + "down or up, as its driver's menu row does; repair: the selected characters repair it, as its Repair row does; refuel: the selected characters refuel its tanks and then its transport tank, as its Refuel row does; refuelling: the selected characters take the Refuelling job, as Refuel chosen with Shift does; tap: switches the tank in that slot being used (its engine burns it; a regular tank's only), giving fuel (workers may take its fuel for other tanks) or taking fuel (workers refuel it) on or off, as its tick buttons on the window's Fuel tab do; fuel (a test): the tank in that slot holds that many litres (no more than it takes), without a slot its regular tanks in their order, the chassis' own first; stow (a test): that many items of that record go into its storage, as put there by hand; damage (a test): it "
-            + "takes that damage; break (a test): it takes the damage that breaks it; slots (read-only): its slots with their kind, size and component, and what it lacks to work; install: the component of that id goes from the first selected character's inventory (with ground: the nearest such item lying on the ground) into that slot; remove: the slot's component goes to the first selected character's inventory, or beside the vehicle; lights: its lights on auto or off, as its menu row does; mode: what an air vehicle does where it is sent, as its menu row does; recover: a flipped one back on its "
+            + "down or up, as its driver's menu row does; repair: the selected characters repair it, as its Repair row does; refuel: the selected characters refuel its tanks and then its transport tank, as its Refuel row does; refuelling: the selected characters take the Refuelling job, as Refuel chosen with Shift does; tap: switches the tank in that slot being used (its engine burns it; a regular tank's only), giving fuel (workers may take its fuel for other tanks) or taking fuel (workers refuel it) on or off, as its tick buttons on the window's Fuel tab do; fuel (a test): the tank in that slot holds that many litres (no more than it takes), without a slot its regular tanks in their order, the chassis' own first; stow (a test): that many items of that record go into its ammo store when they are ammunition and it has one, else into its storage, as put there by hand; damage (a test): it "
+            + "takes that damage; break (a test): it takes the damage that breaks it; slots (read-only): its slots with their kind, size and component, and what it lacks to work; install: the component of that id goes from the first selected character's inventory (with ground: the nearest such item lying on the ground) into that slot; remove: the slot's component goes to the first selected character's inventory, or beside the vehicle; lights: its lights on auto or off, as its menu row does; mode: what an air vehicle does where it is sent, as its menu row does; weapons (read-only): a line per weapon station: its id, operator (op), fire mode, worked, unpowered, target, the target it was ordered onto, whether a weapon bears, its carriage's angles (radians) and each weapon's shots, then its ammo store (items, rounds, size); fire: that station's fire mode, as its menu row does; recover: a flipped one back on its "
             + "wheels; tip (a test): rolled about its length (180: upside down) a metre up; launch (a test): pitched and thrown ahead; shove (a test): a blow that changes its speed by that much, ahead or [degrees] to the right of its heading; combat (a test): its combat AI on its own choice (auto), never (off) or always in that mode while it fights; wheels "
             + "(read-only): its speed, slope, driver's input and each wheel's tyre forces; info: opens its window, as its menu row does", c => Order(c, info));
     }
@@ -74,6 +74,7 @@ static class VehicleConsole
             health += string.Create(CultureInfo.InvariantCulture, $" electricity {v.ElectricLoad:0.#}/{v.Definition.Power.Generates + v.DeckMakes:0.#} asked {v.ElectricAsked:0.#} batteries {v.DeckFlow:+0.#;-0.#;0}");
         if (v.Definition.Lights.Count > 0) health += " lights " + (v.LightsOff ? "off" : v.LightsLit ? "lit" : "auto");
         if (v.Definition.Inventory is { } grid) health += $" items {v.Items} in {(grid.Count > 1 ? $"{grid.Count}x" : "")}{grid.Width}x{grid.Height}";
+        if (Ammo(v) is { } ammo) health += " " + ammo;
         if (v.HornTick >= 0) health += $" horn {v.HornTick}";
         if (v.Flight is { } flight)
             health += string.Create(CultureInfo.InvariantCulture, $" flight {flight.Phase} mode {flight.Mode} rotor {flight.Rotor:0.00} lift {flight.Lift:0.00} above {flight.Above:0}");
@@ -112,6 +113,7 @@ static class VehicleConsole
         if (sub == "ground" && a.Count is 2 or 3) return Find(c, a) is { } on ? Ground(on, a.Count == 3 ? (int)(Num(a[2]) ?? DefaultGroundCells) : DefaultGroundCells) : throw new ArgumentException("no such vehicle");
         if (sub == "wheels" && a.Count == 2) return Find(c, a) is { } shown ? Wheels(shown) : throw new ArgumentException("no such vehicle");
         if (sub == "slots" && a.Count == 2) return Find(c, a) is { } fitted ? Slots(fitted) : throw new ArgumentException("no such vehicle");
+        if (sub == "weapons" && a.Count == 2) return Find(c, a) is { } armed ? Weapons(armed) : throw new ArgumentException("no such vehicle");
 
         var (command, done) = sub switch
         {
@@ -142,6 +144,8 @@ static class VehicleConsole
                 (new VehicleLightsOrder(v, a[2] == "off") { Tick = c.Tick }, "lights " + a[2] + " issued"),
             "mode" when a.Count == 3 && Id(a, 1) is { } v && a[2] is "land" or "hover" =>
                 (new FlightModeOrder(v, a[2] == "hover" ? FlightMode.Hover : FlightMode.Land) { Tick = c.Tick }, "mode " + a[2] + " issued"),
+            "fire" when a.Count == 4 && Id(a, 1) is { } v && Mode(a[3]) is { } mode =>
+                (new SetFireMode(v, a[2], mode) { Tick = c.Tick }, "fire " + a[3] + " issued"),
             "install" when a.Count == 4 && Id(a, 1) is { } v && c.Selected.Count > 0 =>
                 (new InstallComponent(v, a[2]) { Character = c.Selected[0], Item = a[3], Tick = c.Tick }, "install issued"),
             "install" when a.Count == 5 && a[4] == "ground" && Find(c, a) is { } v && Lying(c, v, a[3]) is { } lying =>
@@ -175,6 +179,43 @@ static class VehicleConsole
             : v.Definition.Powerless ? "powerless: no top speed as fitted" : "operable");
         return string.Join('\n', lines);
     }
+
+    /// <summary>
+    /// <c>weapons</c>: a line per weapon station, "gun op=c:3.1 mode=at-will worked=1 unpowered=0 target=c:5.1 ordered=- bears=1
+    /// angles=0.120,-0.030 shots=3,0" (- for nobody), then its ammo store's line (<see cref="Ammo"/>, or "no ammo store"); without stations that line, or "no weapon stations".
+    /// </summary>
+    static string Weapons(VehicleSnapshot v)
+    {
+        var stations = v.Definition.Stations;
+        if (stations.Count == 0 || v.Stations.Length != stations.Count) return Ammo(v) ?? "no weapon stations";
+
+        static string Who(CharacterId id) => id.IsNone ? "-" : $"c:{id.Slot}.{id.Generation}";
+        static int Flag(bool on) => on ? 1 : 0;
+        return string.Join('\n', stations.Select((station, i) =>
+        {
+            var s = v.Stations[i];
+            string angles = s.Angles.Length == 0 ? "-" : string.Join(',', s.Angles.Select(x => x.ToString("0.000", CultureInfo.InvariantCulture)));
+            string shots = s.Shots.Length == 0 ? "-" : string.Join(',', s.Shots);
+            return $"{station.Id} op={Who(s.Operator)} mode={ModeWord(s.Mode)} worked={Flag(s.Worked)} unpowered={Flag(s.Unpowered)} "
+                + $"target={Who(s.Target)} ordered={Who(s.Ordered)} bears={Flag(s.Bears)} angles={angles} shots={shots}";
+        }).Append(Ammo(v) ?? "no ammo store"));
+    }
+
+    /// <summary>
+    /// Its ammo store, "ammo 2 items 1100 rounds in 8x8" (null: none).
+    /// </summary>
+    static string? Ammo(VehicleSnapshot v) =>
+        v.Definition.AmmoGrid is { } grid && !v.Destroyed ? $"ammo {v.AmmoItems} items {v.AmmoRounds} rounds in {grid.Width}x{grid.Height}" : null;
+
+    static string ModeWord(FireMode mode) => mode switch { FireMode.Ordered => "ordered", FireMode.Hold => "hold", _ => "at-will" };
+
+    static FireMode? Mode(string word) => word switch
+    {
+        "at-will" => FireMode.AtWill,
+        "ordered" => FireMode.Ordered,
+        "hold" => FireMode.Hold,
+        _ => null,
+    };
 
     /// <summary>
     /// The id of the item of record <paramref name="record"/> lying nearest to <paramref name="v"/> (null: none lies anywhere).

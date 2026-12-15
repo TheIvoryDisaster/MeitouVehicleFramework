@@ -9,15 +9,17 @@ The framework has no vehicles of its own: it is the base that vehicle mods are b
 - Ground, water and air vehicles, each with its own physics, motorcycles that lean and fall among them, and walking machines on legs (experimental) that crush who gets under their feet and kick or trip over other vehicles
 - Move orders with pathfinding and convoys, or direct control with a held right button
 - Ground vehicles keep clear of each other: they keep behind, overtake, give way at crossings and steer round one standing in their way; parked close together they set off one at a time, and drivers slow for what would tip them over and keep off slopes they could roll on
-- Seats for drivers, passengers and turret gunners; seats can be given as jobs (Shift with a seat's row)
-- Turret mounts that take any turret as a part, and electricity: the engine's generator powers lamps, turrets and the buildings on a deck, at the cost of some drive power
+- Seats for drivers, passengers and gunners; seats can be given as jobs (Shift with a seat's row)
+- Weapon stations: mounts that take a gun or one of the game's turrets as a part and arms that carry several guns (turret-like, a mech's arm aiming at its elbow), worked by a gunner or the driver who has one target at a time, chosen among those its stations can reach, each with a fire mode from the vehicle's menu (at will, only when ordered, hold fire); an attack order to a gunner makes its target the station's; guns take their rounds from the vehicle's ammo store, one grid that every part with weapon mounts adds room to and that takes only ammunition
+- Guns aimed by the gunner's Turrets skill, Gatling guns that spin up, and shells for a mod's launchers that fly an arc and burst as small explosions, on roofs and walls too; buildings shelter whoever is inside or behind them
+- Electricity: the engine's generator powers lamps, weapons and the buildings on a deck, at the cost of some drive power
 - The injured and animals can be carried to a seat and driven away; closed seats keep the weather out
 - Decks and ramps that carry characters, other vehicles and buildings; chests, turrets, beds, chairs and lights built on a deck work under way
 - Cargo, and vehicles built from parts that are real items
 - Fuel that runs out: refuelled with the game's fuel cans by order or the Refuelling job (Shift with Refuel), from what the worker carries, the vehicle's storage or another vehicle near, a can poured by the litre and keeping what is left; tanks that keep their fuel when moved to another vehicle; transport tanks that workers refuel other vehicles from, and switches on each tank: whether the engine uses it, whether workers may take its fuel and whether they refuel it; a helicopter that runs dry comes down
 - A combat AI for crews: a vehicle attacked with no order of the player's left fights on its own and with the vehicles sent with it, keeping off their ways and never leaving its group; the player's order always comes first
 - Crashes, damage, repairs through the Engineer job, explosions and wrecks; some of a destroyed vehicle's light cargo survives, thrown out round the wreck
-- Synthesized engine sounds, lights, smoke, wakes, tyre tracks and walkers' footprints
+- Synthesized engine, gunshot, Gatling and rocket sounds, lights, smoke, wakes, tyre tracks and walkers' footprints
 
 ## Limitations of the preview
 - Vehicles are not part of the world yet: they come from the console (`vehicle-spawn`, with a mod's templates: `vehicle-spawn <vehicle>:<template>`; `vehicle-clone` copies one, `vehicle-template` refits one) or the debug menu (F10)

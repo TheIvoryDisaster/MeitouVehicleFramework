@@ -206,6 +206,29 @@ public class VehicleFittingTests
     }
 
     [Fact]
+    public void ASlotCanShapeAComponentByWhatElseIsInstalled()
+    {
+        var bare = new VehiclePart("box-alone.mesh");
+        var beside = new VehiclePart("box-beside-the-engine.mesh");
+        var chassis = Chassis() with
+        {
+            Slots =
+            [
+                TestVehicles.Slot("engine", "engine", Engine),
+                TestVehicles.Slot("bed", "bed") with
+                {
+                    Adapt = c => c with { Parts = [bare] },
+                    AdaptBeside = (c, installed) => installed.TryGetValue("engine", out var engine) && engine.Id == Engine.Id && c.Parts is { } parts && parts.Contains(bare) ? c with { Parts = [beside] } : c,
+                },
+            ],
+        };
+
+        Assert.Contains(beside, chassis.Stocked.With("bed", Box).Parts);
+        Assert.Contains(bare, chassis.Stocked.With("bed", Box).With("engine", null).Parts);
+        Assert.Same(Box, chassis.Stocked.With("bed", Box).Installed["bed"]);
+    }
+
+    [Fact]
     public void AComponentsSeatsComeAfterTheVehiclesOwnInTheSlotsOrder()
     {
         var chassis = Chassis() with

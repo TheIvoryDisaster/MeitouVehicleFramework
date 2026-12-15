@@ -10,7 +10,7 @@ namespace VehicleFramework.Display;
 /// <summary>
 /// The vehicles drawn each frame every part, wheel and ramp plate of each vehicle as moving meshes
 /// (<see cref="ModContext.Meshes"/>), its pose between the last two snapshots by the frame's alpha; its stowed cargo
-/// (<see cref="CargoDrawing"/>) and its seats' turrets (<see cref="TurretSeatDrawing"/>) with it; a broken one's engine burning
+/// (<see cref="CargoDrawing"/>) and its weapons (<see cref="WeaponDrawing"/>) with it; a broken one's engine burning
 /// (<see cref="WreckEffects"/>); dust kicked where a driven wheel spins or pulls away (<see cref="ModContext.GroundEffect"/>); the lit vehicles'
 /// lamps (<see cref="ModMeshes.Lamps"/>), their glass glowing at night. Display only.
 /// </summary>
@@ -88,7 +88,7 @@ sealed class VehicleDrawing(ModContext mod, EngineRevs revs)
     /// </summary>
     readonly Dictionary<VehicleId, double> _stillAt = [];
     readonly CargoDrawing _cargo = new(mod);
-    readonly TurretSeatDrawing _turrets = new(mod);
+    readonly WeaponDrawing _weapons = new(mod);
     readonly WreckEffects _wrecks = new(mod);
     readonly ExhaustEffects _exhaust = new(mod, revs);
     readonly WakeEffects _wakes = new(mod);
@@ -117,7 +117,7 @@ sealed class VehicleDrawing(ModContext mod, EngineRevs revs)
             Wash(frame, v, position, clock);
             Meshes(v);
             _cargo.Draw(frame.Snapshot, v, position, rotation);
-            _turrets.Draw(v, position, rotation);
+            _weapons.Draw(v, _before.GetValueOrDefault(v.Id), frame.Alpha, position, rotation, _seconds);
             _wrecks.Burn(v, position, rotation);
             // A wreck only burns: no exhaust, wake, foam or lamps (a sinking hull's foam rows showed through the water).
             if (v.Destroyed) continue;

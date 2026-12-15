@@ -41,12 +41,6 @@ public class ElectricsTests
         return who;
     }
 
-    static CarriedTurret? Turret(SimWorld sim, CharacterId who)
-    {
-        Assert.True(sim.World.Characters.TryResolveNext(who, out int slot));
-        return sim.World.Characters.Cold(slot)!.CarriedTurret;
-    }
-
     static void Leave(SimWorld sim, CharacterId who) => sim.InTick(world => Assert.True(sim.Vehicles.Unseat(world, who)));
 
     [Fact]
@@ -54,16 +48,22 @@ public class ElectricsTests
     {
         var (sim, car) = Armed(TestVehicles.Harpoon);
         using var _ = sim;
-        var seats = sim.Get(car).Definition.Seats;
+        Seated(sim, car, TestVehicles.Gunner1);
+        Seated(sim, car, TestVehicles.Gunner2);
+        var v = sim.Get(car);
+        var stations = v.Definition.Stations;
 
-        Assert.Equal("harpoon", seats[TestVehicles.Gunner1].Turret?.Building);
-        Assert.Equal(TestVehicles.HarpoonDraw, seats[TestVehicles.Gunner1].Turret?.Draw);
-        Assert.Null(seats[TestVehicles.Gunner2].Turret);
-        Assert.Null(sim.Get(car).Definition.Problem());
+        Assert.Equal("harpoon", stations[TestVehicles.Mount1].Building);
+        Assert.Equal(TestVehicles.HarpoonDraw, stations[TestVehicles.Mount1].Draw);
+        Assert.Equal(TestVehicles.Gunner1, stations[TestVehicles.Mount1].Seat);
+        Assert.Empty(stations[TestVehicles.Mount2].Weapons);
+        Assert.False(v.Mans(TestVehicles.Gunner2));
+        Assert.Null(v.Definition.Problem());
 
         sim.Fit(car, TestVehicles.GunSlot1, null);
 
-        Assert.Null(sim.Get(car).Definition.Seats[TestVehicles.Gunner1].Turret);
+        Assert.Empty(sim.Get(car).Definition.Stations[TestVehicles.Mount1].Weapons);
+        Assert.False(sim.Get(car).Mans(TestVehicles.Gunner1));
     }
 
     [Fact]
@@ -79,7 +79,7 @@ public class ElectricsTests
         var v = sim.Get(car);
         Assert.True(v.EngineOn);
         Assert.True(v.Mans(TestVehicles.Gunner1));
-        Assert.Equal("harpoon", Turret(sim, gunner)?.Building);
+        Assert.Equal(TestVehicles.Gunner1, Array.IndexOf(v.Riders, gunner));
         Assert.Equal(TestVehicles.HarpoonDraw, v.ElectricLoad);
         Assert.Equal(v.Definition.Power.Watts - TestVehicles.HarpoonDraw * v.Definition.Power.UnitWatts, v.Watts);
     }
@@ -117,17 +117,17 @@ public class ElectricsTests
 
         // By day the generator's four units take one turret of three, the first seat's.
         var v = sim.Get(car);
-        Assert.Equal([false, true], [v.Dead[TestVehicles.Gunner1], v.Dead[TestVehicles.Gunner2]]);
-        Assert.NotNull(Turret(sim, first));
-        Assert.Null(Turret(sim, second));
+        Assert.Equal([false, true], [v.Stations[TestVehicles.Mount1].Unpowered, v.Stations[TestVehicles.Mount2].Unpowered]);
+        Assert.True(v.Mans(TestVehicles.Gunner1));
         Assert.False(v.Mans(TestVehicles.Gunner2));
+        Assert.Equal([TestVehicles.Gunner1, TestVehicles.Gunner2], [Array.IndexOf(v.Riders, first), Array.IndexOf(v.Riders, second)]);
 
         // At night the lamps take two, which leaves neither turret its three.
         sim.World.GameHours = 24;
         sim.RunSeconds(1);
 
         Assert.False(v.LampsDead);
-        Assert.Equal([true, true], [v.Dead[TestVehicles.Gunner1], v.Dead[TestVehicles.Gunner2]]);
+        Assert.Equal([true, true], [v.Stations[TestVehicles.Mount1].Unpowered, v.Stations[TestVehicles.Mount2].Unpowered]);
         Assert.Equal(2 * TestVehicles.LampDraw, v.ElectricLoad);
         Assert.Equal(2 * TestVehicles.LampDraw + 2 * TestVehicles.HarpoonDraw, v.ElectricAsked);
         Assert.True(v.EngineOn);
@@ -138,15 +138,15 @@ public class ElectricsTests
     {
         var (sim, car) = Armed(TestVehicles.Harpoon, TestVehicles.Crossbow);
         using var _ = sim;
-        var gunner = Seated(sim, car, TestVehicles.Gunner1);
-        var archer = Seated(sim, car, TestVehicles.Gunner2);
+        Seated(sim, car, TestVehicles.Gunner1);
+        Seated(sim, car, TestVehicles.Gunner2);
         sim.RunSeconds(PastIdle);
 
         // Off, and no gunner starts it: the turret that draws is dead, the one that draws nothing is manned.
         var v = sim.Get(car);
         Assert.False(v.EngineOn);
-        Assert.Null(Turret(sim, gunner));
-        Assert.NotNull(Turret(sim, archer));
+        Assert.False(v.Mans(TestVehicles.Gunner1));
+        Assert.True(v.Mans(TestVehicles.Gunner2));
 
         var driver = Seated(sim, car, 0);
         sim.RunSeconds(3);
@@ -155,7 +155,7 @@ public class ElectricsTests
 
         Assert.True(v.Driver.IsNone);
         Assert.True(v.EngineOn);
-        Assert.NotNull(Turret(sim, gunner));
+        Assert.True(v.Mans(TestVehicles.Gunner1));
     }
 
     [Fact]

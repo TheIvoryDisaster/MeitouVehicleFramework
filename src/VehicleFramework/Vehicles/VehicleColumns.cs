@@ -460,12 +460,12 @@ internal sealed class VehicleColumns
     }
 
     /// <summary>
-    /// Whether a rider mans one of the vehicle's turret seats.
+    /// Whether somebody is at one of the vehicle's armed weapon stations.
     /// </summary>
     static bool Armed(Vehicle v)
     {
-        for (int s = 0; s < v.Riders.Length; s++)
-            if (v.Definition.Seats[s].Turret is not null && !v.Riders[s].IsNone) return true;
+        for (int i = 0; i < v.Stations.Length; i++)
+            if (v.Definition.Stations[i].Weapons.Count > 0 && VehicleWeapons.Seat(v, i) >= 0) return true;
 
         return false;
     }
@@ -1425,7 +1425,7 @@ internal sealed class VehicleColumns
     /// <summary>
     /// How many turrets a hull has (manned or not: what it can do, which does not change from one order to the next), and its class.
     /// </summary>
-    static int Guns(Vehicle v) => v.Definition.Seats.Count(s => s.Turret is not null);
+    static int Guns(Vehicle v) => v.Definition.Stations.Sum(s => s.Weapons.Count);
     static HullClass ClassOf(Vehicle v) => (v.Definition.Hull ?? new WaterHull()).Class;
 
     /// <summary>

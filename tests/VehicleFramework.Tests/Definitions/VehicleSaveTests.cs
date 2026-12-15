@@ -29,6 +29,8 @@ public class VehicleSaveTests
         Uses = ["tank"],
         Gives = ["rack"],
         Takes = ["rack", "tank"],
+        Weapons = new Dictionary<string, float[]> { ["rack/gun"] = [1, 2, 0.5f, -0.25f, 1, 3, 0.75f] },
+        WeaponTargets = new Dictionary<string, ulong[]> { ["rack/gun"] = [Rider.Value, 0] },
     };
 
     [Fact]
@@ -58,6 +60,8 @@ public class VehicleSaveTests
         Assert.Equal((saved.OwnFuel, saved.OwnCargo, (float?)null), (read.OwnFuel, read.OwnCargo, read.Fuel));
         Assert.Equal(saved.Uses, read.Uses);
         Assert.Equal(saved.Gives, read.Gives);
+        Assert.Equal(saved.Weapons!["rack/gun"], read.Weapons!["rack/gun"]);
+        Assert.Equal(saved.WeaponTargets!["rack/gun"], read.WeaponTargets!["rack/gun"]);
         Assert.Equal(saved.Takes, read.Takes);
     }
 

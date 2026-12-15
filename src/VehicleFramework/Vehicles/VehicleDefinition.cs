@@ -538,7 +538,7 @@ public sealed record SeatDefinition(Vector3 Position)
     public string? MovingClip { get; init; }
     /// <summary>
     /// Which way its rider faces, turned from straight ahead about the vehicle's up (radians; a bench along a side: a quarter turn).
-    /// A turret seat's rider too: give it the turret's yaw for a gunner who faces along the gun.
+    /// A gunner's too: give it its station's yaw for one who faces along the gun.
     /// </summary>
     public float Yaw { get; init; }
     /// <summary>
@@ -560,7 +560,7 @@ public sealed record SeatDefinition(Vector3 Position)
     /// </summary>
     public bool Sheltered { get => _sheltered ?? Secured; init => _sheltered = value; }
     /// <summary>
-    /// Whether an animal may have this seat: it gets in or is put in as anyone, but drives nothing and mans no turret from it. An open seat
+    /// Whether an animal may have this seat: it gets in or is put in as anyone, but drives nothing and works no weapon from it. An open seat
     /// takes one and a held one does not (not <see cref="Secured"/>), unless set.
     /// </summary>
     public bool Animals { get => _animals ?? !Secured; init => _animals = value; }
@@ -573,67 +573,10 @@ public sealed record SeatDefinition(Vector3 Position)
     /// </summary>
     public Vector3? Exit { get; init; }
     /// <summary>
-    /// The turret its rider mans (null: an ordinary seat). One with a <see cref="TurretSeat.Slot"/> is a mount: the vehicle's seat
-    /// has the turret installed there, and is an ordinary seat while the slot is empty.
-    /// </summary>
-    public TurretSeat? Turret { get; init; }
-    /// <summary>
     /// Whether its rider walks along on the ground at the seat's point instead of sitting: one who pushes a hand
     /// cart by its bar. It plays the game's gait for the vehicle's speed (no <see cref="Clip"/>), stands upright and is not the vehicle's load.
     /// </summary>
     public bool Walks { get; init; }
-}
-
-/// <summary>
-/// A turret a seat's rider mans: the BUILDING record whose <c>gun turret</c> it is, drawn and aimed from <paramref name="Position"/>
-/// of the vehicle's space facing <paramref name="Yaw"/> (radians from its forward toward +x). Not a building: no job takes it, only
-/// its seat's rider. One that draws electricity (<see cref="Draw"/>) is manned only while the vehicle supplies it
-/// (<see cref="VehicleElectrics"/>); without, its seat is an ordinary one.
-/// </summary>
-/// <param name="Building">The turret's BUILDING record id (its gun and its parts' meshes); empty for a mount (<see cref="Slot"/>),
-/// which takes it from what is installed.</param>
-/// <param name="Position">Where the turret stands, in the vehicle's space.</param>
-/// <param name="Yaw">The way it faces at rest.</param>
-public sealed record TurretSeat(string Building, Vector3 Position, float Yaw)
-{
-    /// <summary>
-    /// A mount (null: a fixed turret): the id of the slot of this seat's own component (<see cref="ComponentDefinition.Slots"/>)
-    /// whose installed turret (<see cref="ComponentDefinition.Turret"/>) stands here.
-    /// </summary>
-    public string? Slot { get; init; }
-    /// <summary>
-    /// The electricity it draws while it is manned, in the game's power units (a turret building's <c>power output</c>, positive; 0: none).
-    /// </summary>
-    public float Draw { get; init; }
-
-    /// <summary>
-    /// A mount at <paramref name="position"/> facing <paramref name="yaw"/> for the turret installed in <paramref name="slot"/> of
-    /// the seat's component.
-    /// </summary>
-    public static TurretSeat Mount(string slot, Vector3 position, float yaw) => new("", position, yaw) { Slot = slot };
-
-    /// <summary>
-    /// The prefix of a vehicle turret's key; no building id has it.
-    /// </summary>
-    const string Prefix = "vehicle-turret:";
-
-    /// <summary>
-    /// The turret key of seat <paramref name="seat"/> of vehicle <paramref name="vehicle"/> (the turrets' state and the drawn gun's joints).
-    /// </summary>
-    public static string Key(VehicleId vehicle, int seat) =>
-        Prefix + vehicle.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":"
-        + seat.ToString(System.Globalization.CultureInfo.InvariantCulture);
-
-    /// <summary>
-    /// Whether <paramref name="key"/> is a vehicle turret's.
-    /// </summary>
-    public static bool IsKey(string key) => key.StartsWith(Prefix, StringComparison.Ordinal);
-
-    /// <summary>
-    /// What is wrong with it, or null.
-    /// </summary>
-    internal string? Problem() =>
-        string.IsNullOrWhiteSpace(Building) && string.IsNullOrWhiteSpace(Slot) || !(Draw >= 0) ? "A turret seat needs its turret's building or its slot, and no negative draw." : null;
 }
 
 /// <summary>
@@ -683,6 +626,42 @@ public sealed record InventoryDefinition(int Width, int Height)
         : !(StackMult >= 1) || !float.IsFinite(StackMult) ? "An inventory's stack multiplier must be 1 or more."
         : Only is not null && Only.Any(string.IsNullOrWhiteSpace) ? "An inventory's accepted items need record ids."
         : null;
+}
+
+/// <summary>
+/// The room for ammunition a weapon attachment brings to its vehicle (<see cref="ComponentDefinition.AmmoStore"/>; a chassis' own stations',
+/// <see cref="VehicleDefinition.AmmoStore"/>): <paramref name="Width"/> by <paramref name="Height"/> cells. A vehicle's ammo store is one grid
+/// however many bring room to it (<see cref="VehicleDefinition.AmmoGrid"/>): as wide as the widest of them, their heights added.
+/// </summary>
+/// <param name="Width">Its width (cells).</param>
+/// <param name="Height">Its height (cells).</param>
+public sealed record AmmoStoreDefinition(int Width, int Height)
+{
+    /// <summary>
+    /// The widest and the highest one attachment's room is (cells): a grid that fits on a screen.
+    /// </summary>
+    public const int MostSide = 20;
+
+    /// <summary>
+    /// The room of what has weapon stations and says none of its own: 4 by 4 cells.
+    /// </summary>
+    public static AmmoStoreDefinition Default { get; } = new(4, 4);
+
+    /// <summary>
+    /// The room a definer with <paramref name="stations"/> brings: <paramref name="given"/>, else <see cref="Default"/> when it has stations,
+    /// else none.
+    /// </summary>
+    internal static AmmoStoreDefinition? Of(AmmoStoreDefinition? given, IReadOnlyList<WeaponStationDefinition> stations) =>
+        given ?? (stations.Count > 0 ? Default : null);
+
+    /// <summary>
+    /// <paramref name="a"/> and <paramref name="b"/> as one grid: as wide as the wider, their heights added (null: neither).
+    /// </summary>
+    internal static AmmoStoreDefinition? Join(AmmoStoreDefinition? a, AmmoStoreDefinition? b) =>
+        a is null ? b : b is null ? a : new AmmoStoreDefinition(Math.Max(a.Width, b.Width), a.Height + b.Height);
+
+    internal string? Problem() =>
+        Width is >= 1 and <= MostSide && Height is >= 1 and <= MostSide ? null : $"An ammo store is 1 to {MostSide} cells wide and high.";
 }
 
 /// <summary>
@@ -930,9 +909,23 @@ public sealed record ComponentDefinition(string Id)
     /// </summary>
     public float Burn { get; init; }
     /// <summary>
-    /// The turret it is (null: none): installed in a slot a seat's mount names (<see cref="TurretSeat.Slot"/>), that seat's rider mans it.
+    /// The weapon it is (null: none): installed in a slot a station's place names (<see cref="WeaponPlace.Slot"/>), it stands there.
     /// </summary>
-    public TurretGun? Turret { get; init; }
+    public WeaponDefinition? Weapon { get; init; }
+    /// <summary>
+    /// The weapon stations it adds, in the mount's space: a mount for a weapon and who works it (one of its own <see cref="Seats"/>, or the
+    /// driver), an arm that carries weapons.
+    /// </summary>
+    public IReadOnlyList<WeaponStationDefinition> Weapons { get; init; } = [];
+    /// <summary>
+    /// The room for ammunition it adds to the vehicle's ammo store (<see cref="VehicleDefinition.AmmoGrid"/>). Null: <see cref="AmmoStoreDefinition.Default"/>
+    /// when it has <see cref="Weapons"/>, none without; given to one without stations, it is a rack for ammunition.
+    /// </summary>
+    public AmmoStoreDefinition? AmmoStore { get; init; }
+    /// <summary>
+    /// The room it adds to the ammo store as installed (<see cref="AmmoStore"/> with its default; null: none).
+    /// </summary>
+    public AmmoStoreDefinition? AmmoRoom => AmmoStoreDefinition.Of(AmmoStore, Weapons);
     /// <summary>
     /// Whether it is armour: a vehicle with it installed is <see cref="VehicleDefinition.Armoured"/>. What it adds to the health is its
     /// <see cref="Apply"/>'s.
@@ -1000,11 +993,10 @@ public sealed record ComponentDefinition(string Id)
             return "A component's fuel, fuel cargo and burn cannot be negative.";
         if (Fuel > 0 && FuelCargo > 0) return "A tank holds regular fuel or transport fuel, not both.";
         if (Seats.Any(s => s.Driver)) return "A component's seat cannot be the driver's.";
-        if (Seats.Any(s => s.Turret is { } turret && turret.Problem() is not null || s.Walks && s.Turret is not null))
-            return "A turret seat needs its turret's building or its slot, no negative draw, and does not walk.";
-        if (Seats.Any(s => s.Turret is { Slot: { } mount } && Slots.All(own => own.Id != mount))) return "A turret mount's slot is one of its component's own.";
-        if (Turret is { } gun && (string.IsNullOrWhiteSpace(gun.Building) || !(gun.Draw >= 0))) return "A turret needs its building and no negative draw.";
+        if (Weapon?.Problem() is { } weaponProblem) return weaponProblem;
+        if (WeaponStationDefinition.Problem(Weapons, Seats, Slots) is { } stationProblem) return stationProblem;
         if (Inventory?.Problem() is { } inventoryProblem) return inventoryProblem;
+        if (AmmoStore?.Problem() is { } ammoProblem) return ammoProblem;
         if (Sound is { } sound && sound.Problem() is { } soundProblem) return soundProblem;
 
         return SlotsProblem();
@@ -1021,16 +1013,6 @@ public sealed record ComponentDefinition(string Id)
 
         return Slots.Select(s => s.Problem()).FirstOrDefault(p => p is not null);
     }
-}
-
-/// <summary>
-/// What makes a component a turret (<see cref="ComponentDefinition.Turret"/>): the BUILDING record whose <c>gun turret</c> it is
-/// and the electricity it draws while it is manned (<see cref="TurretSeat.Draw"/>).
-/// </summary>
-/// <param name="Building">The turret's BUILDING record id.</param>
-public sealed record TurretGun(string Building)
-{
-    public float Draw { get; init; }
 }
 
 /// <summary>
@@ -1122,10 +1104,16 @@ public sealed record SlotDefinition(string Id)
     /// <summary>
     /// The component as this vehicle has it (null: as it is): a shared component knows nothing of the vehicles it fits, so the slot
     /// gives it what it looks like here (<see cref="ComponentDefinition.Parts"/>) and where its seats are, each with its name and
-    /// its turret's place (<see cref="ComponentDefinition.Seats"/>, as many as it has). The vehicle is made with what this returns;
+    /// its weapons' stations (<see cref="ComponentDefinition.Seats"/>, <see cref="ComponentDefinition.Weapons"/>). The vehicle is made with what this returns;
     /// the component itself stays what is installed.
     /// </summary>
     public Func<ComponentDefinition, ComponentDefinition>? Adapt { get; init; }
+    /// <summary>
+    /// The component as this vehicle has it beside the rest of what is installed (null: as <see cref="Adapt"/> leaves it), given those by
+    /// slot id as installed: for a part whose shape here depends on another's (an arm held out as far as the legs fitted ask). After
+    /// <see cref="Adapt"/>, with the same reach.
+    /// </summary>
+    public Func<ComponentDefinition, IReadOnlyDictionary<string, ComponentDefinition>, ComponentDefinition>? AdaptBeside { get; init; }
     /// <summary>
     /// What a component here changes of this vehicle only (null: nothing), after the component's own <see cref="ComponentDefinition.Apply"/>:
     /// the wheel meshes a set of tyres gives this chassis, the box its rotor sweeps.
@@ -1208,8 +1196,13 @@ public sealed record SlotDefinition(string Id)
         Position = Place(seat.Position),
         Yaw = seat.Yaw + Yaw,
         Exit = seat.Exit is { } exit ? Place(exit) : null,
-        Turret = seat.Turret is { } turret ? turret with { Position = Place(turret.Position), Yaw = turret.Yaw + Yaw } : null,
     };
+
+    /// <summary>
+    /// A component's weapon station, from the mount's space into the vehicle's.
+    /// </summary>
+    internal WeaponStationDefinition Place(WeaponStationDefinition station) =>
+        Mount == Vector3.Zero && Rotation.IsIdentity ? station : station with { Position = Place(station.Position), Yaw = station.Yaw + Yaw };
 
     /// <summary>
     /// What is wrong with it, or null.
@@ -1233,7 +1226,8 @@ public sealed record SlotDefinition(string Id)
 }
 
 /// <summary>
-/// A destroyed vehicle's explosion (<see cref="VehicleBlasts"/>).
+/// A destroyed vehicle's explosion, or a shell's burst (<see cref="VehicleBlasts"/>, <see cref="ShellDefinition.Blast"/>). What it does at a distance
+/// is its share there (<see cref="Share"/>): the damage, the throw and the push are each scaled by it.
 /// </summary>
 public sealed record BlastDefinition
 {
@@ -1256,13 +1250,55 @@ public sealed record BlastDefinition
     /// </summary>
     public float Reach { get; init; } = 80;
     /// <summary>
-    /// The damage to a rider, or to a body at the blast's point (each times 0.5 to 1.5), and the body parts it is shared over.
+    /// The damage to a rider, or to a body at the blast's point (each times 1 ± <see cref="Variation"/>), and the body parts it is shared over
+    /// (with <see cref="Engulfs"/>, what each part takes).
     /// </summary>
     public float Blunt { get; init; } = 150;
     public float Cut { get; init; } = 50;
     public int Parts { get; init; } = 3;
     /// <summary>
-    /// The speed a rider is thrown at (units per second, times 0.7 to 1.3).
+    /// How far each kind of damage is rolled off its figure either way (a share: 0.5 is 0.5 to 1.5 times it).
+    /// </summary>
+    public float Variation { get; init; } = 0.5f;
+    /// <summary>
+    /// Whether it strikes every body part with its whole <see cref="Cut"/> and <see cref="Blunt"/>, each part through the armour that covers it
+    /// and the character's toughness as a bolt's hit goes; else it shares them over <see cref="Parts"/> parts chosen as a blow chooses them,
+    /// bare of armour and toughness (a vehicle's explosion, as ever).
+    /// </summary>
+    public bool Engulfs { get; init; }
+    /// <summary>
+    /// Its profile over its <see cref="Reach"/>: the share of the reach within which it is felt whole, and its share at the reach itself
+    /// (<see cref="Share"/>). Both 0: (1 - d / reach)², a vehicle's explosion as ever.
+    /// </summary>
+    public float Core { get; init; }
+    public float Edge { get; init; }
+    /// <summary>
+    /// The least share that knocks a bystander out (and so throws it, <see cref="Fling"/>); one further out is only hurt, and thrown only if that
+    /// downs it. 0: everyone it reaches.
+    /// </summary>
+    public float KnockOutShare { get; init; }
+
+    /// <summary>
+    /// Its share at <paramref name="distance"/> (units) from its point: 1 within <see cref="Core"/> of its reach, falling as a square to
+    /// <see cref="Edge"/> at the reach, nothing beyond.
+    /// </summary>
+    public float Share(float distance)
+    {
+        float x = distance / Reach;
+        if (!(x < 1)) return 0;
+        if (x <= Core) return 1;
+
+        float left = (1 - x) / (1 - Core);
+        return Edge + (1 - Edge) * left * left;
+    }
+
+    internal string? Problem() =>
+        Reach > 0 && Core is >= 0 and < 1 && Edge is >= 0 and <= 1 && Variation is >= 0 and < 1 && KnockOutShare is >= 0 and <= 1
+            && float.IsFinite(Blunt + Cut + Fling + Damage + Impulse) && Blunt >= 0 && Cut >= 0 && Fling >= 0
+            ? null
+            : "A blast needs a reach, a core and a variation under 1, an edge and a knock-out share of 0 to 1, and no negative damage or fling.";
+    /// <summary>
+    /// The speed a rider is thrown at (units per second, times 0.7 to 1.3), and one at the point (by its share further out).
     /// </summary>
     public float Fling { get; init; } = 90;
     /// <summary>
@@ -1727,6 +1763,26 @@ public sealed record VehicleDefinition(string Id)
     /// </summary>
     public IReadOnlyList<SeatDefinition> Seats { get; init; } = [];
     /// <summary>
+    /// Its own weapon stations (its components add theirs, <see cref="ComponentDefinition.Weapons"/>): each a mount for a weapon or an arm
+    /// that carries some, worked by one of its seats' riders or its driver. As it has them now: <see cref="Stations"/>.
+    /// </summary>
+    public IReadOnlyList<WeaponStationDefinition> Weapons { get; init; } = [];
+    /// <summary>
+    /// The room for ammunition of its own (null: <see cref="AmmoStoreDefinition.Default"/> when it has <see cref="Weapons"/> of its own, none
+    /// without). With its components' (<see cref="ComponentDefinition.AmmoStore"/>): <see cref="AmmoGrid"/>.
+    /// </summary>
+    public AmmoStoreDefinition? AmmoStore { get; init; }
+    /// <summary>
+    /// Its ammo store as fitted (null: none): one grid of its own room and that of every installed component that brings some, as wide as
+    /// the widest and their heights added (<see cref="AmmoStoreDefinition.Join"/>). Its weapons take their ammunition from it alone, and it
+    /// takes nothing but ammunition.
+    /// </summary>
+    public AmmoStoreDefinition? AmmoGrid => Plain is null ? AmmoStoreDefinition.Of(AmmoStore, Weapons) : FittedAmmo;
+    /// <summary>
+    /// <see cref="AmmoGrid"/> of a definition made with its components (<see cref="WithInstalled"/>).
+    /// </summary>
+    AmmoStoreDefinition? FittedAmmo { get; init; }
+    /// <summary>
     /// The drive power. An engine's watts here are the chassis' own (0 for one whose engines are components: theirs are added).
     /// </summary>
     public VehiclePower Power { get; init; } = new();
@@ -1947,6 +2003,11 @@ public sealed record VehicleDefinition(string Id)
     /// </summary>
     public IReadOnlyList<VehiclePart> ComponentParts { get; init; } = [];
     /// <summary>
+    /// Its weapon stations as it has them now (<see cref="WithInstalled"/>): its own (<see cref="Weapons"/>) and its components', each
+    /// with the weapons that stand on it.
+    /// </summary>
+    public IReadOnlyList<WeaponStation> Stations { get; init; } = [];
+    /// <summary>
     /// What a blast throws of the installed components: <see cref="ComponentParts"/>, and the own mesh of each one that is not
     /// drawn at its mount, from there.
     /// </summary>
@@ -2051,6 +2112,13 @@ public sealed record VehicleDefinition(string Id)
     }
 
     /// <summary>
+    /// What the template <paramref name="name"/> puts into a spawned vehicle's storage (<see cref="VehicleTemplate.Cargo"/>); nothing for a
+    /// built-in one or no such template.
+    /// </summary>
+    public IReadOnlyDictionary<string, int> TemplateCargo(string name) =>
+        Bare.Templates.FirstOrDefault(t => t.Name.Equals(name, StringComparison.OrdinalIgnoreCase))?.Cargo ?? new Dictionary<string, int>();
+
+    /// <summary>
     /// What is wrong with the mod's templates, or null: each named as a template may be, unique and none of the built-in names, and each a
     /// fit that can be built, the slots taking every component it names.
     /// </summary>
@@ -2061,6 +2129,9 @@ public sealed record VehicleDefinition(string Id)
             if (!VehicleTemplate.Named(template.Name)) return $"The template '{template.Name}' needs a name of letters, digits, dashes and underscores.";
             if (TemplateNames.Count(n => n.Equals(template.Name, StringComparison.OrdinalIgnoreCase)) != 1)
                 return $"The template '{template.Name}' has a name another template has.";
+
+            if (template.Cargo.Any(c => string.IsNullOrWhiteSpace(c.Key) || c.Value < 1))
+                return $"Template '{template.Name}': its cargo needs an item and a count of 1 or more.";
 
             var kept = Kept(template.Components).Kept;
             if (template.Components.FirstOrDefault(c => !(kept.TryGetValue(c.Key, out var has) && has.Id == c.Value.Id)) is { Key: not null } refused)
@@ -2086,10 +2157,10 @@ public sealed record VehicleDefinition(string Id)
     /// The definition as a vehicle has it: made from the mod's (<see cref="Bare"/>) with the component of each slot in
     /// <paramref name="installed"/> (by slot id; a slot not named, or named with what it does not take: empty; what is kept is
     /// <see cref="Kept"/>'s). First what the components are (each tuned by its fittings, <see cref="ComponentDefinition.Tune"/>, and
-    /// as its slot has it, <see cref="SlotDefinition.Adapt"/>), the slots in their order: their weights
+    /// as its slot has it, <see cref="SlotDefinition.Adapt"/> and <see cref="SlotDefinition.AdaptBeside"/>), the slots in their order: their weights
     /// added to the mass, their <see cref="ComponentDefinition.Watts"/> to the power, their <see cref="ComponentDefinition.Fuel"/> and
     /// <see cref="ComponentDefinition.Burn"/> to the tanks and the burn, the most powerful one's engine sound, their
-    /// seats after the vehicle's own, their meshes at the mounts, and the first inventory instead of the vehicle's. Then what
+    /// seats after the vehicle's own, their meshes at the mounts, the first inventory instead of the vehicle's and their ammo stores joined to its own. Then what
     /// they do, again in the slots' order: each component's <see cref="ComponentDefinition.Apply"/> and its slot's
     /// <see cref="SlotDefinition.Fit"/> and its fittings' <see cref="ComponentDefinition.Apply"/>, or an empty slot's
     /// <see cref="SlotDefinition.Empty"/>. Last the top speed
@@ -2104,6 +2175,8 @@ public sealed record VehicleDefinition(string Id)
         var missing = new List<SlotDefinition>();
         var drawn = new List<VehiclePart>();
         var debris = new List<VehiclePart>();
+        var stations = bare.Weapons.Select(w => Stationed(w, "", 0, kept)).ToList();
+        var ammo = AmmoStoreDefinition.Of(bare.AmmoStore, bare.Weapons);
         bool grid = false;
         float loudest = -1;
         foreach (var slot in bare.Slots)
@@ -2115,7 +2188,9 @@ public sealed record VehicleDefinition(string Id)
             }
 
             var tuned = Tuned(slot, given, kept);
-            var component = made[slot.Id] = slot.Adapt?.Invoke(tuned) ?? tuned;
+            var adapted = slot.Adapt?.Invoke(tuned) ?? tuned;
+            var component = made[slot.Id] = slot.AdaptBeside?.Invoke(adapted, kept) ?? adapted;
+            stations.AddRange(component.Weapons.Select(w => Stationed(slot.Place(w), slot.Id, d.Seats.Count, kept)));
             bool heard = component.Sound is not null && component.Watts > loudest;
             if (heard) loudest = component.Watts;
             VehiclePart[] own = component.Mesh is { } mesh ? [slot.Place(new VehiclePart(mesh))] : [];
@@ -2124,7 +2199,7 @@ public sealed record VehicleDefinition(string Id)
             debris.AddRange(slot.Draws ? parts : own);
             d = d with
             {
-                Seats = [.. d.Seats, .. component.Seats.Select(seat => slot.Place(Mounted(slot, seat, kept)))],
+                Seats = [.. d.Seats, .. component.Seats.Select(slot.Place)],
                 Parts = [.. d.Parts, .. parts],
                 Inventory = grid ? d.Inventory : component.Inventory ?? bare.Inventory,
                 Mass = d.Mass + component.Weight,
@@ -2145,6 +2220,7 @@ public sealed record VehicleDefinition(string Id)
                 Armoured = d.Armoured || component.Armour,
             };
             grid |= component.Inventory is not null;
+            ammo = AmmoStoreDefinition.Join(ammo, component.AmmoRoom);
         }
 
         foreach (var slot in bare.Slots)
@@ -2164,24 +2240,31 @@ public sealed record VehicleDefinition(string Id)
         return d with
         {
             TopSpeed = TopSpeeds.Of(d), Installed = kept, Fittings = fittings, Missing = missing, ComponentParts = drawn, Debris = debris, Plain = bare,
+            Stations = stations, FittedAmmo = ammo,
         };
     }
 
     /// <summary>
-    /// <paramref name="seat"/> of the component in <paramref name="slot"/> with the turret its mount has (<see cref="TurretSeat.Slot"/>):
-    /// the one installed in that slot of the component among <paramref name="kept"/>, or none (an ordinary seat) while it is empty
-    /// or holds no turret. A seat without a mount stays as it is.
+    /// <paramref name="station"/> (in the vehicle's space) as the vehicle has it: its id after <paramref name="host"/> (the slot of the
+    /// component that brings it; empty: the vehicle's own), its operator's seat counted from <paramref name="firstSeat"/> (that
+    /// component's first seat among the vehicle's), and on each place the weapon built in or installed among <paramref name="kept"/> in
+    /// the place's slot. One of the game's turrets stands only on a plain mount: on a station's own carriage it is left out.
     /// </summary>
-    static SeatDefinition Mounted(SlotDefinition slot, SeatDefinition seat, IReadOnlyDictionary<string, ComponentDefinition> kept)
+    static WeaponStation Stationed(WeaponStationDefinition station, string host, int firstSeat, IReadOnlyDictionary<string, ComponentDefinition> kept)
     {
-        if (seat.Turret is not { Slot: { } mount } turret) return seat;
-
-        return seat with
+        var weapons = new List<MountedWeapon>();
+        for (int i = 0; i < station.Places.Count; i++)
         {
-            Turret = kept.GetValueOrDefault(SlotDefinition.FittedId(slot.Id, mount))?.Turret is { } gun
-                ? turret with { Building = gun.Building, Draw = gun.Draw }
-                : null,
-        };
+            var place = station.Places[i];
+            string slot = place.Slot is null ? "" : host.Length > 0 ? SlotDefinition.FittedId(host, place.Slot) : place.Slot;
+            var weapon = place.Weapon ?? (slot.Length > 0 ? kept.GetValueOrDefault(slot)?.Weapon : null);
+            if (weapon is null || weapon.Building is not null && station.Carriage is not null) continue;
+
+            weapons.Add(new MountedWeapon(weapon, place, i, slot));
+        }
+
+        string id = host.Length > 0 ? SlotDefinition.FittedId(host, station.Id) : station.Id;
+        return new WeaponStation(id, station, station.Operator.IsDriver ? -1 : firstSeat + station.Operator.SeatIndex, weapons);
     }
 
     /// <summary>
@@ -2238,6 +2321,19 @@ public sealed record VehicleDefinition(string Id)
     /// </summary>
     public string SeatName(int seat) =>
         Seats[seat].Name is { Length: > 0 } name ? Text(name) : Texts.Tr("Seat {1}", seat + 1);
+
+    /// <summary>
+    /// The name of weapon station <paramref name="station"/> (of <see cref="Stations"/>) in the player's language: its own, else its
+    /// operator's seat's (the driver's for a driver's station), else its id.
+    /// </summary>
+    public string StationName(int station)
+    {
+        var s = Stations[station];
+        int seat = s.Seat >= 0 ? s.Seat : DriverSeat;
+        if (s.Definition.Name is { Length: > 0 } name) return Text(name);
+
+        return seat >= 0 && seat < Seats.Count ? SeatName(seat) : s.Id;
+    }
 
     /// <summary>
     /// Whether whoever has <paramref name="seat"/> drives: the driver's seat, and with a driver who walks every other walking seat too
@@ -2396,6 +2492,7 @@ public sealed record VehicleDefinition(string Id)
     string? EquipmentProblem()
     {
         if (Inventory?.Problem() is { } inventoryProblem) return inventoryProblem;
+        if (AmmoStore?.Problem() is { } ammoProblem) return ammoProblem;
         if (!(DesignLoad >= 0)) return "The design load cannot be negative.";
         if (!(FuelCapacity >= 0) || !float.IsFinite(FuelCapacity) || !(FuelCargoCapacity >= 0) || !float.IsFinite(FuelCargoCapacity) || !(Burn >= 0)
             || !float.IsFinite(Burn))
@@ -2409,12 +2506,8 @@ public sealed record VehicleDefinition(string Id)
         if (Smoke is { } s && !(s.IdleSize > 0 && s.FullSize > 0 && s.Idle is >= 0 and <= 1 && s.Puff >= 0
                 && s.Tint.X is >= 0 and <= 4 && s.Tint.Y is >= 0 and <= 4 && s.Tint.Z is >= 0 and <= 4))
             return "An exhaust smoke needs positive sizes, an idle density from 0 to 1, a puff of 0 or more and a tint from 0 to 4.";
-        // A component's mount has its turret by now (Mounted), or none: one left without a building is the chassis' own.
-        if (Seats.Any(seat => seat.Turret is { } turret && (string.IsNullOrWhiteSpace(turret.Building) || !(turret.Draw >= 0))))
-            return "A turret seat needs its turret's building and no negative draw; only a component's seat is a mount.";
-        if (Seats.Any(seat => seat.Walks && seat.Turret is not null)) return "A walking seat has no turret.";
 
-        return null;
+        return WeaponStationDefinition.Problem(Bare.Weapons, Bare.Seats, Bare.Slots);
     }
 
     /// <summary>

@@ -10,7 +10,7 @@ public class OneShotSynthTests
     public static TheoryData<string, int, float> Sounds()
     {
         var data = new TheoryData<string, int, float>();
-        foreach (string name in new[] { "break", "explosion" })
+        foreach (string name in new[] { "break", "explosion", "gunshot", "rocket", "load" })
             foreach (var (seed, size) in new[] { (1, 1f), (7, 0.5f), (42, 3f), (-5, 8f) })
                 data.Add(name, seed, size);
 
@@ -20,6 +20,10 @@ public class OneShotSynthTests
     static (Action<Span<float>> Read, float Seconds) Make(string name, int seed, float size)
     {
         if (name == "break") return (new BreakSynth(Sound.Rate, seed, size).Read, BreakSynth.Seconds);
+        // A gunshot's size is its calibre.
+        if (name == "gunshot") return (new GunShotSynth(Sound.Rate, seed, size).Read, GunShotSynth.Lasts(size));
+        if (name == "rocket") return (new WhooshSynth(Sound.Rate, seed, size).Read, WhooshSynth.Lasts(size));
+        if (name == "load") return (new LoadSynth(Sound.Rate, seed, size).Read, LoadSynth.Lasts(size));
 
         return (new ExplosionSynth(Sound.Rate, seed, size).Read, ExplosionSynth.Seconds);
     }
@@ -46,6 +50,8 @@ public class OneShotSynthTests
     [Theory]
     [InlineData("break")]
     [InlineData("explosion")]
+    [InlineData("gunshot")]
+    [InlineData("rocket")]
     public void TheSameSeedGivesTheSameSoundAndAnotherSeedAnotherOne(string name)
     {
         Assert.Equal(Play(name, 3, 1), Play(name, 3, 1));
@@ -55,6 +61,8 @@ public class OneShotSynthTests
     [Theory]
     [InlineData("break")]
     [InlineData("explosion")]
+    [InlineData("gunshot")]
+    [InlineData("rocket")]
     public void ReadingInOddBlocksGivesTheSameSamples(string name)
     {
         Assert.Equal(Play(name, 5, 1, block: 1 << 20), Play(name, 5, 1, block: OddBlock));

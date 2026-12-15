@@ -23,27 +23,33 @@ sealed class SimWorld : IDisposable
     readonly SerialSteps _serial = new();
     public VehicleSystem Vehicles { get; }
     public FlatGround Walk { get; }
+    /// <summary>
+    /// What the vehicles' scene and the shells' buildings are read from: a test puts its buildings up here.
+    /// </summary>
+    public TerrainEnvironment Environment { get; }
 
     /// <summary>
     /// A new world, or one loaded from <paramref name="save"/> (what <see cref="Save"/> wrote).
     /// </summary>
     public SimWorld(IReadOnlyList<IVehicleListener>? listeners = null, IReadOnlyDictionary<string, VehicleDefinition>? definitions = null, float? lakeBed = null,
-        byte[]? save = null, bool carrying = false)
+        byte[]? save = null, bool carrying = false, bool combat = false)
     {
         definitions ??= TestVehicles.All;
         foreach (var d in definitions.Values) Assert.Null(d.Problem());
 
         Walk = new FlatGround(Ground, lakeBed);
+        Environment = new TerrainEnvironment(Walk);
         // The crash rolls' purpose is the mod's own in the game: any one does here.
-        Vehicles = new VehicleSystem(definitions, new TerrainEnvironment(Walk), null, synchronousPaths: true, data: null, RngPurpose.Spawn, listeners,
+        Vehicles = new VehicleSystem(definitions, Environment, null, synchronousPaths: true, data: null, RngPurpose.Spawn, listeners,
             TestVehicles.Components, items: Records(definitions.Values.SelectMany(d => d.Slots).Select(s => s.Stock).OfType<ComponentDefinition>()
                 .Concat(TestVehicles.Components.Values)));
         var movement = new MovementSystem(new PathService(Walk, synchronous: true));
-        // The game's carrying only where a test asks for it (a body put in a seat).
-        Meitou.Simulation.ITickSystem[] systems = carrying
-            ? [new Meitou.Simulation.Player.PlayerSystem(), _serial, movement, new Meitou.Simulation.Carrying.CarrySystem(Meitou.Data.Gameplay.GameConstants.Default, Meitou.Simulation.Bodies.BodyOptions.Default), Vehicles]
-            : [new Meitou.Simulation.Player.PlayerSystem(), _serial, movement, Vehicles];
-        World = new World(new WorldSettings { Threads = 1, PublishSnapshots = false }, Walk, systems);
+        // The game's carrying and combat only where a test asks for them (a body put in a seat, a weapon that shoots).
+        List<Meitou.Simulation.ITickSystem> systems = [new Meitou.Simulation.Player.PlayerSystem(), _serial, movement];
+        if (carrying) systems.Add(new Meitou.Simulation.Carrying.CarrySystem(Meitou.Data.Gameplay.GameConstants.Default, Meitou.Simulation.Bodies.BodyOptions.Default));
+        if (combat) systems.Add(Combat());
+        systems.Add(Vehicles);
+        World = new World(new WorldSettings { Threads = 1, PublishSnapshots = false }, Walk, [.. systems]);
         if (save is not null)
         {
             using var stream = new MemoryStream(save);
@@ -52,6 +58,13 @@ sealed class SimWorld : IDisposable
 
         World.TellReady(fromSave: save is not null);
     }
+
+    /// <summary>
+    /// The game's combat with the base game's constants and no techniques: shots and their flight, no melee.
+    /// </summary>
+    static Meitou.Simulation.Combat.CombatSystem Combat() =>
+        new([], Meitou.Data.Gameplay.Combat.CombatConstants.BaseGame, Meitou.Data.Gameplay.GameConstants.Default,
+            Meitou.Simulation.Bodies.BodyOptions.Default, new Meitou.Data.Gameplay.AnimationLengths());
 
     /// <summary>
     /// An item factory over an ITEM record for each of <paramref name="components"/>, with the fields the framework's data phase gives it

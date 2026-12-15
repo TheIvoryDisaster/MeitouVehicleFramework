@@ -29,7 +29,7 @@ public class ComponentTextsTests
     }
 
     [Fact]
-    public void APartsFiguresAreItsPowerSeatsTurretsStorageThenTheModsDetails()
+    public void APartsFiguresAreItsPowerSeatsTurretsStorageAmmoStoreThenTheModsDetails()
     {
         var engine = new ComponentDefinition("e") { Kind = "engine", Watts = 30000, Details = [new("Health", "+20%"), new("Engine power cost", Watts: 30000)] };
         var figures = ComponentTexts.Figures(engine).ToList();
@@ -41,9 +41,13 @@ public class ComponentTextsTests
         var gun = new ComponentDefinition("g")
         {
             Kind = "bay", Inventory = new InventoryDefinition(4, 6),
-            Seats = [new SeatDefinition(default), new SeatDefinition(default) { Turret = new TurretSeat("t", default, 0) }],
+            Seats = [new SeatDefinition(default), new SeatDefinition(default)],
+            Slots = [new SlotDefinition("gun") { Kind = "turret" }],
+            Weapons = [WeaponStationDefinition.Mount("mount", "gun", default, 0, WeaponOperator.Seat(1))],
         };
-        Assert.Equal(["1", "1", "4 x 6"], ComponentTexts.Figures(gun).Select(f => f.Value));
+        // Its stations bring the default ammo store, or the one it says.
+        Assert.Equal(["1", "1", "4 x 6", "4 x 4"], ComponentTexts.Figures(gun).Select(f => f.Value));
+        Assert.Equal(("Ammo store", "8 x 6"), ComponentTexts.Figures(gun with { AmmoStore = new AmmoStoreDefinition(8, 6) }).Last());
         Assert.Empty(ComponentTexts.Figures(new ComponentDefinition("plain") { Kind = "cover" }));
     }
 }

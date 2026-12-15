@@ -44,3 +44,18 @@ public interface IRotorVoice : ISampleStream
     /// </summary>
     float Lift { set; }
 }
+
+/// <summary>
+/// A spinning weapon's sound a mod makes itself (<see cref="Vehicles.SpinSoundDefinition.Voice"/>); threads as <see cref="IEngineVoice"/>.
+/// </summary>
+public interface ISpinVoice : ISampleStream
+{
+    /// <summary>
+    /// Its spin now, 0 (standing) to 1 (full).
+    /// </summary>
+    float Spin { set; }
+    /// <summary>
+    /// The shots a second it fires now (0: it does not fire).
+    /// </summary>
+    float Rate { set; }
+}

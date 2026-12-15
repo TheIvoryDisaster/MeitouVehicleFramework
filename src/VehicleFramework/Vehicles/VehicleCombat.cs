@@ -706,6 +706,18 @@ internal sealed class VehicleCombat(VehicleSystem vehicles)
     }
 
     /// <summary>
+    /// The furthest the stations worked from <paramref name="seat"/> reach now (0: none).
+    /// </summary>
+    static float Reach(Vehicle v, int seat)
+    {
+        float most = 0;
+        for (int i = 0; i < v.Stations.Length; i++)
+            if (VehicleWeapons.Works(v, i) && VehicleWeapons.Seat(v, i) == seat) most = MathF.Max(most, v.Stations[i].Range);
+
+        return most;
+    }
+
+    /// <summary>
     /// With nobody able at the controls in a fight, an able rider takes them: the driver's seat swaps riders with it (one down there goes to its
     /// seat), or it moves there when the seat is empty. One who mans no turret is taken first, else the gunner whose turret reaches least; the
     /// lowest seat on a tie. Not for a walking driver's seat (a team's puller). Whether one took over.
@@ -716,7 +728,6 @@ internal sealed class VehicleCombat(VehicleSystem vehicles)
         if (seat < 0 || v.Definition.Seats[seat].Walks || !v.Driver.IsNone) return false;
 
         var table = world.Characters;
-        var guns = world.SystemOf<Meitou.Simulation.Combat.CombatSystem>()?.TurretGuns;
         int best = -1;
         float bestCost = float.MaxValue;
         for (int s = 0; s < v.Riders.Length; s++)
@@ -728,7 +739,7 @@ internal sealed class VehicleCombat(VehicleSystem vehicles)
             }
 
             // A gunner costs what its turret reaches.
-            float cost = !v.Mans(s) ? 0 : v.Definition.Seats[s].Turret is { } turret && guns?.Get(turret.Building) is { } gun ? gun.Gun.Range : 1;
+            float cost = !v.Mans(s) ? 0 : MathF.Max(1, Reach(v, s));
             if (cost < bestCost) (best, bestCost) = (s, cost);
         }
 

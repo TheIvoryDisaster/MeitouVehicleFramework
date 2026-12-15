@@ -84,10 +84,17 @@ internal sealed class Vehicle(VehicleId id, VehicleDefinition definition, BodyHa
     /// </summary>
     public bool[] Passive { get; private set; } = new bool[definition.Seats.Count];
     /// <summary>
-    /// The seats whose turret asks for electricity and gets none (<see cref="VehicleElectrics"/>, found again every tick): not
-    /// manned, the seat an ordinary one meanwhile. Not saved.
+    /// Its weapon stations' states, in the order of the definition's <see cref="VehicleDefinition.Stations"/> (<see cref="VehicleWeapons"/>).
     /// </summary>
-    public bool[] Dead { get; private set; } = new bool[definition.Seats.Count];
+    public StationState[] Stations { get; set; } = VehicleWeapons.Refit([], null, definition);
+    /// <summary>
+    /// The last alerts of stations a refit took away, whose shooters leave those targets' engaged lists at the next step. Not saved.
+    /// </summary>
+    public List<(CharacterId Target, CharacterId By)> Unalerted { get; } = [];
+    /// <summary>
+    /// The targets of its stations a save named, by lasting id (<see cref="VehicleWeapons.Targets"/>), given to them at its first step.
+    /// </summary>
+    public Dictionary<string, ulong[]>? TargetsWaiting { get; set; }
     /// <summary>
     /// The seats whose rider has the framework's weather immunity now (<see cref="VehicleShelter"/>). Not saved: given again after a load.
     /// </summary>
@@ -102,6 +109,11 @@ internal sealed class Vehicle(VehicleId id, VehicleDefinition definition, BodyHa
     /// </summary>
     public Items.Inventory? Inventory => Inventories.Length > 0 ? Inventories[0] : null;
     /// <summary>
+    /// Its ammo store (<see cref="VehicleAmmo"/>, its size <see cref="VehicleDefinition.AmmoGrid"/>; null: none): where its weapons take their
+    /// ammunition from. Its items are saved with it.
+    /// </summary>
+    public Items.Inventory? AmmoStore { get; set; } = VehicleAmmo.Make(definition.AmmoGrid);
+    /// <summary>
     /// Its installed components, as items: one section per slot, named by the slot's id (<see cref="VehicleComponents"/>). What
     /// is in it is what is installed; saved with it. A wreck keeps what it was destroyed with.
     /// </summary>
@@ -109,7 +121,7 @@ internal sealed class Vehicle(VehicleId id, VehicleDefinition definition, BodyHa
 
     /// <summary>
     /// Takes <paramref name="next"/> as its definition (other components), its seats' arrays sized to it (riders of seats past its count must
-    /// have left them); the inventory is the caller's (<see cref="VehicleInventories.Refit"/>). Another number of wheels (a component
+    /// have left them); the inventory and the ammo store are the caller's (<see cref="VehicleInventories.Refit"/>, <see cref="VehicleAmmo.Refit"/>). Another number of wheels (a component
     /// that replaces them, a slot left empty) starts each at its rest. A tank's fuel goes with its item; the chassis' own keeps what it still holds.
     /// </summary>
     internal void Redefine(VehicleDefinition next)
@@ -117,14 +129,14 @@ internal sealed class Vehicle(VehicleId id, VehicleDefinition definition, BodyHa
         int keep = Math.Min(Riders.Length, next.Seats.Count);
         var riders = Enumerable.Repeat(CharacterId.None, next.Seats.Count).ToArray();
         var seated = new long[next.Seats.Count];
-        bool[] passive = new bool[next.Seats.Count], sheltering = new bool[next.Seats.Count], dead = new bool[next.Seats.Count];
+        bool[] passive = new bool[next.Seats.Count], sheltering = new bool[next.Seats.Count];
         Array.Copy(Riders, riders, keep);
         Array.Copy(SeatedAt, seated, keep);
         Array.Copy(Passive, passive, keep);
         Array.Copy(Sheltering, sheltering, keep);
-        Array.Copy(Dead, dead, keep);
         var kept = Definition.FuelSlots.ToList();
-        (Definition, Riders, SeatedAt, Passive, Sheltering, Dead) = (next, riders, seated, passive, sheltering, dead);
+        Stations = VehicleWeapons.Refit(Stations, Definition, next, Unalerted);
+        (Definition, Riders, SeatedAt, Passive, Sheltering) = (next, riders, seated, passive, sheltering);
         OwnFuel = MathF.Min(OwnFuel, FuelTanks.Own(next, FuelPool.Tanks));
         OwnCargo = MathF.Min(OwnCargo, FuelTanks.Own(next, FuelPool.Cargo));
         // A tank kept keeps its switches; one put in (or another in its place) has them as its component says.
@@ -480,11 +492,18 @@ internal sealed class Vehicle(VehicleId id, VehicleDefinition definition, BodyHa
     }
 
     /// <summary>
-    /// Whether the rider of <paramref name="seat"/> mans a turret there now: the seat has one, its rider acts
-    /// (not <see cref="Passive"/>) and the turret has the electricity it draws (not <see cref="Dead"/>).
+    /// Whether the rider of <paramref name="seat"/> works a weapon station now (<see cref="VehicleWeapons.Works"/>): one with a weapon
+    /// and its electricity, its operator this seat's rider (a driver's station: whoever drives), acting there (not <see cref="Passive"/>).
     /// </summary>
-    public bool Mans(int seat) =>
-        seat >= 0 && seat < Riders.Length && Definition.Seats[seat].Turret is not null && !Riders[seat].IsNone && !Passive[seat] && !Dead[seat];
+    public bool Mans(int seat)
+    {
+        if (seat < 0 || seat >= Riders.Length) return false;
+
+        for (int i = 0; i < Stations.Length; i++)
+            if (VehicleWeapons.Works(this, i) && VehicleWeapons.Seat(this, i) == seat) return true;
+
+        return false;
+    }
 
     /// <summary>
     /// Whether <paramref name="seat"/> has a rider who drives from it: a seat that drives (<see cref="VehicleDefinition.Drives"/>), its rider

@@ -557,16 +557,12 @@ internal static class GroundTactics
     }
 
     /// <summary>
-    /// The least reach of the turrets worked now (units; <see cref="DefaultReach"/> when none is known).
+    /// The least reach of the weapons worked now (units; <see cref="DefaultReach"/> when none is known).
     /// </summary>
     public static float TurretReach(World world, Vehicle v)
     {
-        var guns = world.SystemOf<CombatSystem>()?.TurretGuns;
-        float least = float.MaxValue;
-        for (int s = 0; s < v.Riders.Length; s++)
-            if (v.Mans(s) && v.Definition.Seats[s].Turret is { } turret && guns?.Get(turret.Building) is { } gun) least = MathF.Min(least, gun.Gun.Range);
-
-        return least < float.MaxValue ? least : DefaultReach;
+        float least = VehicleWeapons.Reach(v);
+        return float.IsFinite(least) ? least : DefaultReach;
     }
 
     const float DefaultReach = 600;

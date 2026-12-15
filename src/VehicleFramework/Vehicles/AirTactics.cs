@@ -204,8 +204,8 @@ internal static class AirTactics
         foreach (float s in sides)
         {
             float heading = Angle(s * Perp(radial)), score = 0;
-            for (int seat = 0; seat < v.Riders.Length; seat++)
-                if (v.Mans(seat) && v.Definition.Seats[seat].Turret is { } turret) score += MathF.Max(0, MathF.Cos(heading + turret.Yaw - toMiddle));
+            for (int i = 0; i < v.Stations.Length; i++)
+                if (VehicleWeapons.Works(v, i)) score += MathF.Max(0, MathF.Cos(heading + v.Definition.Stations[i].Definition.Yaw - toMiddle));
             if (score > best + 1e-3f) (best, side) = (score, s);
         }
 

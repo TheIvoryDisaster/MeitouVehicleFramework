@@ -6,7 +6,9 @@ using VehicleFramework.Vehicles;
 // the fall back to idle. Usage: EngineSound [kind...|all|horn] [--turbo] [--idle rpm] [--max rpm] [--seconds pull] [--out folder].
 // "horn" renders a horn (horn.wav) instead: [--pitch hz] [--interval ratio] [--harmonics n], the defaults a car's.
 // "break" and "explosion" render a vehicle breaking down and blowing up (break-<seed>.wav, explosion-<seed>.wav): [--seed n] [--size x]
-// [--count n], n of them from the seed on. "step" renders a walker's footstep the same way (step-<seed>.wav), with [--hard 0..1] for its speed.
+// [--count n], n of them from the seed on. "step" renders a walker's footstep the same way (step-<seed>.wav), with [--hard 0..1] for its speed. "shot" renders a gun's shot (shot-<seed>.wav), --size its calibre;
+// "rocket" a rocket's launch (rocket-<seed>.wav), --size its calibre; "load" a round loaded (load-<seed>.wav), --size its size.
+// "spin" renders a rotary gun (spin.wav): its spin-up, a burst at full spin and its run-down: [--motor hz] [--fire shots a second] [--size calibre].
 // "rotor" renders a helicopter's rotor (rotor.wav): its run-up, a hover, a pull at full lift and its run-down: [--blades n] [--rpm n]
 // [--name file] and its tone (RotorTone): [--thump-low hz] [--thump-high hz] [--thump x] [--slap x] [--slap-hz hz] [--rush x] [--decay x] [--punch octaves]
 // [--punch-seconds s] [--drive x] [--knock x] [--knock-hz hz] [--knock-decay x] [--rumble x] [--tail x] [--tail-hz hz] [--attack s] [--pulse x] [--pulse-hz hz] [--pulse-decay x] [--pulse-fall octaves] [--pulse-seconds s].
@@ -16,7 +18,8 @@ var kinds = new List<EngineKind>();
 string folder = "dist/enginesound";
 float? idle = null, max = null;
 float pull = 5;
-bool turbo = false, horn = false, rotor = false, breaking = false, explosion = false, step = false;
+bool turbo = false, horn = false, rotor = false, breaking = false, explosion = false, step = false, shot = false, rocket = false, spin = false, load = false;
+float motor = 220, fire = 20;
 float hard = 0.5f;
 int seed = 1, count = 1;
 float size = 1;
@@ -40,6 +43,12 @@ for (int i = 0; i < args.Length; i++)
         case "break": breaking = true; break;
         case "explosion": explosion = true; break;
         case "step": step = true; break;
+        case "shot": shot = true; break;
+        case "rocket": rocket = true; break;
+        case "load": load = true; break;
+        case "spin": spin = true; break;
+        case "--motor": motor = float.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture); break;
+        case "--fire": fire = float.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture); break;
         case "--hard": hard = float.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture); break;
         case "--seed": seed = int.Parse(args[++i]); break;
         case "--count": count = int.Parse(args[++i]); break;
@@ -95,13 +104,60 @@ if (horn)
     if (kinds.Count == 0) return 0;
 }
 
-if (breaking || explosion || step)
+if (spin)
+{
+    var synth = new SpinGunSynth(Rate, motor, size, seed);
+    // (seconds, the spin at its end, firing): up, a burst at full spin, a pause, a second burst, down.
+    (float Seconds, float Spin, bool Fire)[] parts = [(1.5f, 1, false), (2, 1, true), (0.5f, 1, false), (1, 1, true), (3, 0, false)];
+    var samples = new List<float>();
+    var block = new float[Block];
+    float now = 0;
+    foreach (var (seconds, target, firing) in parts)
+    {
+        int blocks = (int)(seconds * Rate / Block);
+        float from = now;
+        for (int b = 0; b < blocks; b++)
+        {
+            now = from + (target - from) * (b + 1) / blocks;
+            (synth.Spin, synth.Rate) = (now, firing ? fire : 0);
+            synth.Read(block);
+            samples.AddRange(block);
+        }
+    }
+
+    string path = Path.Combine(folder, "spin.wav");
+    WriteWav(path, samples);
+    Console.WriteLine($"{path}: {motor:0} Hz, {fire:0} shots a second, {samples.Count / (double)Rate:0.0} s, peak {samples.Max(MathF.Abs):0.000}, "
+        + $"rms up {Rms(samples, 0, 1.5f):0.0000} firing {Rms(samples, 1.5f, 3.5f):0.0000} down {Rms(samples, 5, 8):0.0000}");
+    if (kinds.Count == 0 && !rotor && !(breaking || explosion || step || shot || rocket || load)) return 0;
+}
+
+if (load)
+{
+    // The mechanism's motor with it (servo.wav): two seconds running, then let go.
+    var servo = new ServoSynth(Rate, motor) { Run = 1 };
+    var samples = new List<float>();
+    var block = new float[Block];
+    for (int b = 0; b < 3 * Rate / Block; b++)
+    {
+        if (b == 2 * Rate / Block) servo.Run = 0;
+        servo.Read(block);
+        samples.AddRange(block);
+    }
+
+    WriteWav(Path.Combine(folder, "servo.wav"), samples);
+}
+
+if (breaking || explosion || step || shot || rocket || load)
 {
     for (int n = seed; n < seed + count; n++)
     {
         if (breaking) Shot("break", n, BreakSynth.Seconds, new BreakSynth(Rate, n, size).Read);
         if (explosion) Shot("explosion", n, ExplosionSynth.Seconds, new ExplosionSynth(Rate, n, size).Read);
         if (step) Shot("step", n, StepSynth.Seconds, new StepSynth(Rate, n, size, hard).Read);
+        if (shot) Shot("shot", n, GunShotSynth.Lasts(size), new GunShotSynth(Rate, n, size).Read);
+        if (rocket) Shot("rocket", n, WhooshSynth.Lasts(size), new WhooshSynth(Rate, n, size).Read);
+        if (load) Shot("load", n, LoadSynth.Lasts(size), new LoadSynth(Rate, n, size).Read);
     }
 
     if (kinds.Count == 0 && !rotor) return 0;

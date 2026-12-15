@@ -8,7 +8,9 @@ namespace VehicleFramework.Vehicles;
 /// A destroyed vehicle blows up (<see cref="BlastDefinition"/>), under its body at a random
 /// point of its footprint's middle part, a big one several times in quick succession over its body: the body is pushed up there, a little aslant (by its mass a car flies or rolls, a heavy hull
 /// is bumped); every rider is hurt and thrown out in a random direction; whoever stands on its deck or near it is hurt and knocked
-/// away, and the vehicles on its deck or near it are pushed and damaged, both by their distance from the point. Serial phases.
+/// away, and the vehicles on its deck or near it are pushed and damaged, both by their distance from the point. A shell's burst
+/// (<see cref="Burst"/>) is the same blast at a point of its own, with no vehicle of its own, and a building between it and a bystander or a
+/// vehicle shelters that one (<see cref="BuildingCover"/>). Serial phases.
 /// </summary>
 internal sealed class VehicleBlasts(PopulationData? data, RngPurpose rolls)
 {
@@ -36,10 +38,9 @@ internal sealed class VehicleBlasts(PopulationData? data, RngPurpose rolls)
     /// </summary>
     const float Outer = 0.85f, High = 0.6f;
     /// <summary>
-    /// The least and the spread of the random factor on a push and a fling (0.7 to 1.3), and the least of the one on a character's injury
-    /// (0.5 to 1.5).
+    /// The least and the spread of the random factor on a push and a fling (0.7 to 1.3).
     /// </summary>
-    const float ForceLeast = 0.7f, ForceSpread = 0.6f, InjuryLeast = 0.5f;
+    const float ForceLeast = 0.7f, ForceSpread = 0.6f;
     /// <summary>
     /// The least and the spread of the angle a rider is thrown up at (degrees), and how far beside an air vehicle's body its seat's side is (units).
     /// </summary>
@@ -97,8 +98,25 @@ internal sealed class VehicleBlasts(PopulationData? data, RngPurpose rolls)
         Deck(world, v, blast, point, first ? DeckShare : 0);
         system.Loose(world, v);
         Push(physics, v, under, way, impulse, blast.MaxSpeed);
-        Bystanders(world, blast, point, thrown);
+        Bystanders(world, blast, point, thrown, -1, null);
         Others(world, system, physics, v, blast, point, impulse, first ? DeckShare : 0);
+    }
+
+    /// <summary>
+    /// A shell's burst at <paramref name="point"/> (<see cref="VehicleShells"/>): whoever stands within its reach is hurt, knocked out and
+    /// thrown as by a vehicle's blast (own side included), and the vehicles within it are pushed and damaged, all by their distance; a victim not
+    /// of the <paramref name="shooter"/>'s faction (a slot; -1: nobody) blames it as for a blow (<see cref="Combat.CombatSystem.ModBlow"/>).
+    /// Those riding a vehicle or on its deck are sheltered by it, whoever and whatever has a building of <paramref name="cover"/> between it and
+    /// the point by that (null: no buildings). <paramref name="key"/> sets its rolls apart. The characters it struck, with their shares of it.
+    /// </summary>
+    public List<(int Slot, float Share)> Burst(World world, VehicleSystem system, VehiclePhysics? physics, BlastDefinition blast, Vector3 point,
+        int shooter, ulong key, BuildingCover? cover = null)
+    {
+        var struck = new List<(int Slot, float Share)>();
+        Func<Vector3, bool>? sheltered = cover is null ? null : at => cover.Shelters(world, point, at);
+        Bystanders(world, blast, point, [], shooter, struck, key, sheltered);
+        if (physics is not null) Others(world, system, physics, null, blast, point, blast.Impulse, 0, sheltered);
+        return struck;
     }
 
     /// <summary>
@@ -158,7 +176,7 @@ internal sealed class VehicleBlasts(PopulationData? data, RngPurpose rolls)
             if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { } cold) continue;
 
             var at = table.Next[slot].Position;
-            float share = MathF.Max(least, Share(blast, Vector3.Distance(at, point)));
+            float share = MathF.Max(least, blast.Share(Vector3.Distance(at, point)));
             if (share < LeastShare) continue;
 
             Injure(world, slot, cold, blast, share, Rng.Key(id), 0);
@@ -167,10 +185,11 @@ internal sealed class VehicleBlasts(PopulationData? data, RngPurpose rolls)
     }
 
     /// <summary>
-    /// Whoever else is within the blast's reach (on foot, on no deck, not one of the <paramref name="thrown"/>): hurt by its distance,
-    /// knocked out and thrown away from the point.
+    /// Whoever else is within the blast's reach (on foot, on no deck, not one of the <paramref name="thrown"/>, its chest not
+    /// <paramref name="sheltered"/>): hurt by its distance, knocked out and thrown away from the point.
     /// </summary>
-    void Bystanders(World world, BlastDefinition blast, Vector3 point, HashSet<CharacterId> thrown)
+    void Bystanders(World world, BlastDefinition blast, Vector3 point, HashSet<CharacterId> thrown, int shooter,
+        List<(int Slot, float Share)>? struck, ulong salt = 0, Func<Vector3, bool>? sheltered = null)
     {
         var table = world.Characters;
         for (int slot = 0; slot < table.HighWater; slot++)
@@ -178,20 +197,35 @@ internal sealed class VehicleBlasts(PopulationData? data, RngPurpose rolls)
             ref var hot = ref table.Next[slot];
             if (!hot.Alive || hot.Dormant || table.Cold(slot) is not { Riding: null, Deck: null } cold) continue;
 
-            float share = Share(blast, Vector3.Distance(hot.Position, point));
+            float share = blast.Share(Vector3.Distance(hot.Position, point));
             if (share < LeastShare || thrown.Contains(table.IdOf(slot))) continue;
+            if (sheltered?.Invoke(hot.Position + new Vector3(0, BuildingCover.Chest, 0)) == true) continue;
 
-            ulong key = Rng.Key(table.IdOf(slot));
-            Injure(world, slot, cold, blast, share, key, KnockOutSeconds);
-            if (cold.Medical is { Incapacitated: true }) cold.Launch = Away(world, key, hot.Position, point) * (blast.Fling * share);
+            ulong key = Rng.Key(table.IdOf(slot)) ^ salt;
+            bool died = Injure(world, slot, cold, blast, share, key, share >= blast.KnockOutShare ? KnockOutSeconds : 0);
+            if (cold.Medical is { Incapacitated: true }) cold.Launch = Thrown(world, key, hot.Position, point, blast, share);
+            struck?.Add((slot, share));
+            Blame(world, shooter, slot, cold, died);
         }
     }
 
     /// <summary>
-    /// The other vehicles within reach of the point (from their body's nearest side), and those on the blown one's deck
-    /// (<paramref name="least"/> at least): let go, pushed away from the point and up, and damaged, by their share.
+    /// A burst's <paramref name="shooter"/> (-1: nobody) is the attacker of a victim not of its own faction, as for a blow.
     /// </summary>
-    void Others(World world, VehicleSystem system, VehiclePhysics physics, Vehicle v, BlastDefinition blast, Vector3 point, float impulse, float least)
+    static void Blame(World world, int shooter, int victim, CharacterCold cold, bool died)
+    {
+        var table = world.Characters;
+        if (shooter < 0 || shooter == victim || !table.Next[shooter].Alive || table.Cold(shooter) is not { } by || by.Faction == cold.Faction) return;
+
+        world.SystemOf<Combat.CombatSystem>()?.ModBlow(world, shooter, victim, died);
+    }
+
+    /// <summary>
+    /// The other vehicles within reach of the point (from their body's nearest side, unless that is <paramref name="sheltered"/>), and those on
+    /// the blown one's deck (<paramref name="least"/> at least): let go, pushed away from the point and up, and damaged, by their share.
+    /// </summary>
+    void Others(World world, VehicleSystem system, VehiclePhysics physics, Vehicle? v, BlastDefinition blast, Vector3 point, float impulse, float least,
+        Func<Vector3, bool>? sheltered = null)
     {
         foreach (var other in system.All.ToArray())
         {
@@ -200,9 +234,9 @@ internal sealed class VehicleBlasts(PopulationData? data, RngPurpose rolls)
             var half = other.Definition.Size / 2;
             var local = Vector3.Transform(point - other.Position, Quaternion.Conjugate(other.Rotation));
             var nearest = other.Position + Vector3.Transform(Vector3.Clamp(local, -half, half), other.Rotation);
-            float share = Share(blast, Vector3.Distance(nearest, point));
-            if (other.Carrier?.Vehicle == v.Id || VehicleLoads.OnDeck(other, v)) share = MathF.Max(share, least);
-            if (share < LeastShare) continue;
+            float share = blast.Share(Vector3.Distance(nearest, point));
+            if (v is not null && (other.Carrier?.Vehicle == v.Id || VehicleLoads.OnDeck(other, v))) share = MathF.Max(share, least);
+            if (share < LeastShare || sheltered?.Invoke(nearest) == true) continue;
 
             system.Loose(world, other);
             Push(physics, other, nearest, Away(world, (ulong)other.Id.Value, other.Position, point), impulse * share * OtherPush, blast.MaxSpeed * share);
@@ -211,13 +245,11 @@ internal sealed class VehicleBlasts(PopulationData? data, RngPurpose rolls)
     }
 
     /// <summary>
-    /// The blast's share at <paramref name="distance"/> from its point: 1 there, falling to 0 at its reach, faster near the end.
+    /// The speed a bystander at <paramref name="at"/> is thrown at by a blast at <paramref name="point"/> of which it takes
+    /// <paramref name="share"/> (units a second): away from the point and up (<see cref="Away"/>), its fling times the share.
     /// </summary>
-    static float Share(BlastDefinition blast, float distance)
-    {
-        float left = Math.Clamp(1 - distance / blast.Reach, 0, 1);
-        return left * left;
-    }
+    internal Vector3 Thrown(World world, ulong key, Vector3 at, Vector3 point, BlastDefinition blast, float share) =>
+        Away(world, key, at, point) * (blast.Fling * share);
 
     /// <summary>
     /// The way a body at <paramref name="at"/> is thrown from <paramref name="point"/>: level away from it (any way for one right over
@@ -232,14 +264,38 @@ internal sealed class VehicleBlasts(PopulationData? data, RngPurpose rolls)
     }
 
     /// <summary>
-    /// <paramref name="share"/> of the blast's damage to the character in <paramref name="slot"/> (rolls 0 and 1 of
-    /// <paramref name="key"/>), each kind times 0.5 to 1.5, and a knockout of <paramref name="seconds"/>.
+    /// <paramref name="share"/> of the blast's damage to the character in <paramref name="slot"/> (rolls 0 and 1 of <paramref name="key"/>, each
+    /// kind times 1 ± its variation; an engulfing blast's on every part through armour and toughness, the armour's cover by <see cref="Cover"/>), and a
+    /// knockout of <paramref name="seconds"/>. Whether it died.
     /// </summary>
-    void Injure(World world, int slot, CharacterCold cold, BlastDefinition blast, float share, ulong key, float seconds)
+    bool Injure(World world, int slot, CharacterCold cold, BlastDefinition blast, float share, ulong key, float seconds)
     {
-        var damage = new HitDamage(blast.Cut * share * (InjuryLeast + Roll(world, key, 0)), blast.Blunt * share * (InjuryLeast + Roll(world, key, 1)), 0);
+        var damage = Damage(blast, share, Roll(world, key, 0), Roll(world, key, 1));
         if (CombatTrace.On) CombatTrace.Harmed(world, slot, CombatTrace.Harm.Blast);
-        VehicleInjuries.Hurt(world, data, slot, cold, damage, blast.Parts, seconds);
+        if (!blast.Engulfs) return VehicleInjuries.Hurt(world, data, slot, cold, damage, blast.Parts, seconds);
+
+        return VehicleInjuries.Engulf(world, data, slot, cold, damage, seconds, k => Cover(world, key, k));
+    }
+
+    /// <summary>
+    /// Sets the armour's cover rolls apart from the blast's other rolls of a character.
+    /// </summary>
+    const ulong CoverSalt = 0xC0_7E00_0000UL;
+
+    /// <summary>
+    /// The cover roll <paramref name="which"/> (a part's and an armour piece's) of the character of <paramref name="key"/> this tick, 0 to 1.
+    /// </summary>
+    float Cover(World world, ulong key, int which) =>
+        Rng.Float(Rng.Hash(world.Seed, key ^ Salt ^ CoverSalt, rolls, ((ulong)world.Tick << 10) + (ulong)which));
+
+    /// <summary>
+    /// <paramref name="share"/> of <paramref name="blast"/>'s cut and blunt, each times 1 ± its variation by its roll (0 to 1): what a body (or each
+    /// part of it, <see cref="BlastDefinition.Engulfs"/>) takes before armour and toughness.
+    /// </summary>
+    internal static HitDamage Damage(BlastDefinition blast, float share, float cutRoll, float bluntRoll)
+    {
+        float Rolled(float roll) => 1 + blast.Variation * (2 * roll - 1);
+        return new HitDamage(blast.Cut * share * Rolled(cutRoll), blast.Blunt * share * Rolled(bluntRoll), 0);
     }
 
     /// <summary>

@@ -464,3 +464,27 @@ msgstr "{1}：工人可以取出它的燃料给其他油箱。{2}：工人为它
 
 msgid "Not used by the engine when fitted"
 msgstr "安装后发动机不使用"
+
+msgid "{1}: {2}"
+msgstr "{1}：{2}"
+
+msgid "Fire at will"
+msgstr "自由开火"
+
+msgid "Fire only when ordered"
+msgstr "仅奉命开火"
+
+msgid "Hold fire"
+msgstr "停止射击"
+
+msgid "Ammo"
+msgstr "弹药"
+
+msgid "Ammo store"
+msgstr "弹药库"
+
+msgid "The ammo store takes only ammunition."
+msgstr "弹药库只能存放弹药。"
+
+msgid "This storage doesn't take that."
+msgstr "这个储物空间不能存放它。"

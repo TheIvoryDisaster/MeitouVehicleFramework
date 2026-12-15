@@ -464,3 +464,27 @@ msgstr "{1} : les ouvriers peuvent prendre son carburant pour d'autres réservoi
 
 msgid "Not used by the engine when fitted"
 msgstr "Monté, pas utilisé par le moteur"
+
+msgid "{1}: {2}"
+msgstr "{1} : {2}"
+
+msgid "Fire at will"
+msgstr "Feu à volonté"
+
+msgid "Fire only when ordered"
+msgstr "Tirer seulement sur ordre"
+
+msgid "Hold fire"
+msgstr "Cessez le feu"
+
+msgid "Ammo"
+msgstr "Munitions"
+
+msgid "Ammo store"
+msgstr "Soute à munitions"
+
+msgid "The ammo store takes only ammunition."
+msgstr "La soute à munitions n'accepte que des munitions."
+
+msgid "This storage doesn't take that."
+msgstr "Ce rangement n'accepte pas cela."

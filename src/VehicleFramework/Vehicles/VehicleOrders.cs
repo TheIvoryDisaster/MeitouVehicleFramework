@@ -10,7 +10,8 @@ namespace VehicleFramework.Vehicles;
 /// a move order to a driver becomes its vehicle's goal and goes no further for it; any other order makes a rider get out first and then carry it out
 /// (once it may get out, <see cref="VehicleExits"/>);
 /// a <see cref="BoardOrder"/> sends its characters walking to the vehicle, and each takes a free seat once it gets there; a
-/// <see cref="LeaveVehicleOrder"/> only gets its riders out; a <see cref="SeatBodyOrder"/> sends one who carries somebody to put it in a seat. An order to a passenger of a closed deck walks it on the deck or is dropped
+/// <see cref="LeaveVehicleOrder"/> only gets its riders out; an attack (or shoot-at) order to one who works a weapon station is its stations'
+/// target and keeps it seated (<see cref="VehicleWeapons.Order"/>); a <see cref="SeatBodyOrder"/> sends one who carries somebody to put it in a seat. An order to a passenger of a closed deck walks it on the deck or is dropped
 /// (<see cref="VehicleDecks.Order"/>); a board order seats it at once.
 /// </summary>
 internal sealed class VehicleOrders(VehicleSystem vehicles)
@@ -208,8 +209,17 @@ internal sealed class VehicleOrders(VehicleSystem vehicles)
             return;
         }
 
-        // Its own vehicle's inventory is opened from the seat: the order goes on, the rider stays.
-        if (command is Items.OpenContainerOrder open && VehicleInventories.Owner(open.Fixture) == v.Id) return;
+        // Its own vehicle's inventory or ammo store is opened from the seat: the order goes on, the rider stays.
+        if (command is Items.OpenContainerOrder open && (VehicleInventories.Owner(open.Fixture) == v.Id || VehicleAmmo.Owner(open.Fixture) == v.Id)) return;
+
+        // The player's attack on somebody, to one who works a weapon station: its stations take that target, and it stays. A stop takes it back.
+        if (Attacked(command) is { } target && VehicleWeapons.Order(world, v, seat.Seat, target))
+        {
+            driven.Add(id);
+            return;
+        }
+
+        if (command is StopCommand) VehicleWeapons.Order(world, v, seat.Seat, CharacterId.None);
 
         bool drives = v.Steers(seat.Seat);
         bool steering = command is MoveOrder or StopCommand;
@@ -242,6 +252,17 @@ internal sealed class VehicleOrders(VehicleSystem vehicles)
 
         driven.Add(id);
     }
+
+    /// <summary>
+    /// The character the player's order attacks or shoots at (null: it is no such order). An attack the player did not pick (a fight its
+    /// character's own rules start) is left to the rules for any order.
+    /// </summary>
+    static CharacterId? Attacked(SimCommand command) => command switch
+    {
+        Combat.AttackOrder { Picked: true } attack => attack.Target,
+        Combat.ShootAtOrder shoot => shoot.Target,
+        _ => null,
+    };
 
     /// <summary>
     /// Sends each character that can sit walking to a free seat of the vehicle, in the seats' order, the first to <paramref name="wanted"/> when it
