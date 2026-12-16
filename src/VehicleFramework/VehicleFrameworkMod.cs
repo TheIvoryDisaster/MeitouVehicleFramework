@@ -133,6 +133,11 @@ public sealed class VehicleFrameworkMod : IMod, IModDataPhase
         _display.Register();
         new VehicleTools(this, _display).Register(context);
         context.AddUi(new ComponentTexts(this));
+        if (CasualtyWatch.On)
+        {
+            context.AddSystem("vehicle-casualties", _ => new CasualtyWatch(), SystemAnchor.End);
+            context.AddUi(new CasualtyCounter());
+        }
     }
 
     /// <summary>

@@ -42,12 +42,13 @@ internal static class GroundFeel
     /// <summary>
     /// How far along <paramref name="dir"/> from the front of a body <paramref name="half"/> wide the ground is open, up to
     /// <paramref name="length"/> (units), its mean cost on the way and the roughest cell's along its middle within <see cref="RoughReach"/> (1: open flat ground).
-    /// Unknown cells are worked out while <paramref name="budget"/> lasts (a block each), else taken as rough open ground. Ground tilted across
+    /// Unknown cells are worked out while <paramref name="budget"/> lasts (a block each), else taken as rough open ground (closed if
+    /// <paramref name="blind"/> is: a way that must be known open). Ground tilted across
     /// the way past what <paramref name="tip"/> takes (<see cref="Stability.Across"/>, the planner's rule) closes it as a wall does, and so does
     /// ground rising along it steeper than <paramref name="climb"/> holds for its type (<see cref="ClimbLimits"/>, as its plans have it).
     /// </summary>
     public static (float Free, float Cost, float Roughest) Probe(GroundMap? map, Vector2 from, Vector2 dir, float length, float half, ref int budget,
-        float tip = float.PositiveInfinity, float[]? climb = null)
+        float tip = float.PositiveInfinity, float[]? climb = null, bool blind = false)
     {
         if (map is null) return (length, 1, 1);
 
@@ -68,7 +69,7 @@ internal static class GroundFeel
             for (int s = -lanes; s <= lanes; s++)
             {
                 var q = p + side * (s / (float)lanes);
-                float c = CostAt(map, q, ref budget);
+                float c = CostAt(map, q, ref budget, blind);
                 if (c < 0) return (MathF.Max(0, (i - 1) * length / steps), counted > 0 ? cost / counted : 1, roughest);
 
                 cost += c;
@@ -158,14 +159,14 @@ internal static class GroundFeel
     public static (float Roughness, float Floor) Fight(bool pressed) => (RoughFree, pressed ? Pressed : 0);
 
     /// <summary>
-    /// A cell's cost in open flat ground's units (-1: closed).
+    /// A cell's cost in open flat ground's units (-1: closed; and not worked out with no budget left, if <paramref name="blind"/>).
     /// </summary>
-    internal static float CostAt(GroundMap map, Vector2 q, ref int budget)
+    internal static float CostAt(GroundMap map, Vector2 q, ref int budget, bool blind = false)
     {
         byte cost;
         if (!map.TryAt(q.X, q.Y, out cost))
         {
-            if (budget <= 0) return UnknownCost;
+            if (budget <= 0) return blind ? -1 : UnknownCost;
 
             budget--;
             cost = map.CellAt(GroundMap.CellOf(q.X), GroundMap.CellOf(q.Y)).Cost;

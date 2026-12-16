@@ -252,7 +252,7 @@ internal sealed class WalkerLegs(PopulationData? data, RngPurpose rolls)
             impacts.KnockOutSeconds);
         if (CombatTrace.On)
         {
-            CombatTrace.Impact(world, v, slot, box.Sole ? CombatTrace.Part.Sole : CombatTrace.Part.Leg, push,
+            CombatTrace.Impact(world, v, slot, v.Walk?.Striking == box.Leg ? CombatTrace.Part.Kick : box.Sole ? CombatTrace.Part.Sole : CombatTrace.Part.Leg, push,
                 v.Held ? 0 : (1 + impacts.Bounce) * push * person / (mass + person), (impacts.Cut + impacts.Blunt) * scale, death, body.Velocity.Linear.Length());
         }
 

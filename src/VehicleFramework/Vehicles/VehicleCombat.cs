@@ -154,6 +154,28 @@ internal sealed class CombatState
     /// The tick its last reverse smash began.
     /// </summary>
     public long SmashTick = long.MinValue;
+    /// <summary>
+    /// A walker's seconds without a weapon it can fight with (<see cref="CombatChoice.UnarmedSeconds"/>), and what its last look saw
+    /// (<see cref="MechSight.Look"/>).
+    /// </summary>
+    public float Unarmed;
+    public MechSight.Seen Sight;
+    /// <summary>
+    /// An armed walker's pursuers' pace at its last look (units a second), for the trace; whether it is pursued and since when it has seen no
+    /// pursuer (<see cref="MechFight"/>).
+    /// </summary>
+    public float Pace;
+    public bool Pursued;
+    /// <summary>
+    /// An armed walker's pursuers' closing speed, smoothed (units a second; <see cref="MechFight.BackPace"/>), and the tick it was last measured.
+    /// </summary>
+    public float Closing;
+    public long ClosingTick = long.MinValue;
+    /// <summary>
+    /// The side a walker turns to for a heading behind it (1: toward +x of its nose, -1 the other, 0: none held; <see cref="GroundTactics"/>).
+    /// </summary>
+    public int TurnSide;
+    public long QuietTick;
 }
 
 /// <summary>
@@ -173,6 +195,11 @@ internal sealed class VehicleCombat(VehicleSystem vehicles)
     /// </summary>
     public const int LookTicks = 8;
     const float CalmSeconds = 10, HurtSeconds = 3;
+    /// <summary>
+    /// How far an armed walker keeps watch for hostiles (units): it stays in its fight while any stands within it, whether its fight is with it
+    /// or not. It outruns them backing; released as soon as none in the picture fought it, it walked home into the crowd.
+    /// </summary>
+    public const float WalkerWatch = 1500;
     /// <summary>
     /// How long a driving order the player gives in a fight keeps the AI off at least (seconds; it stays off while the order still drives).
     /// </summary>
@@ -456,12 +483,12 @@ internal sealed class VehicleCombat(VehicleSystem vehicles)
     }
 
     /// <summary>
-    /// Whether <paramref name="a"/> goes first of two mates in a fight, by fixed rules: one that assaults before one that does not, then the
+    /// Whether <paramref name="a"/> goes first of two mates in a fight, by fixed rules: one that assaults (an armed walker counts) before one that does not, then the
     /// heavier as built, then the lower id. The other keeps its searches off the first's announced way and gives way to it.
     /// </summary>
     public static bool Outranks(Vehicle a, Vehicle b)
     {
-        bool sa = a.Combat is { Mode: CombatMode.GroundAssault or CombatMode.MechAssault }, sb = b.Combat is { Mode: CombatMode.GroundAssault or CombatMode.MechAssault };
+        bool sa = a.Combat is { Mode: CombatMode.GroundAssault or CombatMode.MechArmed }, sb = b.Combat is { Mode: CombatMode.GroundAssault or CombatMode.MechArmed };
         if (sa != sb) return sa;
         if (a.Definition.Mass != b.Definition.Mass) return a.Definition.Mass > b.Definition.Mass;
 
@@ -541,9 +568,11 @@ internal sealed class VehicleCombat(VehicleSystem vehicles)
     /// </summary>
     void Sense(World world, Vehicle v, CombatState state, int reference)
     {
-        state.Picture.Sense(world, vehicles, v, reference);
+        bool armedWalker = v.Walk is not null && state.Mode == CombatMode.MechArmed;
+        state.Picture.Sense(world, vehicles, v, reference, armedWalker ? WalkerWatch : 0);
         bool hurt = state.HurtTick != long.MinValue && world.Tick - state.HurtTick <= HurtSeconds / world.TickSeconds;
-        if (state.Picture.Threats > 0 || state.Picture.Answered > 0 || hurt) state.ThreatTick = world.Tick;
+        if (state.Picture.Threats > 0 || state.Picture.Answered > 0 || hurt || armedWalker && state.Picture.Count + state.Picture.Watched + state.Picture.Others > 0)
+            state.ThreatTick = world.Tick;
         if (state.Picture.Aiming > 0) state.AimTick = world.Tick;
     }
 
@@ -553,12 +582,14 @@ internal sealed class VehicleCombat(VehicleSystem vehicles)
     static void Plan(World world, Vehicle v, CombatState state, GroundMap? map, CombatGroup? group, CombatGroup? kin)
     {
         float inMode = (world.Tick - state.ModeTick) * world.TickSeconds;
-        var (mode, why) = state.Setting.Forced != CombatMode.None ? (state.Setting.Forced, "forced") : CombatChoice.Choose(v, state.Mode, inMode);
+        if (v.Definition.Walker is not null) state.Unarmed = MechSight.Unarmed(v) is null ? 0 : state.Unarmed + LookTicks * world.TickSeconds;
+        var (mode, why) = state.Setting.Forced != CombatMode.None ? (state.Setting.Forced, "forced") : CombatChoice.Choose(v, state.Mode, inMode, state.Unarmed);
         if (mode != state.Mode) Switch(world, v, state, mode, why);
 
         var context = new TacticContext(world, v, state, state.Picture, map, group, kin);
         state.Plan = v.Flight is not null ? AirTactics.Plan(context) : GroundTactics.Plan(context);
         state.Intent = state.Plan?.Intent ?? CombatIntent.None;
+        if (CombatTrace.On && v.Walk is not null && state.Plan is { } plan) CombatTrace.Look(world, v, plan);
     }
 
     /// <summary>
@@ -763,7 +794,7 @@ internal sealed class VehicleCombat(VehicleSystem vehicles)
         (state.Mode, state.Intent, state.Plan, state.PlayerDrives) = (CombatMode.None, CombatIntent.None, null, false);
         (state.HoldUntil, state.UnstickUntil, state.BlockedUntil, state.Stalled) = (long.MinValue, long.MinValue, long.MinValue, 0);
         (state.Arena, state.ArenaAsked, state.Gathering, state.RegainTo, state.RegainUntil) = (null, false, false, null, long.MinValue);
-        (state.TrailCount, state.SmashTick) = (0, long.MinValue);
+        (state.TrailCount, state.SmashTick, state.Unarmed, state.Pursued, state.ClosingTick) = (0, long.MinValue, 0, false, long.MinValue);
         // Its convoy (or its wedge in the air) goes on without it.
         vehicles.Columns.Forget(v);
         vehicles.Wedges.Forget(v);

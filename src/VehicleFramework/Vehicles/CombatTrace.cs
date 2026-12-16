@@ -18,7 +18,7 @@ internal sealed class CombatTrace : ITickSystem, ICombatHitObserver, IKnockoutOb
     /// <summary>
     /// What of a vehicle met a character (<see cref="Impact"/>).
     /// </summary>
-    public enum Part : byte { Body, Leg, Sole }
+    public enum Part : byte { Body, Leg, Sole, Kick }
 
     /// <summary>
     /// How the vehicles hurt a character other than by meeting it (<see cref="Harmed"/>).
@@ -245,7 +245,7 @@ internal sealed class CombatTrace : ITickSystem, ICombatHitObserver, IKnockoutOb
             var table = world.Characters;
             var id = table.IdOf(slot);
             var cold = table.Cold(slot);
-            Of(world).Blows[id] = new Blow(world.Tick, v.Driver, by == Part.Body ? "vehicle-body" : "vehicle-leg", v.Id.Value);
+            Of(world).Blows[id] = new Blow(world.Tick, v.Driver, by switch { Part.Body => "vehicle-body", Part.Kick => "vehicle-kick", _ => "vehicle-leg" }, v.Id.Value);
             var line = Begin(world.Tick, "impact").I("v", v.Id.Value).S("by", Name(by)).C("driver", v.Driver);
             Who(world, line, "vic", id, cold).S("side", cold is null ? "other" : Side(world, v, slot, cold))
                 .N("push", push / Unit).N("dmg", damage).B("ko", cold?.Medical is { Incapacitated: true }).B("dead", death)
@@ -360,6 +360,26 @@ internal sealed class CombatTrace : ITickSystem, ICombatHitObserver, IKnockoutOb
         try
         {
             StateLine(world, v, what).S("detail", detail).End();
+        }
+        catch (Exception e)
+        {
+            Fault(world, e);
+        }
+    }
+
+    /// <summary>
+    /// A walker's plan at one of the AI's looks: its intent, its nose's heading, the plan's point's heading and speed, and its driver's steer.
+    /// </summary>
+    public static void Look(World world, Vehicle v, CombatPlan plan)
+    {
+        if (!Ready(world)) return;
+
+        try
+        {
+            var to = plan.Point - new System.Numerics.Vector2(v.Position.X, v.Position.Z);
+            Begin(world.Tick, "look").I("v", v.Id.Value).S("intent", Name(plan.Intent))
+                .N("nose", MathF.Atan2(v.Forward.X, v.Forward.Z) * 180 / MathF.PI).N("to", MathF.Atan2(to.X, to.Y) * 180 / MathF.PI)
+                .N("ask", plan.Speed / Unit).B("rev", plan.Reverse).N("steer", v.Input.Steer).N("speed", v.Speed / Unit).End();
         }
         catch (Exception e)
         {
@@ -580,7 +600,14 @@ internal sealed class CombatTrace : ITickSystem, ICombatHitObserver, IKnockoutOb
             line.N("aih", air.Height / Unit).N("aicrowd", Vector2.Distance(aloft.Picture.Centre, new Vector2(v.Position.X, v.Position.Z)) / Unit)
                 .N("aireach", AirTactics.Reach(world, v, air.Height) / Unit).X("aicx", aloft.Hold.X).X("aicz", aloft.Hold.Y)
                 .X("aiax", aloft.Anchor.X).X("aiaz", aloft.Anchor.Y);
-        if (v.Walk is not null && v.Combat is { Engaged: true } held) line.B("onopen", held.OnOpen).N("openahead", held.OpenAhead / Unit);
+        if (v.Walk is not null && v.Combat is { Engaged: true } held)
+        {
+            var seen = held.Sight;
+            line.B("onopen", held.OnOpen).N("openahead", held.OpenAhead / Unit).B("armed", seen.Armed).S("unarmed", seen.Why).I("inarc", seen.InArcs)
+                .I("behind30", seen.Behind).I("ring40", seen.Ringed).N("ringopen", seen.Open * 180 / MathF.PI).N("chasegap", seen.ChaseGap / Unit)
+                .N("chasev", seen.Closing / Unit).N("backroom", seen.BackRoom / Unit).I("watched", held.Picture.Watched).I("others", held.Picture.Others).I("pursuers", seen.Pursuers).N("pursuitgap", seen.PursuitGap / Unit).B("pursued", held.Pursued)
+                .N("pace", held.Pace / Unit).N("closing", held.Closing / Unit).N("anchor", Vector2.Distance(new Vector2(v.Position.X, v.Position.Z), new Vector2(held.Home.X, held.Home.Z)) / Unit);
+        }
         if (v.Walk is { } walk) line.N("balance", walk.Balance).S("walk", walk.Fallen ? "fallen" : walk.Toppling ? "toppling" : walk.Rise > 0 ? "rising" : "up");
         if (v.Flight is { } flight) line.S("phase", flight.Phase.ToString()).N("above", flight.Above / Unit);
         line.End();

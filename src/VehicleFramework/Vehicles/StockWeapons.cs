@@ -132,6 +132,11 @@ public sealed record GunDefinition
     /// </summary>
     public string Mesh { get; init; } = "";
     /// <summary>
+    /// How long a shot's tracer is in flight (units; the engine's tracers option), a short streak for a bullet; null: the engine's, 0.2 s of
+    /// its flight. Display only.
+    /// </summary>
+    public float? TracerLength { get; init; }
+    /// <summary>
     /// The items it can use, a shot each (their records' ids, in the order it takes them; none: it needs none): its weapon's
     /// <see cref="WeaponDefinition.Ammo"/>, taken from the vehicle's ammo store (<see cref="WeaponTick.TakeAmmo()"/>).
     /// </summary>
@@ -170,6 +175,8 @@ public sealed record GunDefinition
     {
         if (!(Range > 0) || !(ShotSpeed > 0) || !(Interval > 0) || !(DamageMin >= 0) || !(DamageMax >= DamageMin) || !(Spread >= 0) || !(Deviation >= 0))
             return "A gun needs a range, a shot speed and an interval, and no negative damage or spread.";
+
+        if (TracerLength is { } tracer && !(tracer >= 0 && float.IsFinite(tracer))) return "A gun's tracer length is units, 0 or more.";
 
         return SpinUp >= 0 && SpinDown >= 0 && float.IsFinite(SpinUp + SpinDown) ? null : "A gun's spin-up and spin-down are seconds, 0 or more.";
     }
@@ -285,7 +292,8 @@ public sealed class GunWeapon(GunDefinition gun) : IVehicleWeapon
         if (fed && tick.Ammo() <= 0) return false;
 
         float damage = float.Lerp(Gun.DamageMin, Gun.DamageMax, tick.Roll(2));
-        if (!tick.Shoot(Gun.ShotSpeed, Gun.Range, damage, Gun.Mesh, Gun.Off(tick.Skill(StatsEnumerated.Turrets), tick.Roll(0)))) return false;
+        float off = Gun.Off(tick.Skill(StatsEnumerated.Turrets), tick.Roll(0));
+        if (!tick.Shoot(Gun.ShotSpeed, Gun.Range, damage, Gun.Mesh, off, null, Gun.TracerLength)) return false;
 
         // Taken once the shot is fired: one the game refuses costs nothing.
         if (fed) tick.TakeAmmo();

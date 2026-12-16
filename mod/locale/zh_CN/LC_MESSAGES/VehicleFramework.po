@@ -488,3 +488,6 @@ msgstr "弹药库只能存放弹药。"
 
 msgid "This storage doesn't take that."
 msgstr "这个储物空间不能存放它。"
+
+msgid "Casualties: {1}"
+msgstr "伤亡：{1}"

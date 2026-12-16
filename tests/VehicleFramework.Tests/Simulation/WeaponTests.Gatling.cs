@@ -112,4 +112,22 @@ public partial class WeaponTests
         Assert.Equal(spin, after.Station("gun").Weapons[0].Memory[SpinNumber]);
         Assert.Equal(rest, UntilFirst(after));
     }
+
+    [Fact]
+    public void AGunsTracerLengthGoesWithItsShotsAndWithoutOneTheEnginesRuleStays()
+    {
+        float? Tracer(GunDefinition gun)
+        {
+            using var range = new Scene([Mount("gun", Pintled(gun), WeaponOperator.Seat(Passenger))]);
+            range.Load(1000);
+            UntilFirst(range);
+            var combat = range.Sim.World.Systems.OfType<Meitou.Simulation.Combat.CombatSystem>().Single();
+            return combat.PublishProjectiles()[0].TracerLength;
+        }
+
+        Assert.Equal(5, Tracer(Gun with { TracerLength = 5 }));
+        Assert.Null(Tracer(Gun));
+        Assert.NotNull((Gun with { TracerLength = -1 }).Problem());
+        Assert.NotNull((Gun with { TracerLength = float.NaN }).Problem());
+    }
 }

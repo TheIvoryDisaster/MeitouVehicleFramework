@@ -10,7 +10,11 @@ namespace VehicleFramework.Vehicles;
 /// </summary>
 internal static class WalkerSave
 {
-    const int Head = 34, PerLeg = 55;
+    const int Head = 38, PerLeg = 55;
+    /// <summary>
+    /// The head of a save from before kicks.
+    /// </summary>
+    const int OldHead = 34;
 
     public static float[] Write(WalkState walk)
     {
@@ -18,7 +22,8 @@ internal static class WalkerSave
         float[] head = [walk.Fallen ? 1 : 0, walk.Swinging, walk.Phase, walk.Next, walk.Speed, walk.Stagger.X, walk.Stagger.Y, walk.Set.X, walk.Set.Y,
             walk.Set.Z, walk.Balance, walk.Toward.X, walk.Toward.Y, walk.Toppling ? 1 : 0, walk.Turn, walk.Surge, walk.Rocking.X, walk.Rocking.Y, walk.Rocking.Z, walk.Lift,
             walk.Rise, walk.RiseFrom.X, walk.RiseFrom.Y, walk.RiseFrom.Z, walk.RiseTurn.X, walk.RiseTurn.Y, walk.RiseTurn.Z, walk.RiseTurn.W,
-            walk.RiseTo.X, walk.RiseTo.Y, walk.RiseTo.Z, walk.RiseYaw, walk.Lain, walk.Rises ? 1 : 0];
+            walk.RiseTo.X, walk.RiseTo.Y, walk.RiseTo.Z, walk.RiseYaw, walk.Lain, walk.Rises ? 1 : 0, walk.Striking, walk.StrikeAt.X, walk.StrikeAt.Y,
+            walk.StrikeAt.Z];
         head.CopyTo(numbers, 0);
         for (int i = 0; i < walk.Legs.Length; i++)
         {
@@ -42,7 +47,8 @@ internal static class WalkerSave
     /// </summary>
     public static WalkState? Read(float[] numbers, int legs)
     {
-        if (numbers.Length != Head + PerLeg * legs || !numbers.All(float.IsFinite)) return null;
+        int head = numbers.Length - PerLeg * legs;
+        if (head is not (Head or OldHead) || !numbers.All(float.IsFinite)) return null;
 
         var walk = new WalkState(legs)
         {
@@ -54,9 +60,11 @@ internal static class WalkerSave
             RiseTurn = new Quaternion(numbers[24], numbers[25], numbers[26], numbers[27]), RiseTo = new Vector3(numbers[28], numbers[29], numbers[30]),
             RiseYaw = numbers[31], Lain = numbers[32], Rises = numbers[33] != 0,
         };
+        if (head == Head) (walk.Striking, walk.StrikeAt) = ((int)numbers[34], new Vector3(numbers[35], numbers[36], numbers[37]));
+
         for (int i = 0; i < legs; i++)
         {
-            var n = numbers.AsSpan(Head + PerLeg * i, PerLeg);
+            var n = numbers.AsSpan(head + PerLeg * i, PerLeg);
             walk.Legs[i] = new LegState
             {
                 Foot = new Vector3(n[0], n[1], n[2]), Yaw = n[3], Normal = new Vector3(n[4], n[5], n[6]), Planted = n[7] != 0, Rests = (byte)n[8],

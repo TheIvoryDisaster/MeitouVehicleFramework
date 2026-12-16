@@ -38,15 +38,18 @@ internal static class GroundTactics
     /// </summary>
     public static CombatPlan? Plan(in TacticContext c)
     {
+        if (c.Vehicle.Walk is not null) c.State.Sight = MechSight.Look(c);
         var plan = c.State.Mode switch
         {
-            CombatMode.GroundAssault or CombatMode.MechAssault => GroundAssault.Plan(c),
-            CombatMode.GroundRange or CombatMode.MechRange => GroundRange.Plan(c),
+            CombatMode.MechArmed => MechFight.Plan(c),
+            CombatMode.GroundAssault => GroundAssault.Plan(c),
+            CombatMode.GroundRange => GroundRange.Plan(c),
             CombatMode.GroundAvoid or CombatMode.MechAvoid => GroundAvoid.Plan(c),
             _ => (CombatPlan?)null,
         };
         if (plan is not { } planned) return null;
-        if (Tether(c) && c.State.Phase is not (CombatIntent.Charge or CombatIntent.BreakOut or CombatIntent.Smash))
+        if (Tether(c) && c.State.Phase is not (CombatIntent.Charge or CombatIntent.BreakOut or CombatIntent.Smash or CombatIntent.Back or CombatIntent.Trample)
+            && (c.State.Mode != CombatMode.MechArmed || MechFight.Settled(c)))
         {
             c.State.Phase = CombatIntent.None;
             planned = Return(c);
@@ -55,8 +58,42 @@ internal static class GroundTactics
         // Wheels keep their own probes and no open area: laid in one, they made one pass a run and broke out for the rest (stage 5).
         if (c.Vehicle.Walk is not { } walk) return Leg(c, c.Vehicle.Tip < TippyTip ? planned with { Speed = MathF.Min(planned.Speed, TippySpeed) } : planned);
 
-        return Footing(c, Arc(c, Steady(c, walk, planned)));
+        // The armed mode keeps its fight where its arcs need it, not in an open area: it backs over ground its own look sweeps.
+        if (c.State.Mode == CombatMode.MechArmed) return Turn(c, Footing(c, Steady(c, walk, planned), gather: false));
+
+        return Turn(c, Footing(c, Arc(c, Steady(c, walk, planned))));
     }
+
+    /// <summary>
+    /// A walker's way to a heading nearly behind it: turned toward on the side it chose first while it stays behind (aimed at
+    /// <see cref="BehindFrom"/> off its nose on that side), until it comes within <see cref="SideFree"/> of its nose. Its heading swung across
+    /// its back from one look to the next (a run's best way changing by a little), it turned on the spot left, then right, standing.
+    /// </summary>
+    internal static CombatPlan Turn(in TacticContext c, CombatPlan plan)
+    {
+        var state = c.State;
+        var to = plan.Point - c.At;
+        if (plan.Reverse || plan.Seek || plan.Speed <= 0 || to.LengthSquared() < 1)
+        {
+            state.TurnSide = 0;
+            return plan;
+        }
+
+        float nose = MathF.Atan2(c.Forward.X, c.Forward.Y), off = GroundFeel.Angle(MathF.Atan2(to.X, to.Y) - nose);
+        if (MathF.Abs(off) < SideFree) state.TurnSide = 0;
+        if (MathF.Abs(off) < BehindFrom) return plan;
+
+        if (state.TurnSide == 0) state.TurnSide = off >= 0 ? 1 : -1;
+        if (MathF.Sign(off) == state.TurnSide) return plan;
+
+        float heading = nose + state.TurnSide * BehindFrom;
+        return plan with { Point = c.At + new Vector2(MathF.Sin(heading), MathF.Cos(heading)) * to.Length() };
+    }
+
+    /// <summary>
+    /// How far off its nose a heading is behind a walker (radians), and how near its nose it must come for the side it turns to to be let go.
+    /// </summary>
+    const float BehindFrom = 2.6f, SideFree = MathF.PI / 2;
 
     /// <summary>
     /// A wheeled vehicle's leg as it is driven: a pass, a break-out and a reverse smash straight along their line (checked on the searches'
@@ -142,6 +179,13 @@ internal static class GroundTactics
     /// out, the crowd and the ground still count. Left on its own, a vehicle drew the pursuit out 200-400 m from its group and fought there alone.
     /// </summary>
     public const float LeashSoft = 1500, LeashFirm = 2500, LeashSeconds = 20;
+    /// <summary>
+    /// An armed walker's soft and firm leash (units): it backs from its pursuers while it fires, which takes room.
+    /// </summary>
+    public const float MechLeashSoft = 2500, MechLeashFirm = 4000;
+
+    static (float Soft, float Firm) Leashes(in TacticContext c) =>
+        c.State.Mode == CombatMode.MechArmed ? (MechLeashSoft, MechLeashFirm) : (LeashSoft, LeashFirm);
     const float LeashWeight = 2 * WantWeight, ReturnTo = 0.8f;
     /// <summary>
     /// How far from the threats' middle on its group's side a returning vehicle heads (units).
@@ -151,8 +195,11 @@ internal static class GroundTactics
     /// <summary>
     /// The leash's pull toward the anchor for a vehicle at <paramref name="at"/> (a heading's score weight).
     /// </summary>
-    static float Leash(in TacticContext c, Vector2 at) =>
-        !c.Anchored ? 0 : LeashWeight * Math.Clamp((Vector2.Distance(at, c.Anchor) - LeashSoft) / (LeashFirm - LeashSoft), 0, 1);
+    internal static float Leash(in TacticContext c, Vector2 at)
+    {
+        var (soft, firm) = Leashes(c);
+        return !c.Anchored ? 0 : LeashWeight * Math.Clamp((Vector2.Distance(at, c.Anchor) - soft) / (firm - soft), 0, 1);
+    }
 
     /// <summary>
     /// Counts the time out beyond the soft radius at each look; whether it is on its way back.
@@ -162,14 +209,14 @@ internal static class GroundTactics
         var state = c.State;
         if (!c.Anchored) return false;
 
-        float far = Vector2.Distance(c.At, c.Anchor);
-        state.Far = far > LeashSoft ? state.Far + VehicleCombat.LookTicks * c.World.TickSeconds : 0;
+        float far = Vector2.Distance(c.At, c.Anchor), soft = Leashes(c).Soft;
+        state.Far = far > soft ? state.Far + VehicleCombat.LookTicks * c.World.TickSeconds : 0;
         if (!state.Returning && state.Far >= LeashSeconds)
         {
             state.Returning = true;
             if (CombatTrace.On) CombatTrace.State(c.World, c.Vehicle, "ai-return", $"far={far / 10:0}");
         }
-        else if (state.Returning && far < ReturnTo * LeashSoft) (state.Returning, state.Far) = (false, 0);
+        else if (state.Returning && far < ReturnTo * soft) (state.Returning, state.Far) = (false, 0);
 
         return state.Returning;
     }
@@ -209,14 +256,14 @@ internal static class GroundTactics
     /// A walker's plan kept on open ground (<see cref="WalkerGround"/>): first out to an open area as its fight starts and back into it after a
     /// manoeuvre took it out, and regaining open ground when it stands on closed ground or its plan has no open way.
     /// </summary>
-    static CombatPlan Footing(in TacticContext c, CombatPlan plan)
+    static CombatPlan Footing(in TacticContext c, CombatPlan plan, bool gather = true)
     {
         var state = c.State;
-        CombatArena.Ask(c);
+        if (gather) CombatArena.Ask(c);
         (state.OnOpen, state.OpenAhead) = (WalkerGround.OnOpen(c), WalkerGround.Ahead(c));
-        if (!state.OnOpen) return WalkerGround.Regain(c);
+        if (!state.OnOpen || WalkerGround.Regaining(c)) return WalkerGround.Regain(c);
 
-        if (CombatArena.Gather(c, plan) is { } gather) return gather;
+        if (gather && CombatArena.Gather(c, plan) is { } gathering) return gathering;
 
         return WalkerGround.Constrain(c, plan) ?? WalkerGround.Regain(c);
     }
@@ -338,7 +385,8 @@ internal static class GroundTactics
     /// The same for a walker, whose closed ground is a slope its feet don't hold, not a wall it pushes against: it walked onto it at the
     /// least speed and fell (most falls of MA1 and MA2r). Far enough to turn before it, and no other weight outweighs it.
     /// </summary>
-    const float WalkerShortWay = 160, WalkerShortWeight = 10;
+    internal const float WalkerShortWay = 160;
+    const float WalkerShortWeight = 10;
     /// <summary>
     /// The weights of a heading's score: going the way wanted, open ground (share of the probe), roughness (per unit over open flat ground,
     /// at most <see cref="RoughMost"/>), each hostile in the way, the heading it got stuck on, keeping its nose's way, keeping the heading
@@ -526,7 +574,7 @@ internal static class GroundTactics
         Vector2 sum = Vector2.Zero;
         int n = 0;
         foreach (var m in g.Members)
-            if (m != c.Vehicle && m.Combat is { Engaged: true, Mode: CombatMode.GroundAssault or CombatMode.MechAssault })
+            if (m != c.Vehicle && m.Combat is { Engaged: true, Mode: CombatMode.GroundAssault or CombatMode.MechArmed })
                 (sum, n) = (sum + new Vector2(m.Position.X, m.Position.Z), n + 1);
 
         return n > 0 ? sum / n : null;

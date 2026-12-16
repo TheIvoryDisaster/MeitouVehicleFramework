@@ -5,7 +5,9 @@ namespace VehicleFramework.Vehicles;
 /// <see cref="AssaultHealth"/> of its health, is armoured (<see cref="VehicleDefinition.Armoured"/>) and built to run people over
 /// (<see cref="Rams"/>), else keeps its range; one that cannot
 /// attack avoids them (<see cref="GroundAvoid"/>). A mode is kept at least <see cref="DwellSeconds"/> and assault until under <see cref="AssaultHold"/>, so a gunner knocked out
-/// for a moment or health at the line does not make it flap. A walker assaults with no armour. An air vehicle's are its own (<see cref="AirChoice"/>).
+/// for a moment or health at the line does not make it flap. A walker fights with its weapons while it has one it can fight with
+/// (<see cref="MechSight.Unarmed"/>: worked, powered, not holding, fed; its health only widens its margins) and avoids them without, after
+/// <see cref="UnarmedSeconds"/> of none. A wheeled vehicle's test stays a worked turret, fed or not. An air vehicle's are its own (<see cref="AirChoice"/>).
 /// </summary>
 internal static class CombatChoice
 {
@@ -17,6 +19,12 @@ internal static class CombatChoice
     /// The least time in a mode before another is chosen (seconds).
     /// </summary>
     public const float DwellSeconds = 3;
+
+    /// <summary>
+    /// How long an armed walker goes without a weapon it can fight with before it avoids the hostiles (seconds): an operator knocked out for a
+    /// moment does not make it flap.
+    /// </summary>
+    public const float UnarmedSeconds = 4;
 
     /// <summary>
     /// Whether the AI fights <paramref name="v"/> at all: a ground vehicle, on wheels, tracks or legs, or an air vehicle.
@@ -52,20 +60,21 @@ internal static class CombatChoice
 
     /// <summary>
     /// The mode for <paramref name="v"/> now, from <paramref name="current"/> (<see cref="CombatMode.None"/>: it just started), and why
-    /// (for the trace). Kept while it has been in it under <see cref="DwellSeconds"/> (<paramref name="inMode"/>).
+    /// (for the trace). Kept while it has been in it under <see cref="DwellSeconds"/> (<paramref name="inMode"/>); a walker's by how long it has
+    /// had no weapon it can fight with (<paramref name="unarmed"/>, seconds).
     /// </summary>
-    public static (CombatMode Mode, string Why) Choose(Vehicle v, CombatMode current, float inMode)
+    public static (CombatMode Mode, string Why) Choose(Vehicle v, CombatMode current, float inMode, float unarmed = 0)
     {
         if (current != CombatMode.None && inMode < DwellSeconds) return (current, "");
         if (v.Definition.Flight is not null) return AirChoice.Choose(v, current);
 
-        bool walker = v.Definition.Walker is not null;
-        if (!CanAttack(v)) return (walker ? CombatMode.MechAvoid : CombatMode.GroundAvoid, "no turret worked");
+        if (v.Definition.Walker is not null)
+            return unarmed <= 0 || current == CombatMode.MechArmed && unarmed < UnarmedSeconds ? (CombatMode.MechArmed, "armed")
+                : (CombatMode.MechAvoid, MechSight.Unarmed(v) ?? "unarmed");
+
+        if (!CanAttack(v)) return (CombatMode.GroundAvoid, "no turret worked");
 
         float health = Health(v);
-        // A walker needs no armour to wade in: its legs are its weapon, its balance what it minds.
-        if (walker)
-            return health > (current == CombatMode.MechAssault ? AssaultHold : AssaultHealth) ? (CombatMode.MechAssault, "healthy") : (CombatMode.MechRange, "health low");
 
         bool armoured = v.Definition.Armoured;
         float line = current == CombatMode.GroundAssault ? AssaultHold : AssaultHealth;

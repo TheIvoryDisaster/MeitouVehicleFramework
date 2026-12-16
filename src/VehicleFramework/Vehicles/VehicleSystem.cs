@@ -850,8 +850,8 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         _paths!.Ask(v, _vehicles, world.Tick);
         if (v.Route.Failure != RouteFailure.None) GiveUp(world, v);
 
-        // A walker that has not set its feet down yet is not parked.
-        bool going = v.Route.Goal is not null && !v.Driver.IsNone || v.Airborne || v.Walk is { Settled: false };
+        // A walker that has not set its feet down yet, or is asked to kick, is not parked.
+        bool going = v.Route.Goal is not null && !v.Driver.IsNone || v.Airborne || v.Walk is { Settled: false } or { StrikeAsk: not null };
         // A kneeling ramp on the move keeps the body free: held, it would not sink or rise on its springs.
         bool kneeling = v.Definition.Ramp is { Kneel: > 0 } && v.RampLowered is > 0 and < 1;
         v.StillTicks = going || kneeling || MathF.Abs(v.Speed) > MovingSpeed ? 0 : v.StillTicks + 1;
@@ -2124,6 +2124,12 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
                 hasher.Add(walk.Rise);
                 hasher.Add(walk.Lain);
                 hasher.Add(walk.Rises);
+                // A kick only while it lasts: a world without one keeps its hash.
+                if (walk.Striking >= 0)
+                {
+                    hasher.Add(walk.Striking);
+                    hasher.Add(walk.StrikeAt);
+                }
                 foreach (var leg in walk.Legs)
                 {
                     hasher.Add(leg.Foot);

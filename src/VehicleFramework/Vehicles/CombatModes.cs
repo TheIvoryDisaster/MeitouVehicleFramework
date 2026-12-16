@@ -2,8 +2,9 @@ namespace VehicleFramework.Vehicles;
 
 /// <summary>
 /// What the combat AI does with a vehicle in a fight (<see cref="VehicleCombat"/>). Ground: <see cref="GroundAssault"/> drives through its
-/// enemies, <see cref="GroundRange"/> keeps them where its turrets reach and their blows don't, <see cref="GroundAvoid"/> keeps out of their way near its group. A walker's
-/// modes are the same on legs, minding its balance (<see cref="GroundTactics.Plan"/>). Air (<see cref="AirTactics"/>): <see cref="AirAssault"/>
+/// enemies, <see cref="GroundRange"/> keeps them where its turrets reach and their blows don't, <see cref="GroundAvoid"/> keeps out of their way near its group. A walker
+/// with a weapon it can fight with fights by its arcs (<see cref="MechArmed"/>), one without keeps out of the way as a wheeled one does
+/// (<see cref="MechAvoid"/>), minding its balance (<see cref="GroundTactics.Plan"/>). Air (<see cref="AirTactics"/>): <see cref="AirAssault"/>
 /// circles low and close round what hurts it, <see cref="AirRange"/> circles high and out of the shooters' reach, <see cref="AirAvoid"/> circles
 /// out of reach over its group's rear. None leaves the fight on its own: pulling out is the player's order.
 /// </summary>
@@ -16,9 +17,9 @@ internal enum CombatMode : byte
     AirAssault,
     AirRange,
     AirAvoid,
-    MechAssault,
-    MechRange,
-    MechAvoid,
+    // The values are hashed: the retired walker range mode's (8) stays unused.
+    MechArmed = 7,
+    MechAvoid = 9,
 }
 
 /// <summary>
@@ -95,6 +96,30 @@ internal enum CombatIntent : byte
     /// Stopping short and backing over its own track through the pursuers strung out behind it.
     /// </summary>
     Smash,
+    /// <summary>
+    /// A walker running from its pursuers to open the gap it needs to turn and face them.
+    /// </summary>
+    Run,
+    /// <summary>
+    /// A walker turning to bring its arcs onto the hostiles.
+    /// </summary>
+    Face,
+    /// <summary>
+    /// A walker standing with the hostiles in its arcs, its weapons at work.
+    /// </summary>
+    Fire,
+    /// <summary>
+    /// A walker backing away from the pursuers in its arcs, its weapons at work.
+    /// </summary>
+    Back,
+    /// <summary>
+    /// A walker too slow to outrun its pursuers walking over those at its feet, its weapons at work on the rest.
+    /// </summary>
+    Trample,
+    /// <summary>
+    /// A walker standing among those at its feet, kicking the ones out of its way.
+    /// </summary>
+    Kick,
 }
 
 /// <summary>
@@ -142,8 +167,7 @@ internal readonly record struct CombatSetting(bool Off, CombatMode Forced)
         CombatMode.AirAssault => "air_assault",
         CombatMode.AirRange => "air_range",
         CombatMode.AirAvoid => "air_avoid",
-        CombatMode.MechAssault => "mech_assault",
-        CombatMode.MechRange => "mech_range",
+        CombatMode.MechArmed => "mech_armed",
         _ => "mech_avoid",
     };
 }

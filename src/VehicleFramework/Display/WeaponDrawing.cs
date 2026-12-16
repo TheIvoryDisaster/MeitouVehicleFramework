@@ -26,17 +26,19 @@ sealed class WeaponDrawing(ModContext mod)
     VehicleSnapshot _now = null!;
     VehicleSnapshot? _then;
     float _alpha, _seconds;
+    WeaponRecoil? _recoil;
 
     /// <summary>
     /// Draws <paramref name="v"/>'s stations at its pose, <paramref name="seconds"/> of game time after the last frame.
     /// </summary>
-    internal void Draw(VehicleSnapshot v, VehicleSnapshot? before, float alpha, Vector3 position, Quaternion rotation, float seconds)
+    internal void Draw(VehicleSnapshot v, VehicleSnapshot? before, float alpha, Vector3 position, Quaternion rotation, float seconds,
+        WeaponRecoil? recoil = null)
     {
         var stations = v.Definition.Stations;
         if (stations.Count == 0 || v.Stations.Length != stations.Count) return;
 
         var vehicle = Matrix4x4.CreateFromQuaternion(rotation) * Matrix4x4.CreateTranslation(position);
-        (_now, _then, _alpha, _seconds) = (v, before, alpha, seconds);
+        (_now, _then, _alpha, _seconds, _recoil) = (v, before, alpha, seconds, recoil);
         _meshes.Clear();
         for (int i = 0; i < stations.Count; i++)
         {
@@ -60,13 +62,16 @@ sealed class WeaponDrawing(ModContext mod)
     /// </summary>
     void Parts(int index, WeaponStation station, float[] angles, in Matrix4x4 frame)
     {
+        var (kickYaw, kickPitch) = _recoil?.Aim(_now.Id, index) ?? (0, 0);
         if (station.Carriage is not { } carriage)
         {
-            for (int k = 0; k < station.Weapons.Count; k++) Weapon(station.Weapons[k].Weapon, WeaponAiming.Placed(station.Weapons[k].Place, frame), Spun(index, k));
+            var kicked = Matrix4x4.CreateRotationX(-kickPitch) * Matrix4x4.CreateRotationY(kickYaw);
+            for (int k = 0; k < station.Weapons.Count; k++)
+                Weapon(station.Weapons[k].Weapon, kicked * WeaponAiming.Placed(station.Weapons[k].Place, frame), Spun(index, k));
             return;
         }
 
-        float yaw = angles.Length > 1 ? angles[0] : 0, pitch = angles.Length > 1 ? angles[1] : 0;
+        float yaw = (angles.Length > 1 ? angles[0] : 0) + kickYaw, pitch = (angles.Length > 1 ? angles[1] : 0) + kickPitch;
         Add(carriage.Fixed, frame);
         var moving = Posed(index, station, ref yaw, ref pitch, frame);
         var riding = WeaponAiming.Riding(carriage, yaw, pitch) * moving;
