@@ -8,7 +8,7 @@ namespace VehicleFramework.Display;
 /// The vehicles' display and interface: drawn, heard and put in the navmesh each frame, picked, selected and
 /// given their menus, their window and their build floors, through the engine's mod hooks. Host thread.
 /// </summary>
-sealed class VehicleDisplay(ModContext mod)
+sealed class VehicleDisplay(ModContext mod, IReadOnlyList<Func<BlastEffect, bool>> blastEffects)
 {
     /// <summary>
     /// The snapshot of the last frame (immutable), what the menus, panels and window read between frames.
@@ -30,7 +30,7 @@ sealed class VehicleDisplay(ModContext mod)
     VehicleEngineAudio Engines => field ??= new VehicleEngineAudio(mod, _revs);
     VehicleRotorAudio Rotors => field ??= new VehicleRotorAudio(mod);
     VehicleHornAudio Horns => field ??= new VehicleHornAudio(mod);
-    BlastEffects Blasts => field ??= new BlastEffects(mod);
+    BlastEffects Blasts => field ??= new BlastEffects(mod, blastEffects);
     WeaponEffects Shots => field ??= new WeaponEffects(mod);
     VehicleSpinAudio Spins => field ??= new VehicleSpinAudio(mod);
     VehicleMechanismAudio Mechanisms => field ??= new VehicleMechanismAudio(mod);

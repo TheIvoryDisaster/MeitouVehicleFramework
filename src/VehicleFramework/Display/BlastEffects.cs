@@ -8,13 +8,32 @@ using VehicleFramework.Vehicles;
 namespace VehicleFramework.Display;
 
 /// <summary>
+/// A blast the display is about to show (<see cref="VehicleFrameworkMod.AddBlastEffect"/>): either a vehicle's explosion (primary or
+/// secondary, <see cref="Vehicle"/> set) or a shell's burst (<see cref="Shell"/> set). Display only, host thread.
+/// </summary>
+public readonly record struct BlastEffect(
+    Vector3 Point,
+    float Size,
+    int Seed,
+    BlastDefinition Blast,
+    bool First,
+    VehicleSnapshot? Vehicle = null,
+    ShellDefinition? Shell = null)
+{
+    /// <summary>
+    /// Whether the blast's point lies below the water surface (the stock particles skip underwater blasts).
+    /// </summary>
+    public bool Underwater => Point.Y < WorldWater.Height;
+}
+
+/// <summary>
 /// A vehicle breaking and blowing up, as heard and seen: when its <see cref="VehicleSnapshot.BrokeTick"/> moves
 /// on, a <see cref="BreakSynth"/> at it; when its <see cref="VehicleSnapshot.BlastTick"/> does, an <see cref="ExplosionSynth"/> at the
 /// blast's point (lower and longer the heavier the vehicle, each one of its own character), a fireball there, and one burst of dark smoke and one of sparks, all sized
 /// by the vehicle (mod/vehicle_blast.pu); and when a shell bursts (<see cref="VehicleSnapshots"/>' <c>Bursts</c>), the same at its point, sized
 /// by its definition (<see cref="ShellDefinition.FireSize"/>, <see cref="ShellDefinition.SoundSize"/>). Display only, by the frame.
 /// </summary>
-sealed class BlastEffects(ModContext mod)
+sealed class BlastEffects(ModContext mod, IReadOnlyList<Func<BlastEffect, bool>> handlers)
 {
     /// <summary>
     /// The sample rate the sounds are made at, and the real seconds a sound's object is kept after its end.
@@ -64,6 +83,7 @@ sealed class BlastEffects(ModContext mod)
     /// </summary>
     int _world = -1;
     readonly BlastDebris _debris = new(mod);
+    readonly HashSet<Func<BlastEffect, bool>> _failed = new(ReferenceEqualityComparer.Instance);
 
     internal void Update(ModFrame frame)
     {
@@ -127,7 +147,8 @@ sealed class BlastEffects(ModContext mod)
 
         // By the body's width: a car's fireball swallows it, a big hull's is a part of it (it has several).
         float size = Math.Clamp(MathF.Min(d.Size.X, d.Size.Z) / UnitsPerFireSize, SmallestFire, BiggestFire);
-        Explode(blast, v.BlastPoint, size, sound, db, seed, $"the explosion sound of {d.Id}");
+        var effect = new BlastEffect(v.BlastPoint, size, seed, blast, First: v.BlastTick == v.WreckedTick, Vehicle: v);
+        Explode(effect, sound, db, $"the explosion sound of {d.Id}");
     }
 
     /// <summary>
@@ -141,25 +162,52 @@ sealed class BlastEffects(ModContext mod)
             if (!_burst.Add(b.Id)) continue;
 
             var shell = b.Definition;
-            Explode(shell.Blast, b.Point, shell.FireSize, shell.SoundSize, shell.Blast.VolumeDb, unchecked(b.Id * 7919 + (int)b.Tick),
-                $"the burst sound of {shell.Id}");
+            int seed = unchecked(b.Id * 7919 + (int)b.Tick);
+            var effect = new BlastEffect(b.Point, shell.FireSize, seed, shell.Blast, First: true, Shell: shell);
+            Explode(effect, shell.SoundSize, shell.Blast.VolumeDb, $"the burst sound of {shell.Id}");
         }
     }
 
     /// <summary>
-    /// An explosion at <paramref name="at"/>: its sound (the blast's voice, else the synthesizer at <paramref name="sound"/>'s size) and, above
-    /// the water, its fireball, smoke and sparks at <paramref name="size"/>.
+    /// An explosion at <paramref name="effect"/>'s point: its sound (the blast's voice, else the synthesizer at <paramref name="sound"/>'s size),
+    /// any registered display hooks (<see cref="VehicleFrameworkMod.AddBlastEffect"/>), and — unless a hook replaced them — its stock fireball,
+    /// smoke and sparks above the water.
     /// </summary>
-    void Explode(BlastDefinition blast, Vector3 at, float size, float sound, float db, int seed, string what)
+    void Explode(BlastEffect effect, float sound, float db, string what)
     {
-        Play(blast.Voice, () => new ExplosionSynth(Rate, seed, sound), ExplosionSynth.Seconds, at, db, blast.HeardTo, what);
+        Play(effect.Blast.Voice, () => new ExplosionSynth(Rate, effect.Seed, sound), ExplosionSynth.Seconds, effect.Point, db, effect.Blast.HeardTo, what);
+
+        if (Notify(handlers, _failed, effect)) return;
 
         // A blast under the water is heard only.
-        if (at.Y < WorldWater.Height || !(size > 0)) return;
+        if (effect.Underwater || !(effect.Size > 0)) return;
 
-        mod.PlayEffect(FireSystem, EffectAnchor.At(at).Sized(size), FireSeconds);
-        mod.PlayEffect(SmokeSystem, EffectAnchor.At(at).Sized(size).Lit(), SmokeSeconds);
-        mod.PlayEffect(SparkSystem, EffectAnchor.At(at).Sized(size), SparkSeconds);
+        mod.PlayEffect(FireSystem, EffectAnchor.At(effect.Point).Sized(effect.Size), FireSeconds);
+        mod.PlayEffect(SmokeSystem, EffectAnchor.At(effect.Point).Sized(effect.Size).Lit(), SmokeSeconds);
+        mod.PlayEffect(SparkSystem, EffectAnchor.At(effect.Point).Sized(effect.Size), SparkSeconds);
+    }
+
+    /// <summary>
+    /// Calls each registered blast effect hook in order; returns <c>true</c> if any hook handled and replaced the stock particles.
+    /// A throwing hook is logged once and skipped so other hooks and the frame go on.
+    /// </summary>
+    internal static bool Notify(IReadOnlyList<Func<BlastEffect, bool>> handlers, HashSet<Func<BlastEffect, bool>> failed, BlastEffect effect)
+    {
+        bool replaced = false;
+        for (int i = 0; i < handlers.Count; i++)
+        {
+            var handler = handlers[i];
+            try
+            {
+                if (handler(effect)) replaced = true;
+            }
+            catch (Exception e)
+            {
+                if (failed.Add(handler)) Console.Error.WriteLine($"vehicles  blast effect hook failed (logged once): {e}");
+            }
+        }
+
+        return replaced;
     }
 
     /// <summary>
