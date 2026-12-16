@@ -559,7 +559,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
                 SetMode(flight, mode.Mode);
             }
             else if (command is FlightSteerOrder steer && Find(steer.Vehicle) is { Flight: { } steerFlight, Destroyed: false } steered)
-                SteerFlight(steered, steerFlight, steer);
+                SteerFlight(world, steered, steerFlight, steer);
             else if (command is DamageVehicle hit && Find(hit.Vehicle) is { } hurt && hit.Damage > 0) Hurt(world, hurt, hit.Damage, DamageCause.Command);
             else if (command is SetVehicleFuel fill && Find(fill.Vehicle) is { Destroyed: false } filled && float.IsFinite(fill.Litres))
                 FuelTanks.Fill(filled, fill.Litres, fill.Slot, world.Tick);
@@ -605,11 +605,14 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     }
 
     /// <summary>
-    /// Direct 3D steering (<see cref="FlightSteerOrder"/>): clamps the vector, clears any route or landing, and refreshes the short hold
-    /// (a zero vector without a heading releases it back to hover at once).
+    /// Direct 3D steering (<see cref="FlightSteerOrder"/>): ignored unless crewed, operable, fuelled and not in emergency, falling or adrift;
+    /// clamps the vector, clears any route or landing, notifies combat AI, and refreshes <see cref="VehicleRoute.SteerGap"/> (a zero vector
+    /// without a heading hands back to the stock pilot at once).
     /// </summary>
-    static void SteerFlight(Vehicle v, FlightState flight, FlightSteerOrder order)
+    void SteerFlight(World world, Vehicle v, FlightState flight, FlightSteerOrder order)
     {
+        if (v.Driver.IsNone || !v.Definition.Operable || v.Broken || v.Dry) return;
+        if (flight.Phase is FlightPhase.Emergency or FlightPhase.Falling or FlightPhase.Adrift) return;
         if (!float.IsFinite(order.Steer.X) || !float.IsFinite(order.Steer.Y) || !float.IsFinite(order.Steer.Z)) return;
         if (order.Yaw is { } y && !float.IsFinite(y)) return;
 
@@ -623,9 +626,10 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             return;
         }
 
+        Combat.Ordered(world, v);
         if (v.Route.Goal is not null) v.Route.Set(null);
         (flight.Target, flight.Landing, flight.LandAsked, flight.Spot) = (null, false, false, null);
-        (flight.DirectSteer, flight.DirectYaw, flight.DirectLeft) = (clamped, order.Yaw, FlightPilot.DirectHold);
+        (flight.DirectSteer, flight.DirectYaw, flight.DirectLeft) = (clamped, order.Yaw, VehicleRoute.SteerGap);
     }
 
     /// <summary>
@@ -2184,6 +2188,13 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             hasher.Add((int)flight.Phase);
             hasher.Add(flight.Power);
             hasher.Add(flight.Rotor);
+            // Direct flight steer only while it lasts: a world without one keeps its hash.
+            if (flight.DirectLeft > 0)
+            {
+                hasher.Add(flight.DirectSteer);
+                hasher.Add(flight.DirectYaw ?? float.NaN);
+                hasher.Add(flight.DirectLeft);
+            }
         }
 
         Orders.Hash(ref hasher);

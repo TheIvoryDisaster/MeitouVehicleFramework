@@ -692,7 +692,7 @@ internal sealed class VehicleCombat(VehicleSystem vehicles)
     {
         bool recent = state.OrderTick != long.MinValue && world.Tick - state.OrderTick < YieldSeconds / world.TickSeconds;
         bool driving = state.PlayerDrives && v.Route.Tactic is null
-            && (v.Route.Goal is not null || v.Route.Final is not null || v.Route.Steering || v.Flight is { Landing: true } or { LandAsked: true });
+            && (v.Route.Goal is not null || v.Route.Final is not null || v.Route.Steering || v.Flight is { Landing: true } or { LandAsked: true } or { DirectLeft: > 0 });
         if (!recent && !driving) state.PlayerDrives = false;
         return state.PlayerDrives && (recent || driving);
     }

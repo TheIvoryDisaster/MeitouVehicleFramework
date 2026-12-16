@@ -4,16 +4,18 @@ using VehicleFramework.Vehicles;
 namespace VehicleFramework.Tests.Simulation;
 
 /// <summary>
-/// Direct 3D steering (<see cref="FlightSteerOrder"/>) on an air vehicle.
+/// Direct 3D steering (<see cref="FlightSteerOrder"/>) on an air vehicle: steering without terrain-clearance protection, touchdown,
+/// timeout release via <see cref="VehicleRoute.SteerGap"/>, move-order takeover, combat AI yield, upward-only takeoff from parked,
+/// and ignoring uncrewed aircraft.
 /// </summary>
 public class FlightSteerTests
 {
-    static (SimWorld Sim, VehicleId Id, Vehicle Heli) Hovering()
+    static (SimWorld Sim, VehicleId Id, Vehicle Heli) Hovering(FlightMode mode = FlightMode.Hover, bool player = false)
     {
         var sim = new SimWorld();
         var id = sim.Spawn(TestVehicles.Heli);
-        Assert.True(sim.Seat(id, sim.AddCharacter(-20, 0)));
-        sim.Send(tick => new FlightModeOrder(id, FlightMode.Hover) { Tick = tick });
+        Assert.True(sim.Seat(id, sim.AddCharacter(-20, 0, player)));
+        sim.Send(tick => new FlightModeOrder(id, mode) { Tick = tick });
         sim.RunSeconds(1);
         sim.Vehicles.DriveTo(id, new Vector3(0, SimWorld.Ground, 5));
         var heli = sim.Get(id);
@@ -59,7 +61,7 @@ public class FlightSteerTests
     }
 
     [Fact]
-    public void DirectSteerClimbsAndRespectsGroundClearanceOnDescent()
+    public void DirectSteerClimbsAndTouchesDownIntoParkedWithoutClearanceFloor()
     {
         var (sim, id, heli) = Hovering();
         using var _ = sim;
@@ -69,30 +71,104 @@ public class FlightSteerTests
         float highY = heli.Position.Y;
         Assert.True(highY > hoverY + 40, $"did not climb: {highY:0.0} vs {hoverY:0.0}");
 
-        SteerFor(sim, id, new Vector3(0, -1, 0), 6);
-        float clearance = heli.Definition.Flight!.Clearance;
-        Assert.True(heli.Position.Y < highY - 40, $"did not descend: {heli.Position.Y:0.0} vs {highY:0.0}");
-        Assert.True(heli.Flight!.Above >= clearance - 15, $"dropped below clearance: above={heli.Flight.Above:0.0}, clearance={clearance:0.0}");
+        // No clearance floor while steering: diving straight down touches the ground and parks it.
+        for (int i = 0; i < 120 && heli.Flight?.Phase != FlightPhase.Parked; i++)
+        {
+            sim.Send(tick => new FlightSteerOrder(id, new Vector3(0, -1, 0)) { Tick = tick });
+            sim.RunSeconds(0.1f);
+        }
+
+        Assert.Equal(FlightPhase.Parked, heli.Flight?.Phase);
+        Assert.Equal(0f, heli.Flight!.DirectLeft);
     }
 
     [Fact]
-    public void ZeroSteerOrTimeoutReleasesBackToHover()
+    public void TimeoutReleasesBackToStockHoverOrLandMode()
+    {
+        {
+            var (sim, id, heli) = Hovering(FlightMode.Hover);
+            using var _ = sim;
+            SteerFor(sim, id, new Vector3(0, 0, 1), 2);
+            Assert.True(heli.GroundSpeed > 20, $"expected speed while steering, got {heli.GroundSpeed:0.0}");
+
+            // Stop sending orders: hold expires after VehicleRoute.SteerGap and settles in Hover.
+            sim.RunSeconds(VehicleRoute.SteerGap + 6f);
+            Assert.Equal(0f, heli.Flight!.DirectLeft);
+            Assert.Equal(FlightPhase.Hover, heli.Flight.Phase);
+            Assert.False(heli.Flight.Landing);
+            Assert.True(heli.GroundSpeed < 15, $"did not settle back to hover: speed={heli.GroundSpeed:0.0}");
+        }
+
+        // In Land mode, timeout release invokes Arrive which starts looking for a landing spot.
+        {
+            var (sim, id, heli) = Hovering(FlightMode.Hover);
+            using var _ = sim;
+            sim.Send(tick => new FlightModeOrder(id, FlightMode.Land) { Tick = tick });
+            SteerFor(sim, id, new Vector3(0, 0, 1), 1.5f);
+            Assert.False(heli.Flight!.Landing);
+
+            sim.RunSeconds(VehicleRoute.SteerGap + 0.5f);
+            Assert.Equal(0f, heli.Flight.DirectLeft);
+            Assert.True(heli.Flight.Landing || heli.Flight.Phase is FlightPhase.Descend or FlightPhase.Parked,
+                $"expected Land mode to resume landing, got Phase={heli.Flight.Phase}, Landing={heli.Flight.Landing}");
+        }
+    }
+
+    [Fact]
+    public void ZeroSteerReleasesImmediately()
     {
         var (sim, id, heli) = Hovering();
         using var _ = sim;
 
         SteerFor(sim, id, new Vector3(0, 0, 1), 2);
-        Assert.True(heli.GroundSpeed > 20, $"expected speed while steering, got {heli.GroundSpeed:0.0}");
+        Assert.True(heli.Flight!.DirectLeft > 0);
 
         sim.Send(tick => new FlightSteerOrder(id, Vector3.Zero) { Tick = tick });
-        sim.RunSeconds(4);
-
-        Assert.Equal(FlightPhase.Hover, heli.Flight?.Phase);
-        Assert.True(heli.GroundSpeed < 15, $"did not settle back to hover: speed={heli.GroundSpeed:0.0}");
+        sim.RunSeconds(0.1f);
+        Assert.Equal(0f, heli.Flight.DirectLeft);
     }
 
     [Fact]
-    public void ParkedHelicopterWithPilotTakesOffOnDirectSteer()
+    public void MoveOrderTakesOverFromDirectSteer()
+    {
+        var (sim, id, heli) = Hovering();
+        using var _ = sim;
+
+        SteerFor(sim, id, new Vector3(1, 0, 0), 1.5f);
+        Assert.True(heli.Flight!.DirectLeft > 0);
+
+        // A regular move order to -X cancels direct steer and cruises toward the goal.
+        var goal = new Vector3(heli.Position.X - 300, SimWorld.Ground, heli.Position.Z);
+        float beforeX = heli.Position.X;
+        sim.Vehicles.DriveTo(id, goal);
+        sim.RunSeconds(0.2f);
+        Assert.Equal(0f, heli.Flight.DirectLeft);
+        Assert.Equal(FlightPhase.Cruise, heli.Flight.Phase);
+
+        sim.RunSeconds(4);
+        Assert.True(heli.Position.X < beforeX - 40, $"did not fly toward move goal: X={heli.Position.X:0.0} vs {beforeX:0.0}");
+    }
+
+    [Fact]
+    public void DirectSteerYieldsCombatAiDuringAFight()
+    {
+        var (sim, id, heli) = Hovering(FlightMode.Hover, player: true);
+        using var _ = sim;
+        // Engage the helicopter in a fight with a hostile standing nearby.
+        sim.AddCharacter(heli.Position.X + 120, heli.Position.Z, player: false);
+        heli.Combat = new CombatState { Engaged = true, Fighting = true, Mode = CombatMode.AirAvoid, ThreatTick = sim.World.Tick };
+
+        float startZ = heli.Position.Z;
+        SteerFor(sim, id, new Vector3(0, 0, 1), 3.5f);
+
+        Assert.True(heli.Combat.PlayerDrives, "SteerFlight must notify Combat.Ordered so AI yields during a fight");
+        Assert.Null(heli.Route.Tactic);
+        Assert.True(heli.Flight!.DirectLeft > 0, "combat AI cleared direct steer");
+        Assert.True(heli.Position.Z > startZ + 40, $"combat AI interfered with steer: Z={heli.Position.Z:0.0} vs {startZ:0.0}");
+    }
+
+    [Fact]
+    public void ParkedHelicopterTakesOffOnlyOnUpwardSteer()
     {
         using var sim = new SimWorld();
         var id = sim.Spawn(TestVehicles.Heli);
@@ -102,8 +178,13 @@ public class FlightSteerTests
         float startY = heli.Position.Y;
         Assert.Equal(FlightPhase.Parked, heli.Flight?.Phase);
 
-        SteerFor(sim, id, new Vector3(0, 1, 0), 6);
+        // Horizontal-only steer while parked does NOT take off.
+        SteerFor(sim, id, new Vector3(1, 0, 0), 2);
+        Assert.Equal(FlightPhase.Parked, heli.Flight?.Phase);
+        Assert.Equal(startY, heli.Position.Y, 1.0f);
 
+        // Upward steer takes off through stock spool and climb.
+        SteerFor(sim, id, new Vector3(0, 1, 0), 6);
         Assert.True(heli.Position.Y > startY + 40, $"did not take off: Y={heli.Position.Y:0.0} vs {startY:0.0}");
         Assert.True(heli.Flight!.Airborne);
     }
@@ -120,6 +201,7 @@ public class FlightSteerTests
         SteerFor(sim, id, new Vector3(0, 1, 0), 3);
 
         Assert.Equal(FlightPhase.Parked, heli.Flight?.Phase);
+        Assert.Equal(0f, heli.Flight!.DirectLeft);
         Assert.Equal(startY, heli.Position.Y, 0.5f);
     }
 }
