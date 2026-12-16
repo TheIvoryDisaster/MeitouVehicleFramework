@@ -14,7 +14,7 @@ public class BlastEffectsTests
     public void NoHooksLeavesStockParticlesActive()
     {
         var failed = new HashSet<Func<BlastEffect, bool>>(ReferenceEqualityComparer.Instance);
-        Assert.False(BlastEffects.Notify([], failed, Sample()));
+        Assert.False(BlastEffects.Notify([], failed, Sample(), _ => { }));
     }
 
     [Fact]
@@ -25,7 +25,7 @@ public class BlastEffectsTests
         var failed = new HashSet<Func<BlastEffect, bool>>(ReferenceEqualityComparer.Instance);
         var blast = Sample(first: false);
 
-        bool replaced = BlastEffects.Notify(hooks, failed, blast);
+        bool replaced = BlastEffects.Notify(hooks, failed, blast, _ => { });
 
         Assert.False(replaced);
         Assert.Single(seen);
@@ -44,24 +44,26 @@ public class BlastEffectsTests
         };
         var failed = new HashSet<Func<BlastEffect, bool>>(ReferenceEqualityComparer.Instance);
 
-        bool replaced = BlastEffects.Notify(hooks, failed, Sample());
+        bool replaced = BlastEffects.Notify(hooks, failed, Sample(), _ => { });
 
         Assert.True(replaced);
         Assert.Equal(2, calls);
     }
 
     [Fact]
-    public void ThrowingHookIsIsolatedAndRecordedOnce()
+    public void ThrowingHookIsLoggedOnceAndCalledNoMore()
     {
-        int goodCalls = 0;
-        Func<BlastEffect, bool> bad = _ => throw new InvalidOperationException("boom");
+        int goodCalls = 0, badCalls = 0;
+        var logged = new List<string>();
+        Func<BlastEffect, bool> bad = _ => { badCalls++; throw new InvalidOperationException("boom"); };
         var hooks = new List<Func<BlastEffect, bool>> { bad, _ => { goodCalls++; return true; } };
         var failed = new HashSet<Func<BlastEffect, bool>>(ReferenceEqualityComparer.Instance);
 
-        Assert.True(BlastEffects.Notify(hooks, failed, Sample()));
-        Assert.True(BlastEffects.Notify(hooks, failed, Sample()));
+        Assert.True(BlastEffects.Notify(hooks, failed, Sample(), logged.Add));
+        Assert.True(BlastEffects.Notify(hooks, failed, Sample(), logged.Add));
         Assert.Equal(2, goodCalls);
-        Assert.Single(failed);
+        Assert.Equal(1, badCalls);
+        Assert.Single(logged);
     }
 
     [Fact]

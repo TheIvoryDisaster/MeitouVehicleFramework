@@ -34,4 +34,4 @@ Where the framework is and where it is going. The phases are an order of work, n
 ## Later, not planned yet
 - More kinds of vehicles: amphibious, fixed-wing. Each needs clean transitions between media or a physics model of its own.
 - Poses of a mod's own for those who walk with a vehicle (hands on a cart's bar): needs support from the engine.
-- Particle effects of a mod's own for exhaust, wakes and explosions.
+- Particle effects of a mod's own for exhaust and wakes (explosions already take a mod's own, `AddBlastEffect`).

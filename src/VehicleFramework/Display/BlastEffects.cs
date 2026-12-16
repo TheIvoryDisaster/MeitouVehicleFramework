@@ -177,7 +177,7 @@ sealed class BlastEffects(ModContext mod, IReadOnlyList<Func<BlastEffect, bool>>
     {
         Play(effect.Blast.Voice, () => new ExplosionSynth(Rate, effect.Seed, sound), ExplosionSynth.Seconds, effect.Point, db, effect.Blast.HeardTo, what);
 
-        if (Notify(handlers, _failed, effect)) return;
+        if (Notify(handlers, _failed, effect, mod.LogError)) return;
 
         // A blast under the water is heard only.
         if (effect.Underwater || !(effect.Size > 0)) return;
@@ -189,21 +189,24 @@ sealed class BlastEffects(ModContext mod, IReadOnlyList<Func<BlastEffect, bool>>
 
     /// <summary>
     /// Calls each registered blast effect hook in order; returns <c>true</c> if any hook handled and replaced the stock particles.
-    /// A throwing hook is logged once and skipped so other hooks and the frame go on.
+    /// A hook that throws is logged through <paramref name="log"/> and called no more; the other hooks and the frame go on.
     /// </summary>
-    internal static bool Notify(IReadOnlyList<Func<BlastEffect, bool>> handlers, HashSet<Func<BlastEffect, bool>> failed, BlastEffect effect)
+    internal static bool Notify(IReadOnlyList<Func<BlastEffect, bool>> handlers, HashSet<Func<BlastEffect, bool>> failed, BlastEffect effect,
+        Action<string> log)
     {
         bool replaced = false;
         for (int i = 0; i < handlers.Count; i++)
         {
             var handler = handlers[i];
+            if (failed.Contains(handler)) continue;
             try
             {
                 if (handler(effect)) replaced = true;
             }
             catch (Exception e)
             {
-                if (failed.Add(handler)) Console.Error.WriteLine($"vehicles  blast effect hook failed (logged once): {e}");
+                failed.Add(handler);
+                log($"a blast effect hook failed and is off from now on: {e.GetType().Name}: {e.Message}");
             }
         }
 

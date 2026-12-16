@@ -112,7 +112,7 @@ public sealed class VehicleFrameworkMod : IMod, IModDataPhase
     /// <summary>
     /// Registers a display-only hook called for each vehicle blast (primary and secondary) and shell burst. Return <c>true</c> to replace
     /// the framework's built-in fire, smoke and spark particles for that blast, or <c>false</c> to layer alongside them; sound and debris
-    /// still play either way. Called from a mod's <see cref="IMod.Initialize"/>.
+    /// still play either way. A hook that throws is logged and called no more. Called from a mod's <see cref="IMod.Initialize"/>.
     /// </summary>
     public void AddBlastEffect(Func<BlastEffect, bool> handler)
     {

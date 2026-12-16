@@ -329,7 +329,8 @@ All of it is set on `VehicleDefinition` and the records it holds; their doc comm
 
 Besides definitions:
 - **Events.** `vehicles.AddListener(listener)` with an `IVehicleListener`: spawned, removed, boarded, left, damaged, broke, repaired, destroyed. A listener runs inside the simulation, so it must be deterministic, and your mod saves and hashes whatever it keeps.
-- **Commands.** The records in `VehicleCommands.cs` (`SpawnVehicle`, `BoardOrder`, `RemoveVehicle` and others) are how anything, your mod included, acts on vehicles.
+- **Commands.** The records in `VehicleCommands.cs` (`SpawnVehicle`, `BoardOrder`, `RemoveVehicle` and others) are how anything, your mod included, acts on vehicles. `ShoveVehicle` is a blow (your mod's blast or ram): a change of the body's velocity, through its centre, or with `At` (a world point) where the blow lands, so that one under a side tips or rolls the vehicle.
+- **Blast effects.** `vehicles.AddBlastEffect(effect => ...)` is called on the display side for every vehicle explosion (`First` for its first blast, then its secondary ones) and shell burst, with its point, size and seed. Return `true` to replace the framework's fire, smoke and sparks with your own, `false` to add yours to them; the sound and the thrown debris stay. A hook that throws is logged and called no more.
 - **Reading state.** The published `VehicleSnapshot`s (`VehicleViews`) on the display side, `VehicleSystem.View` inside the tick.
 
 ## Good to know
