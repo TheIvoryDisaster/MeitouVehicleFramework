@@ -156,7 +156,14 @@ public sealed record RecoverVehicle(VehicleId Vehicle) : SimCommand
 /// A blow to a vehicle (a mod's blast or ram, the agent's shove test): its body's velocity changes by <see cref="Velocity"/> (world,
 /// units per second) at once, and the physics takes it from there. A walker staggers by it or falls.
 /// </summary>
-public sealed record ShoveVehicle(VehicleId Vehicle, Vector3 Velocity) : SimCommand;
+public sealed record ShoveVehicle(VehicleId Vehicle, Vector3 Velocity) : SimCommand
+{
+    /// <summary>
+    /// Where the blow lands (world; null: through the body's centre of mass). Off the centre it also turns the body, as a blast under one
+    /// side tips a car over; the same impulse as without it.
+    /// </summary>
+    public Vector3? At { get; init; }
+}
 
 /// <summary>
 /// The combat AI's setting for a vehicle (the dev console's test): <c>auto</c> (its own choice), <c>off</c> (never), or a mode it always

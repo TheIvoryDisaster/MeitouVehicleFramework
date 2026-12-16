@@ -488,3 +488,6 @@ msgstr "弾薬庫には弾薬しか入りません。"
 
 msgid "This storage doesn't take that."
 msgstr "この収納には入れられません。"
+
+msgid "Casualties: {1}"
+msgstr "死傷者: {1}"

@@ -117,6 +117,10 @@ public sealed record WalkerDefinition
     /// </summary>
     public float Acceleration { get; init; } = 40;
     /// <summary>
+    /// The fastest the combat AI backs it, a share of its top speed: its gait runs backward as it runs ahead.
+    /// </summary>
+    public float BackShare { get; init; } = 0.66f;
+    /// <summary>
     /// The shortest its legs fold with a foot on the ground (a share of their length: how far its knees bend). Its body goes no
     /// lower over a standing foot, so ground further down than that and its legs' length is out of a stepping foot's reach: it
     /// steps into nothing and falls.
@@ -373,6 +377,8 @@ public sealed record WalkerDefinition
         if (!(Stand is > 0.5f and < 1 && StepHeight > 0 && Swing > 0 && Double >= 0 && RunStart > 0 && RunEnd > RunStart && Quickest > 0 && Flight is >= 0 and < 1 && RunLift >= 0 && RiseSeconds >= 0 && Lean >= 0 && Fold > 0 && Fold < Stand - RunCrouch && Stomp is >= 0 and <= 1 && TurnRate > 0 && FallTilt is > 0 and < MathF.PI / 2
               && AnkleTilt is > 0 and < MathF.PI / 2 && Acceleration > 0 && KnockSpeed > 0 && Recovery >= 0))
             return "A walker needs a stand from 0.5 to 1, a positive step height, step time, run speeds from low to high, a run step time, a flight from 0 to under 1, a stomp from 0 to 1, turn rate, acceleration and knock speed, a recovery of 0 or more, and a fall tilt and ankle tilt under a quarter turn.";
+
+        if (!(BackShare is > 0 and <= 1)) return "A walker's backing share must be over 0 and no more than 1.";
 
         return null;
     }

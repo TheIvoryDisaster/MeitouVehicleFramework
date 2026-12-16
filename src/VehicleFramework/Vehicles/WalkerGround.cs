@@ -55,8 +55,10 @@ internal static class WalkerGround
         speed * speed / (2 * v.Definition.Braking * GroundFeel.BrakeShare) + v.Definition.Size.Z / 2 + StopPad;
 
     /// <summary>
-    /// The plan as a walker may drive it: forward (backing, it turns on the spot instead), at the fastest of its speed's shares whose way is
-    /// open; null when even the least speed's is not (it has to regain open ground). A plan that stands passes.
+    /// The plan as a walker may drive it: forward at the fastest of its speed's shares whose way is open; null when even the least speed's is
+    /// not (it has to regain open ground). A plan that stands passes. Backing (only the armed mode's, its nose already on its way's line) goes
+    /// at the fastest share whose way behind it is open (<see cref="Backable"/>), else it stands; any other plan that backs turns on the spot
+    /// instead.
     /// </summary>
     public static CombatPlan? Constrain(in TacticContext c, CombatPlan plan)
     {
@@ -67,6 +69,12 @@ internal static class WalkerGround
 
         int budget = LookBudget;
         var dir = Vector2.Normalize(to);
+        if (plan.Reverse && plan.Intent == CombatIntent.Back)
+        {
+            float back = Backable(c, -dir, plan.Speed, ref budget);
+            return back < 0 ? plan with { Speed = 0, Reverse = false, Intent = CombatIntent.Fire } : plan with { Speed = back };
+        }
+
         float speed = Fastest(c, dir, plan.Speed, ref budget);
         if (speed < 0) return null;
 
@@ -84,6 +92,29 @@ internal static class WalkerGround
 
         return GroundFeel.Least < wanted && Swept(c, dir, GroundFeel.Least, ref budget) ? GroundFeel.Least : -1;
     }
+
+    /// <summary>
+    /// The fastest of <paramref name="wanted"/>'s shares at which it backs with its nose along <paramref name="nose"/>: the ground under its
+    /// feet open from its tail straight back as far as it needs to stop and <see cref="BackPad"/> more; -1 when none. Closed ground behind it
+    /// is a hard stop, and so is ground the map has not worked out within the budget: it never backs blind.
+    /// </summary>
+    public static float Backable(in TacticContext c, Vector2 nose, float wanted, ref int budget)
+    {
+        var tail = c.At - nose * (c.Vehicle.Definition.Size.Z / 2);
+        float feet = Feet(c.Vehicle.Definition);
+        foreach (float share in Shares)
+        {
+            float need = Need(c.Vehicle, wanted * share) - c.Vehicle.Definition.Size.Z / 2 + BackPad;
+            if (GroundFeel.Probe(c.Map, tail, -nose, need, feet, ref budget, blind: true).Free >= need) return wanted * share;
+        }
+
+        return -1;
+    }
+
+    /// <summary>
+    /// The room kept behind a backing walker past where it stops (units).
+    /// </summary>
+    const float BackPad = 4 * GroundMap.Cell;
 
     /// <summary>
     /// Whether the ground its feet cross is open from where it stands toward <paramref name="dir"/> at <paramref name="speed"/>: the turn its
@@ -155,6 +186,15 @@ internal static class WalkerGround
     }
 
     /// <summary>
+    /// How far the ground is open under its feet behind it, from its tail straight back (units, up to <paramref name="length"/>).
+    /// </summary>
+    public static float Behind(in TacticContext c, float length)
+    {
+        int budget = LookBudget;
+        return GroundFeel.Probe(c.Map, c.At - c.Forward * (c.Vehicle.Definition.Size.Z / 2), -c.Forward, length, Feet(c.Vehicle.Definition), ref budget).Free;
+    }
+
+    /// <summary>
     /// The way back to open ground for a walker that stands on closed ground or whose every way is shut: a near search to the nearest open spot
     /// its feet fit on, found again every <see cref="RegainSeconds"/>; standing (its guns still at work) only when none lies within
     /// <see cref="RegainReach"/>.
@@ -162,7 +202,8 @@ internal static class WalkerGround
     public static CombatPlan Regain(in TacticContext c)
     {
         var state = c.State;
-        if (c.World.Tick >= state.RegainUntil)
+        // Found afresh as it starts regaining: a spot kept from an earlier spell lay behind it, and its time ran out a moment in.
+        if (c.World.Tick >= state.RegainUntil || state.Intent != CombatIntent.Regain)
         {
             state.RegainTo = NearestOpen(c);
             state.RegainUntil = c.World.Tick + c.Ticks(RegainSeconds);
@@ -174,6 +215,14 @@ internal static class WalkerGround
             ? new CombatPlan(to, GroundFeel.Least, false, CombatIntent.Regain, Seek: true)
             : new CombatPlan(c.At, 0, false, CombatIntent.Regain);
     }
+
+    /// <summary>
+    /// Whether it goes on regaining open ground: it was, and the spot it found is not yet reached within its time (<see cref="RegainSeconds"/>).
+    /// Back to its plan as soon as it stood on open ground again, at the edge of closed ground it turned to and fro between the two, standing.
+    /// </summary>
+    public static bool Regaining(in TacticContext c) =>
+        c.State.Intent == CombatIntent.Regain && c.World.Tick < c.State.RegainUntil && c.State.RegainTo is { } spot
+        && Vector2.Distance(spot, c.At) > RegainStep;
 
     /// <summary>
     /// The nearest spot round it where its feet fit on open ground (rings out to <see cref="RegainReach"/>); null when none.

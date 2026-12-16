@@ -89,6 +89,7 @@ sealed class VehicleDrawing(ModContext mod, EngineRevs revs)
     readonly Dictionary<VehicleId, double> _stillAt = [];
     readonly CargoDrawing _cargo = new(mod);
     readonly WeaponDrawing _weapons = new(mod);
+    readonly WeaponRecoil _recoil = new();
     readonly WreckEffects _wrecks = new(mod);
     readonly ExhaustEffects _exhaust = new(mod, revs);
     readonly WakeEffects _wakes = new(mod);
@@ -110,6 +111,7 @@ sealed class VehicleDrawing(ModContext mod, EngineRevs revs)
         _seconds = (float)(frame.Seconds * frame.Speed);
         _lamps.Clear();
         HullWakes.Begin();
+        _recoil.Step(now, _seconds);
         foreach (var v in now)
         {
             var (position, rotation) = Pose(v, _before.GetValueOrDefault(v.Id), frame.Alpha);
@@ -117,7 +119,7 @@ sealed class VehicleDrawing(ModContext mod, EngineRevs revs)
             Wash(frame, v, position, clock);
             Meshes(v);
             _cargo.Draw(frame.Snapshot, v, position, rotation);
-            _weapons.Draw(v, _before.GetValueOrDefault(v.Id), frame.Alpha, position, rotation, _seconds);
+            _weapons.Draw(v, _before.GetValueOrDefault(v.Id), frame.Alpha, position, rotation, _seconds, _recoil);
             _wrecks.Burn(v, position, rotation);
             // A wreck only burns: no exhaust, wake, foam or lamps (a sinking hull's foam rows showed through the water).
             if (v.Destroyed) continue;
@@ -143,6 +145,9 @@ sealed class VehicleDrawing(ModContext mod, EngineRevs revs)
         _pieces.Clear();
         var position = before is null ? now.Position : Interp.Lerp(before.Position, now.Position, alpha);
         var rotation = before is null ? now.Rotation : Quaternion.Slerp(before.Rotation, now.Rotation, alpha);
+        // Its weapons' recoil moves the drawn body only: the legs' feet stay where they stand.
+        var (pushed, tipped) = _recoil.Body(now.Id);
+        (position, rotation) = (position + Vector3.Transform(pushed, rotation), rotation * tipped);
         var definition = now.Definition;
         // A wreck is bare: its components, rotors and wheels are gone (BlastDebris throws them). They stay in its list, shrunk to
         // nothing: the engine makes a key's meshes again when its list changes, and what is made again fades in, the whole hull with it.

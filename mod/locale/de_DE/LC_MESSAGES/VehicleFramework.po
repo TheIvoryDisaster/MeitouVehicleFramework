@@ -488,3 +488,6 @@ msgstr "Das Munitionslager nimmt nur Munition auf."
 
 msgid "This storage doesn't take that."
 msgstr "Dieser Stauraum nimmt das nicht auf."
+
+msgid "Casualties: {1}"
+msgstr "Verluste: {1}"

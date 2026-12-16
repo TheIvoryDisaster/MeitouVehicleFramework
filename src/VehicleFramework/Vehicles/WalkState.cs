@@ -167,6 +167,14 @@ internal sealed class WalkState(int legs)
     /// Whether it is falling over about its feet (not yet down).
     /// </summary>
     public bool Toppling;
+    /// <summary>
+    /// A kick (<see cref="WalkerDynamics.Kicks"/>): the leg striking (-1: none; it swings as a step does, from where it stood and back there)
+    /// and the point it strikes at (world). The point a kick is asked at (<see cref="WalkerDynamics.Kick"/>): taken or dropped in the
+    /// tick it is asked, never kept.
+    /// </summary>
+    public int Striking = -1;
+    public Vector3 StrikeAt;
+    public Vector2? StrikeAsk;
 
     /// <summary>
     /// Whether it stands still on all its feet (or lies): nothing of its gait or a fall under way.

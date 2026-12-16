@@ -193,6 +193,14 @@ internal static class WalkerDynamics
     /// foot that stands behind and the one put down ahead.
     /// </summary>
     const float DownPace = 0.6f;
+    /// <summary>
+    /// Backing: the grade from which it is held slower, the grade at which it is held slowest and the share of its top speed that is.
+    /// </summary>
+    const float BackSteepFrom = 0.2f, BackSteepTo = 0.4f, BackSteepShare = 0.35f;
+    /// <summary>
+    /// Backing: how much higher it lifts its stepping foot.
+    /// </summary>
+    const float BackLift = 1.5f;
     const int DownPasses = 4;
     const int DownSamples = 4;
     /// <summary>
@@ -428,6 +436,44 @@ internal static class WalkerDynamics
     public static bool Fallen(WalkerDefinition walker, Quaternion rotation) => Vector3.Transform(Vector3.UnitY, rotation).Y < MathF.Cos(walker.FallTilt);
 
     /// <summary>
+    /// Whether a walker kicks: on four legs or more, one leg striking while the others keep it standing.
+    /// </summary>
+    public static bool Kicks(WalkerDefinition walker) => walker.Legs.Count >= 4;
+
+    /// <summary>
+    /// Asks <paramref name="v"/> to kick at <paramref name="at"/> (world x, z) in this tick: one leg strikes there and comes back to where it
+    /// stood, if it stands still on all its feet, steady, and a leg reaches there with the others holding it up; else nothing happens.
+    /// </summary>
+    public static void Strike(Vehicle v, Vector2 at)
+    {
+        if (v.Walk is { Fallen: false, Toppling: false } walk && v.Definition.Walker is { } walker && Kicks(walker)) walk.StrikeAsk = at;
+    }
+
+    /// <summary>
+    /// Whether a leg of <paramref name="v"/> standing as it stands now reaches <paramref name="at"/> (world x, z) to kick it.
+    /// </summary>
+    public static bool Reaches(Vehicle v, Vector2 at)
+    {
+        if (v.Definition.Walker is not { } walker || !Kicks(walker)) return false;
+
+        foreach (var leg in walker.Legs)
+        {
+            var hip = v.Position + Vector3.Transform(leg.Hip, v.Rotation);
+            if (Vector2.Distance(new Vector2(hip.X, hip.Z), at) <= walker.Reach(leg)) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// A kick: how long it lasts (seconds), its shares (drawn up, the blow, back down), how still it must stand to kick (units a second,
+    /// radians a second; its balance lost), how high over the ground it strikes (units: a man's middle), how far up toward its hip the
+    /// foot is drawn and lifted (shares of its leg's reach), and how far out of its leg's reach it strikes (a share).
+    /// </summary>
+    const float StrikeSeconds = 0.9f, StrikeWind = 0.45f, StrikeBlow = 0.15f, StrikeStill = 10, StrikeTurn = 0.2f, StrikeSteady = 0.3f,
+        StrikeHeight = 8, StrikeDraw = 0.3f, StrikeRaise = 0.35f, StrikeOut = 0.95f;
+
+    /// <summary>
     /// One step of <paramref name="dt"/> seconds of a walker: down, it lies; falling, it tips about its feet; standing, what was done to it
     /// since the last step is taken, its feet step and its body is carried on. <paramref name="power"/> is the drive's in watts.
     /// </summary>
@@ -658,6 +704,13 @@ internal static class WalkerDynamics
         float held = top;
         for (int pass = 0; pass < DownPasses && down > 1e-3f; pass++)
             held = MathF.Min(top, DownPace * room / (down * Rhythm.At(walker, held).Step));
+        // Backing it is held slower on steep ground, where it holds its footing less well than going ahead.
+        if (speed < 0)
+        {
+            float steep = MathF.Max(MathF.Abs(Vector2.Dot(under.Grade, new Vector2(MathF.Sin(v.Yaw), MathF.Cos(v.Yaw)))), under.Down);
+            held = MathF.Min(held, top * float.Lerp(1, BackSteepShare, Math.Clamp((steep - BackSteepFrom) / (BackSteepTo - BackSteepFrom), 0, 1)));
+        }
+
         if (MathF.Abs(speed) > held) speed = MathF.Sign(speed) * MathF.Max(held, MathF.Min(MathF.Abs(speed), MathF.Abs(walk.Speed) - d.Braking * dt));
         // Before a wall it stops as hard as it brakes and does not set off toward it.
         if (under.Wall) speed = MathF.Sign(walk.Speed) * MathF.Max(0, MathF.Abs(walk.Speed) - d.Braking * dt);
@@ -1140,6 +1193,8 @@ internal static class WalkerDynamics
         public float Step()
         {
             var (seconds, pause) = (_rhythm.Swing, _rhythm.Pause);
+            var ask = walk.StrikeAsk;
+            walk.StrikeAsk = null;
             walk.Troubled = 0;
             float clock = dt * Hurry();
             walk.Phase = MathF.Min(walk.Phase + clock, LongestPhase);
@@ -1157,10 +1212,21 @@ internal static class WalkerDynamics
 
                 state.Swung += clock;
                 float progress = MathF.Min(state.Swung / MathF.Max(state.Lasts, ShortestSwing), 1);
+                if (i == walk.Striking)
+                {
+                    if (!state.Planted) Striking(i, progress);
+                    if (state.Planted || progress >= 1) (state.Swings, walk.Striking) = (false, -1);
+                    continue;
+                }
+
                 if (!state.Planted) highest = MathF.Min(highest, Swing(i, progress));
                 if (state.Planted || progress >= 1) state.Swings = false;
                 stepping |= state.Swings;
             }
+
+            // No step while a leg kicks: the others hold it up.
+            if (ask is { } target && walk.Striking < 0 && !stepping) Strike(target);
+            if (walk.Striking >= 0) return highest;
 
             // On more than two groups a foot left so far behind that its leg is nearly straight steps out of its turn at once: waiting for it, it held the body down as it went on (speeding up, its turn comes too late).
             int due = -1;
@@ -1219,6 +1285,75 @@ internal static class WalkerDynamics
             (walk.Swinging, walk.Phase, walk.Next) = (group, 0, (group + 1) % walker.Groups);
             Kick(group, 1);
             return highest;
+        }
+
+        /// <summary>
+        /// Starts a kick at <paramref name="target"/> (world x, z) with the leg whose hip is nearest it, if it stands still and steady on all
+        /// its feet, that leg reaches it, and its body stays over the others' feet without it.
+        /// </summary>
+        void Strike(Vector2 target)
+        {
+            if (!Kicks(walker) || MathF.Abs(walk.Speed) > StrikeStill || MathF.Abs(walk.Turn) > StrikeTurn || walk.Balance > StrikeSteady) return;
+            foreach (var l in walk.Legs)
+                if (!l.Planted || l.Swings) return;
+
+            int best = -1;
+            float nearest = float.MaxValue;
+            for (int i = 0; i < walk.Legs.Length; i++)
+            {
+                var hip = Hip(i);
+                float far = Vector2.Distance(new Vector2(hip.X, hip.Z), target);
+                if (far < nearest && far <= walker.Reach(walker.Legs[i])) (best, nearest) = (i, far);
+            }
+
+            if (best < 0) return;
+
+            ref var state = ref walk.Legs[best];
+            state.Planted = false;
+            Soles(walker, walk);
+            var centre = _frame.Pose.Position;
+            if (Support.Count < 3 || Support.Outside(new Vector2(centre.X, centre.Z)) > 0)
+            {
+                state.Planted = true;
+                Soles(walker, walk);
+                return;
+            }
+
+            var top = Hip(best);
+            var at = new Vector3(target.X, 0, target.Y);
+            at.Y = (GroundAt(at, top.Y)?.Y ?? state.Foot.Y) + StrikeHeight;
+            float reach = StrikeOut * walker.Reach(walker.Legs[best]), far2 = Vector3.Distance(at, top);
+            if (far2 > reach) at = top + (at - top) * (reach / far2);
+
+            (state.From, state.FromYaw, state.Rests, state.Swings, state.Swung, state.Lasts, state.Push) = (state.Foot, state.Yaw, 0, true, 0, StrikeSeconds, 0);
+            (walk.Striking, walk.StrikeAt) = (best, at);
+        }
+
+        /// <summary>
+        /// A kicking foot at <paramref name="progress"/> of its kick: drawn up toward its hip, struck out at its point, and brought back down
+        /// where it stood, where it lands at the end; never into the ground nor out of its leg's reach.
+        /// </summary>
+        void Striking(int i, float progress)
+        {
+            ref var state = ref walk.Legs[i];
+            var leg = walker.Legs[i];
+            var hip = Hip(i);
+            float reach = walker.Reach(leg);
+            var raised = state.From + (hip - state.From) * StrikeDraw + _frame.Up * (StrikeRaise * reach);
+            Vector3 at;
+            if (progress < StrikeWind) at = Vector3.Lerp(state.From, raised, Smooth(progress / StrikeWind));
+            else if (progress < StrikeWind + StrikeBlow) at = Vector3.Lerp(raised, walk.StrikeAt, (progress - StrikeWind) / StrikeBlow);
+            else
+            {
+                float back = Smooth((progress - StrikeWind - StrikeBlow) / (1 - StrikeWind - StrikeBlow));
+                at = Vector3.Lerp(walk.StrikeAt, state.From, back) + _frame.Up * (StrikeRaise * reach * MathF.Sin(MathF.PI * back) / 2);
+            }
+
+            float far = Vector3.Distance(at, hip);
+            if (far > StrikeOut * reach) at = hip + (at - hip) * (StrikeOut * reach / far);
+            if (progress < 1 && GroundAt(at, hip.Y) is { } under && under.Y > at.Y) at.Y = under.Y;
+            (state.Foot, state.Yaw, state.Normal) = (at, state.FromYaw, _frame.Up);
+            if (progress >= 1) Land(i, state.From, state.FromYaw);
         }
 
         /// <summary>
@@ -1401,7 +1536,11 @@ internal static class WalkerDynamics
             float glide = GlideArc * MathF.Pow(1 - progress, 3) * progress;
             float stomp = MathF.Sin(MathF.PI * MathF.Pow(progress, float.Lerp(1, RunKick, run)));
             // Eased off the ground: lifted at once, it jumped up in the first moment of its step.
-            float lift = high * float.Lerp(glide, stomp, walker.Stomp) * Smooth(MathF.Min(1, progress / LiftEase));
+            float arc = float.Lerp(glide, stomp, walker.Stomp);
+            // Backing, it lifts its foot higher and highest in the middle of the step: carried low, its heel caught the ground on its
+            // way and tripped it on every slope from 23 degrees (gliding ahead, its toes went on over it).
+            if (walk.Speed < 0) (arc, high) = (MathF.Max(arc, stomp), high * BackLift);
+            float lift = high * arc * Smooth(MathF.Min(1, progress / LiftEase));
 
             // Where the hip will be when it lands, and how high over the aim that leaves it with the knee still bent.
             var level = _frame.Velocity.Linear with { Y = 0 };

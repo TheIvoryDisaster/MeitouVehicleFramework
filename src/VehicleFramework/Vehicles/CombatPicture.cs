@@ -6,9 +6,9 @@ namespace VehicleFramework.Vehicles;
 
 /// <summary>
 /// One standing hostile character round a vehicle: where it is (world x, z), how far from the body's footprint (units), whether its fight's
-/// target rides the vehicle, whether it besieges it and whether it fights at range.
+/// target rides the vehicle, whether it besieges it, whether it fights at range, and how it moves (world units a second, x and z).
 /// </summary>
-internal readonly record struct Hostile(int Slot, Vector2 At, float Gap, bool Targets, bool Besieges, bool Ranged);
+internal readonly record struct Hostile(int Slot, Vector2 At, float Gap, bool Targets, bool Besieges, bool Ranged, Vector2 Velocity = default);
 
 /// <summary>
 /// What the combat AI knows of the hostiles round a vehicle (<see cref="Sense"/>), found again a few times a second into buffers kept with
@@ -56,20 +56,28 @@ internal sealed class CombatPicture
     /// the vehicle's own place without any).
     /// </summary>
     public float Nearest;
+    /// <summary>
+    /// Past <see cref="Radius"/>, within the watch a look was asked for: the hostiles whose fight is with the vehicle, the other hostiles there,
+    /// and the middle of them all (world x, z).
+    /// </summary>
+    public int Watched, Others;
+    public Vector2 WatchCentre;
     public Vector2 Centre;
 
     /// <summary>
     /// Looks round <paramref name="v"/> for standing hostiles of <paramref name="reference"/> (its driver, or another rider): those who regard it
     /// as an enemy or it them, and anyone whose fight's target rides it.
     /// </summary>
-    public void Sense(World world, VehicleSystem vehicles, Vehicle v, int reference)
+    public void Sense(World world, VehicleSystem vehicles, Vehicle v, int reference, float watch = 0)
     {
         (Count, Threats, Besiegers, Near, Nearest, Answered, Aiming) = (0, 0, 0, 0, Radius, 0, 0);
+        (Watched, Others, _watchSum) = (0, 0, Vector2.Zero);
         var table = world.Characters;
         if (reference < 0 || table.Cold(reference) is not { } mine || world.SystemOf<CombatSystem>() is not { } combat) return;
 
-        var scan = new Scan(world, vehicles, combat, v, reference, mine, this);
-        world.Grid.Query(v.Position.X, v.Position.Z, Radius + v.Definition.Radius, ref scan, static (int slot, ref Scan s) => s.Visit(slot));
+        var scan = new Scan(world, vehicles, combat, v, reference, mine, this, watch);
+        world.Grid.Query(v.Position.X, v.Position.Z, MathF.Max(Radius, watch) + v.Definition.Radius, ref scan, static (int slot, ref Scan s) => s.Visit(slot));
+        WatchCentre = Watched + Others > 0 ? _watchSum / (Watched + Others) : new Vector2(v.Position.X, v.Position.Z);
         Summarise(v);
         Crew(world, combat, v);
     }
@@ -150,7 +158,9 @@ internal sealed class CombatPicture
         return new Vector2(MathF.Max(0, MathF.Abs(local.X) - half.X), MathF.Max(0, MathF.Abs(local.Z) - half.Z)).Length();
     }
 
-    struct Scan(World world, VehicleSystem vehicles, CombatSystem combat, Vehicle v, int reference, CharacterCold mine, CombatPicture into)
+    Vector2 _watchSum;
+
+    struct Scan(World world, VehicleSystem vehicles, CombatSystem combat, Vehicle v, int reference, CharacterCold mine, CombatPicture into, float watch)
     {
         public readonly void Visit(int slot)
         {
@@ -160,7 +170,7 @@ internal sealed class CombatPicture
                 || cold.Deck is not null || !cold.CarriedBy.IsNone) return;
 
             float gap = Gap(v, hot.Position);
-            if (gap > Radius) return;
+            if (gap > Radius && gap > watch) return;
 
             var state = combat.StateOf(table.IdOf(slot));
             int t = state.TargetSlot;
@@ -169,8 +179,16 @@ internal sealed class CombatPicture
             bool besieges = cold.Besieging == v.Id;
             if (!targets && !besieges && !Enemy(slot, cold)) return;
 
+            if (gap > Radius)
+            {
+                if (!targets && !besieges) into.Others++;
+                else into.Watched++;
+                into._watchSum += new Vector2(hot.Position.X, hot.Position.Z);
+                return;
+            }
+
             into.Add(new Hostile(slot, new Vector2(hot.Position.X, hot.Position.Z), gap, targets, besieges,
-                CombatSystem.RangedCombatMode(cold)));
+                CombatSystem.RangedCombatMode(cold), new Vector2(hot.Velocity.X, hot.Velocity.Z)));
         }
 
         readonly bool Enemy(int slot, CharacterCold cold)

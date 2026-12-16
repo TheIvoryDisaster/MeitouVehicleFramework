@@ -260,6 +260,10 @@ public sealed record WeaponDefinition(IVehicleWeapon Behaviour)
     /// </summary>
     public MechanismSoundDefinition? Mechanism { get; init; }
     /// <summary>
+    /// How its shots shake its station and the vehicle's body as they are drawn (null: not at all). Display only.
+    /// </summary>
+    public RecoilDefinition? Recoil { get; init; }
+    /// <summary>
     /// The shells it may launch (<see cref="WeaponTick.Launch"/>): a shell is known by its id to the save only as one of a registered weapon's.
     /// </summary>
     public IReadOnlyList<ShellDefinition> Shells { get; init; } = [];
@@ -297,9 +301,42 @@ public sealed record WeaponDefinition(IVehicleWeapon Behaviour)
         if (!(FlashGap >= 0) || !float.IsFinite(SpinRate) || !float.IsFinite(SpinAxis.LengthSquared())) return "A weapon's flash gap and spin need finite figures.";
         if (Shells is null || Shells.Any(s => s is null)) return "A weapon's shells need definitions.";
         if (Shells.Select(s => s.Problem()).FirstOrDefault(p => p is not null) is { } shell) return shell;
+        if (Recoil?.Problem() is { } recoil) return recoil;
 
         return Carriage?.Problem();
     }
+}
+
+/// <summary>
+/// How a weapon's shots shake what carries it (<see cref="WeaponDefinition.Recoil"/>), as drawn only: nothing of it reaches the simulation.
+/// Each shot (its station's shot count rising) gives a kick that comes and settles again in a spring's swing, the kicks of a burst or a
+/// ripple adding up.
+/// </summary>
+public sealed record RecoilDefinition
+{
+    /// <summary>
+    /// How far a shot throws its station's aim (radians): its carriage turned and tilted as drawn, or a weapon on no carriage turned about
+    /// its place; the muzzle up by this, and to a side and up or down by up to <see cref="Shake"/> of it at random.
+    /// </summary>
+    public float Kick { get; init; }
+    public float Shake { get; init; } = 1;
+    /// <summary>
+    /// How far a shot pushes the vehicle's body back along the barrel (units), and how far it tips the body about its middle the way a push
+    /// at the weapon's place turns it (radians).
+    /// </summary>
+    public float Push { get; init; }
+    public float Tip { get; init; }
+    /// <summary>
+    /// The seconds from a shot to its kick's full swing on the station and on the body: it has settled again in about four times that.
+    /// </summary>
+    public float KickSeconds { get; init; } = 0.03f;
+    public float BodySeconds { get; init; } = 0.15f;
+
+    internal string? Problem() =>
+        Kick >= 0 && Shake >= 0 && Push >= 0 && Tip >= 0 && float.IsFinite(Kick + Shake + Push + Tip) && KickSeconds > 0 && BodySeconds > 0
+            && float.IsFinite(KickSeconds + BodySeconds)
+            ? null
+            : "A weapon's recoil needs finite figures, 0 or more, and its seconds over 0.";
 }
 
 /// <summary>

@@ -488,3 +488,6 @@ msgstr "Il deposito munizioni accetta solo munizioni."
 
 msgid "This storage doesn't take that."
 msgstr "Questo vano non lo accetta."
+
+msgid "Casualties: {1}"
+msgstr "Perdite: {1}"

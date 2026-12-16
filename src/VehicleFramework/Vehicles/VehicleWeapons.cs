@@ -1017,13 +1017,26 @@ public sealed class WeaponTick
     /// shot sounds to play (null: the weapon's own, <see cref="WeaponDefinition.Sound"/>). Counts as a shot (<see cref="Fired"/>). False
     /// when nothing was fired (no target).
     /// </summary>
-    public bool Shoot(float speed, float range, float damage, string mesh, float degrees, int? gameSound = null)
+    public bool Shoot(float speed, float range, float damage, string mesh, float degrees, int? gameSound = null) =>
+        Shoot(speed, range, damage, mesh, degrees, gameSound, null);
+
+    /// <summary>
+    /// <see cref="Shoot(float, float, float, string, float, int?)"/> with the length of the shot's tracer in units
+    /// (<paramref name="tracerLength"/>, <see cref="GunDefinition.TracerLength"/>; null: the engine's).
+    /// </summary>
+    public bool Shoot(float speed, float range, float damage, string mesh, float degrees, int? gameSound, float? tracerLength)
     {
         if (Target < 0) return false;
 
         var direction = Combat.RangedFormulas.Deviate(Forward, degrees, Roll(7));
         var state = _station.State;
-        var bolt = new Combat.ModBolt(Operator, Target, Muzzle, direction, speed, range, damage) { Mesh = mesh, Turret = true, ShootSound = gameSound };
+        var bolt = new Combat.ModBolt(Operator, Target, Muzzle, direction, speed, range, damage)
+        {
+            Mesh = mesh,
+            Turret = true,
+            ShootSound = gameSound,
+            TracerLength = tracerLength,
+        };
         if (_station.CombatSystem.ModShot(World, bolt) < 0) return false;
 
         (state.Alerted, state.AlertedBy) = (World.Characters.IdOf(Target), _station.Operator);

@@ -7,15 +7,16 @@ namespace VehicleFramework.Tests.Simulation;
 /// <summary>
 /// A flat world for the simulation tests: the terrain at <paramref name="terrain"/> everywhere, or a basin of open water inside
 /// <see cref="LakeRadius"/> of <see cref="LakeCentre"/> with its bed at <paramref name="lakeBed"/>. Over the water the walkable height is the
-/// water's surface and the bed is the terrain, as the engine's walkability has it.
+/// water's surface and the bed is the terrain, as the engine's walkability has it. A <paramref name="shape"/> is added to the terrain's height
+/// (units by x and z): rolling ground or a slope.
 /// </summary>
-sealed class FlatGround(float terrain, float? lakeBed = null) : IWalkability
+sealed class FlatGround(float terrain, float? lakeBed = null, Func<float, float, float>? shape = null) : IWalkability
 {
     public static readonly Vector2 LakeCentre = new(5000, 0);
     public const float LakeRadius = 1500;
 
     public float Terrain(float x, float z) =>
-        lakeBed is { } bed && Vector2.Distance(new(x, z), LakeCentre) < LakeRadius ? bed : terrain;
+        lakeBed is { } bed && Vector2.Distance(new(x, z), LakeCentre) < LakeRadius ? bed : terrain + (shape?.Invoke(x, z) ?? 0);
 
     public float GroundHeight(float x, float z) => MathF.Max(Terrain(x, z), WorldWater.Height);
 

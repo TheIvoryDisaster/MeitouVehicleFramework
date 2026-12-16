@@ -102,6 +102,24 @@ public sealed class VehicleFrameworkMod : IMod, IModDataPhase
         _listeners.Add(listener);
     }
 
+    readonly List<Func<BlastEffect, bool>> _blastEffects = [];
+
+    /// <summary>
+    /// The mods' blast effect hooks in the order they were added (host thread, display only).
+    /// </summary>
+    internal IReadOnlyList<Func<BlastEffect, bool>> BlastEffects => _blastEffects;
+
+    /// <summary>
+    /// Registers a display-only hook called for each vehicle blast (primary and secondary) and shell burst. Return <c>true</c> to replace
+    /// the framework's built-in fire, smoke and spark particles for that blast, or <c>false</c> to layer alongside them; sound and debris
+    /// still play either way. A hook that throws is logged and called no more. Called from a mod's <see cref="IMod.Initialize"/>.
+    /// </summary>
+    public void AddBlastEffect(Func<BlastEffect, bool> handler)
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        _blastEffects.Add(handler);
+    }
+
     /// <summary>
     /// The display and interface (null before <see cref="Initialize"/>).
     /// </summary>
@@ -129,10 +147,15 @@ public sealed class VehicleFrameworkMod : IMod, IModDataPhase
             SystemAnchor.Before(StandardParts.Animation));
         if (CombatTrace.On) context.AddSystem("vehicle-combat-trace", _ => new CombatTrace(), SystemAnchor.End);
         FoliagePosts.Install(context);
-        _display = new VehicleDisplay(context);
+        _display = new VehicleDisplay(context, _blastEffects);
         _display.Register();
         new VehicleTools(this, _display).Register(context);
         context.AddUi(new ComponentTexts(this));
+        if (CasualtyWatch.On)
+        {
+            context.AddSystem("vehicle-casualties", _ => new CasualtyWatch(), SystemAnchor.End);
+            context.AddUi(new CasualtyCounter());
+        }
     }
 
     /// <summary>

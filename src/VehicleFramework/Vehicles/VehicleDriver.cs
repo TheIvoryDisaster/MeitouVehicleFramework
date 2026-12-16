@@ -44,6 +44,12 @@ internal static class VehicleDriver
     /// </summary>
     const float TurningSpeed = 35;
     internal const float BackingSpeed = 30;
+
+    /// <summary>
+    /// The fastest the combat AI's steer backs <paramref name="d"/> (units per second): a walker's share of its top speed
+    /// (<see cref="WalkerDefinition.BackShare"/>), any other's <see cref="BackingSpeed"/>.
+    /// </summary>
+    internal static float Backing(VehicleDefinition d) => d.Walker is { } walker ? walker.BackShare * d.TopSpeed : BackingSpeed;
     /// <summary>
     /// The crawl of a straight leg along a deck's lane (units per second, <see cref="VehicleRoute.Forced"/>).
     /// </summary>
@@ -176,6 +182,10 @@ internal static class VehicleDriver
     /// about 10 and 30 degrees: setting off further off its way, it drove a wide arc back onto it).
     /// </summary>
     const float SkidGain = 2, SkidSlowFrom = 0.15f, SkidPivot = 0.5f;
+    /// <summary>
+    /// How far off its nose (radians) a point a walker is asked only to turn to must be before it turns (<see cref="Tactical"/>).
+    /// </summary>
+    const float StandBand = 0.1f;
     /// <summary>
     /// How far ahead the driver looks along its path (seconds of its speed, at least its body's length).
     /// </summary>
@@ -406,7 +416,7 @@ internal static class VehicleDriver
         float full, steer;
         if (d.Turning is { } skid)
         {
-            full = tactic.Reverse ? MathF.Min(BackingSpeed, SkidSpeed(d, skid, rear)) : SkidSpeed(d, skid, angle);
+            full = tactic.Reverse ? MathF.Min(Backing(d), SkidSpeed(d, skid, rear)) : SkidSpeed(d, skid, angle);
             steer = SkidSteer(skid, tactic.Reverse ? rear : angle);
         }
         else if (tactic.Reverse)
@@ -426,6 +436,19 @@ internal static class VehicleDriver
 
         if (!tactic.Reverse && map is not null && v.Tip < Stability.None) full = MathF.Min(full, GroundAhead(v, map, at, to / length));
         float wanted = MathF.Min(MathF.Min(tactic.Speed, full), Cap(v));
+        // A walker asked for less than that only turns, and only to a point over StandBand off its nose: asked for a crawl to turn while it
+        // stood, it crept on by small steps, and its feet kept stepping to follow the slightest turn.
+        if (v.Walk is not null && tactic.Speed < StuckSpeed)
+        {
+            if (MathF.Abs(angle) < StandBand)
+            {
+                route.Stall = 0;
+                return DriveInput.Hold;
+            }
+
+            wanted = 0;
+        }
+
         if (speed < -StuckSpeed) return new DriveInput(0, 1, steer);
 
         float hold = wanted > StuckSpeed ? Climbing(v, speed, way) : 0;

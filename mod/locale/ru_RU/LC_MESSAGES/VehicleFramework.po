@@ -488,3 +488,6 @@ msgstr "В боеукладку можно класть только боепр�
 
 msgid "This storage doesn't take that."
 msgstr "Это хранилище такого не принимает."
+
+msgid "Casualties: {1}"
+msgstr "Потери: {1}"

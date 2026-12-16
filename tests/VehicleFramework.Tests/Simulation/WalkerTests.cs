@@ -261,7 +261,7 @@ public class WalkerTests
     /// The big walker's body on four legs: splayed round it with knees out and up, stepping one at a time, or under it as a
     /// beast's, the diagonal pairs stepping together.
     /// </summary>
-    static VehicleDefinition FourLegged(bool splayed)
+    internal static VehicleDefinition FourLegged(bool splayed)
     {
         LegDefinition[] legs = new LegDefinition[4];
         // Left hind, left fore, right hind, right fore: each foot follows the one behind it, then the other side.
