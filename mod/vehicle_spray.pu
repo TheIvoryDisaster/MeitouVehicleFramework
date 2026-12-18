@@ -1,0 +1,515 @@
+// White water a hull throws (Display/HullSurf, Display/BowSpray): torn clumps and streaks drawn out along their flight, in material
+// vehicle_spray (alpha blended). Units of 10 cm. Its frame: +y up, +z out from the hull, x along it. The fall is a
+// quarter of gravity, with half the throw: as high as a real splash but twice as slow, rising gently and falling faster. The lives are kept
+// short enough that most are gone before they fall back past the water. The framework sizes them by the hull (and a sheet by the hit); the
+// size scales the throw and not the fall, so a bigger one also goes higher.
+//
+// vehicle_spray: one sheet where a sharp crest breaks on the hull. vehicle_bow_spray_<rate>: the spray a hull under way throws off its bow
+// without an end, kept up by the framework; one system a rate (1, 2, 3: 20, 45, 90 particles a second), picked by the hull's Froude number.
+// Their particles stay in the bow's frame (keep_local), so they keep up with it at any speed; the framework aims them out and aft.
+
+system vehicle_spray
+{
+    category                                    vehicle_effects
+    technique
+    {
+        material                                vehicle_spray
+        default_particle_width                  6
+        default_particle_height                 6
+        default_particle_depth                  6
+        renderer                                Billboard
+        {
+            billboard_rotation_type             vertex
+        }
+        emitter                                 Box Clumps
+        {
+            emission_rate                       60
+            duration                            0.12
+            repeat_delay                        30
+            box_width                           10
+            box_height                          2
+            box_depth                           3
+            direction                           0 1 0.45
+            angle                               22
+            time_to_live                        dyn_random
+            {
+                min                             0.7
+                max                             1.3
+            }
+            velocity                            dyn_random
+            {
+                min                             10.4
+                max                             28.6
+            }
+            all_particle_dimensions             dyn_random
+            {
+                min                             2
+                max                             9
+            }
+            colour                              1 1 1 1
+        }
+        affector                                LinearForce Fall
+        {
+            force_vector                        0 -24.5 0
+        }
+        affector                                Scale Tear
+        {
+            xyz_scale                           2
+        }
+        affector                                Colour Fade
+        {
+            time_colour                         0    1 1 1 0
+            time_colour                         0.08 1 1 1 0.8
+            time_colour                         0.55 1 1 1 0.6
+            time_colour                         1    1 1 1 0
+            colour_operation                    multiply
+        }
+        affector                                TextureRotator Turn
+        {
+            use_own_rotation                    true
+            rotation                            dyn_random
+            {
+                min                             0
+                max                             360
+            }
+            rotation_speed                      dyn_random
+            {
+                min                             -0.5
+                max                             0.5
+            }
+        }
+    }
+    technique
+    {
+        material                                vehicle_spray
+        default_particle_width                  1.6
+        default_particle_height                 9
+        default_particle_depth                  1.6
+        renderer                                Billboard
+        {
+            billboard_type                      oriented_self
+            billboard_rotation_type             vertex
+        }
+        emitter                                 Box Streaks
+        {
+            emission_rate                       320
+            duration                            0.12
+            repeat_delay                        30
+            box_width                           10
+            box_height                          2
+            box_depth                           3
+            direction                           0 1 0.5
+            angle                               26
+            time_to_live                        dyn_random
+            {
+                min                             0.8
+                max                             1.4
+            }
+            velocity                            dyn_random
+            {
+                min                             11.7
+                max                             33.8
+            }
+            particle_width                      dyn_random
+            {
+                min                             0.8
+                max                             2.4
+            }
+            particle_height                     dyn_random
+            {
+                min                             5
+                max                             13
+            }
+            colour                              1 1 1 1
+        }
+        affector                                LinearForce Fall
+        {
+            force_vector                        0 -24.5 0
+        }
+        affector                                Colour Fade
+        {
+            time_colour                         0    1 1 1 0.9
+            time_colour                         0.55 1 1 1 0.7
+            time_colour                         1    1 1 1 0
+            colour_operation                    multiply
+        }
+    }
+}
+
+system vehicle_bow_spray_1
+{
+    category                                    vehicle_effects
+    technique
+    {
+        material                                vehicle_spray
+        keep_local                              true
+        default_particle_width                  6
+        default_particle_height                 6
+        default_particle_depth                  6
+        renderer                                Billboard
+        {
+            billboard_rotation_type             vertex
+        }
+        emitter                                 Box Clumps
+        {
+            emission_rate                       5
+            box_width                           6
+            box_height                          2
+            box_depth                           3
+            direction                           0 1 0.8
+            angle                               22
+            time_to_live                        dyn_random
+            {
+                min                             0.6
+                max                             1.1
+            }
+            velocity                            dyn_random
+            {
+                min                             8
+                max                             18
+            }
+            all_particle_dimensions             dyn_random
+            {
+                min                             2
+                max                             9
+            }
+            colour                              1 1 1 1
+        }
+        affector                                LinearForce Fall
+        {
+            force_vector                        0 -24.5 0
+        }
+        affector                                Scale Tear
+        {
+            xyz_scale                           2
+        }
+        affector                                Colour Fade
+        {
+            time_colour                         0    1 1 1 0
+            time_colour                         0.08 1 1 1 0.8
+            time_colour                         0.55 1 1 1 0.6
+            time_colour                         1    1 1 1 0
+            colour_operation                    multiply
+        }
+        affector                                TextureRotator Turn
+        {
+            use_own_rotation                    true
+            rotation                            dyn_random
+            {
+                min                             0
+                max                             360
+            }
+            rotation_speed                      dyn_random
+            {
+                min                             -0.5
+                max                             0.5
+            }
+        }
+    }
+    technique
+    {
+        material                                vehicle_spray
+        keep_local                              true
+        default_particle_width                  1.6
+        default_particle_height                 9
+        default_particle_depth                  1.6
+        renderer                                Billboard
+        {
+            billboard_type                      oriented_self
+            billboard_rotation_type             vertex
+        }
+        emitter                                 Box Streaks
+        {
+            emission_rate                       20
+            box_width                           6
+            box_height                          2
+            box_depth                           3
+            direction                           0 1 0.9
+            angle                               26
+            time_to_live                        dyn_random
+            {
+                min                             0.7
+                max                             1.2
+            }
+            velocity                            dyn_random
+            {
+                min                             10
+                max                             22
+            }
+            particle_width                      dyn_random
+            {
+                min                             0.8
+                max                             2.4
+            }
+            particle_height                     dyn_random
+            {
+                min                             5
+                max                             13
+            }
+            colour                              1 1 1 1
+        }
+        affector                                LinearForce Fall
+        {
+            force_vector                        0 -24.5 0
+        }
+        affector                                Colour Fade
+        {
+            time_colour                         0    1 1 1 0.9
+            time_colour                         0.55 1 1 1 0.7
+            time_colour                         1    1 1 1 0
+            colour_operation                    multiply
+        }
+    }
+}
+
+system vehicle_bow_spray_2
+{
+    category                                    vehicle_effects
+    technique
+    {
+        material                                vehicle_spray
+        keep_local                              true
+        default_particle_width                  6
+        default_particle_height                 6
+        default_particle_depth                  6
+        renderer                                Billboard
+        {
+            billboard_rotation_type             vertex
+        }
+        emitter                                 Box Clumps
+        {
+            emission_rate                       11
+            box_width                           6
+            box_height                          2
+            box_depth                           3
+            direction                           0 1 0.8
+            angle                               22
+            time_to_live                        dyn_random
+            {
+                min                             0.6
+                max                             1.1
+            }
+            velocity                            dyn_random
+            {
+                min                             8
+                max                             18
+            }
+            all_particle_dimensions             dyn_random
+            {
+                min                             2
+                max                             9
+            }
+            colour                              1 1 1 1
+        }
+        affector                                LinearForce Fall
+        {
+            force_vector                        0 -24.5 0
+        }
+        affector                                Scale Tear
+        {
+            xyz_scale                           2
+        }
+        affector                                Colour Fade
+        {
+            time_colour                         0    1 1 1 0
+            time_colour                         0.08 1 1 1 0.8
+            time_colour                         0.55 1 1 1 0.6
+            time_colour                         1    1 1 1 0
+            colour_operation                    multiply
+        }
+        affector                                TextureRotator Turn
+        {
+            use_own_rotation                    true
+            rotation                            dyn_random
+            {
+                min                             0
+                max                             360
+            }
+            rotation_speed                      dyn_random
+            {
+                min                             -0.5
+                max                             0.5
+            }
+        }
+    }
+    technique
+    {
+        material                                vehicle_spray
+        keep_local                              true
+        default_particle_width                  1.6
+        default_particle_height                 9
+        default_particle_depth                  1.6
+        renderer                                Billboard
+        {
+            billboard_type                      oriented_self
+            billboard_rotation_type             vertex
+        }
+        emitter                                 Box Streaks
+        {
+            emission_rate                       45
+            box_width                           6
+            box_height                          2
+            box_depth                           3
+            direction                           0 1 0.9
+            angle                               26
+            time_to_live                        dyn_random
+            {
+                min                             0.7
+                max                             1.2
+            }
+            velocity                            dyn_random
+            {
+                min                             10
+                max                             22
+            }
+            particle_width                      dyn_random
+            {
+                min                             0.8
+                max                             2.4
+            }
+            particle_height                     dyn_random
+            {
+                min                             5
+                max                             13
+            }
+            colour                              1 1 1 1
+        }
+        affector                                LinearForce Fall
+        {
+            force_vector                        0 -24.5 0
+        }
+        affector                                Colour Fade
+        {
+            time_colour                         0    1 1 1 0.9
+            time_colour                         0.55 1 1 1 0.7
+            time_colour                         1    1 1 1 0
+            colour_operation                    multiply
+        }
+    }
+}
+
+system vehicle_bow_spray_3
+{
+    category                                    vehicle_effects
+    technique
+    {
+        material                                vehicle_spray
+        keep_local                              true
+        default_particle_width                  6
+        default_particle_height                 6
+        default_particle_depth                  6
+        renderer                                Billboard
+        {
+            billboard_rotation_type             vertex
+        }
+        emitter                                 Box Clumps
+        {
+            emission_rate                       22
+            box_width                           6
+            box_height                          2
+            box_depth                           3
+            direction                           0 1 0.8
+            angle                               22
+            time_to_live                        dyn_random
+            {
+                min                             0.6
+                max                             1.1
+            }
+            velocity                            dyn_random
+            {
+                min                             8
+                max                             18
+            }
+            all_particle_dimensions             dyn_random
+            {
+                min                             2
+                max                             9
+            }
+            colour                              1 1 1 1
+        }
+        affector                                LinearForce Fall
+        {
+            force_vector                        0 -24.5 0
+        }
+        affector                                Scale Tear
+        {
+            xyz_scale                           2
+        }
+        affector                                Colour Fade
+        {
+            time_colour                         0    1 1 1 0
+            time_colour                         0.08 1 1 1 0.8
+            time_colour                         0.55 1 1 1 0.6
+            time_colour                         1    1 1 1 0
+            colour_operation                    multiply
+        }
+        affector                                TextureRotator Turn
+        {
+            use_own_rotation                    true
+            rotation                            dyn_random
+            {
+                min                             0
+                max                             360
+            }
+            rotation_speed                      dyn_random
+            {
+                min                             -0.5
+                max                             0.5
+            }
+        }
+    }
+    technique
+    {
+        material                                vehicle_spray
+        keep_local                              true
+        default_particle_width                  1.6
+        default_particle_height                 9
+        default_particle_depth                  1.6
+        renderer                                Billboard
+        {
+            billboard_type                      oriented_self
+            billboard_rotation_type             vertex
+        }
+        emitter                                 Box Streaks
+        {
+            emission_rate                       90
+            box_width                           6
+            box_height                          2
+            box_depth                           3
+            direction                           0 1 0.9
+            angle                               26
+            time_to_live                        dyn_random
+            {
+                min                             0.7
+                max                             1.2
+            }
+            velocity                            dyn_random
+            {
+                min                             10
+                max                             22
+            }
+            particle_width                      dyn_random
+            {
+                min                             0.8
+                max                             2.4
+            }
+            particle_height                     dyn_random
+            {
+                min                             5
+                max                             13
+            }
+            colour                              1 1 1 1
+        }
+        affector                                LinearForce Fall
+        {
+            force_vector                        0 -24.5 0
+        }
+        affector                                Colour Fade
+        {
+            time_colour                         0    1 1 1 0.9
+            time_colour                         0.55 1 1 1 0.7
+            time_colour                         1    1 1 1 0
+            colour_operation                    multiply
+        }
+    }
+}

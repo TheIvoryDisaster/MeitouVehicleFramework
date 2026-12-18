@@ -93,6 +93,9 @@ sealed class VehicleDrawing(ModContext mod, EngineRevs revs)
     readonly WreckEffects _wrecks = new(mod);
     readonly ExhaustEffects _exhaust = new(mod, revs);
     readonly WakeEffects _wakes = new(mod);
+    readonly HullSwell _swell = new(mod);
+    readonly HullSurf _surf = new(mod);
+    readonly BowSpray _bow = new(mod);
     /// <summary>
     /// This frame's lamps of the lit vehicles, in the world's space.
     /// </summary>
@@ -110,7 +113,6 @@ sealed class VehicleDrawing(ModContext mod, EngineRevs revs)
         double clock = System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
         _seconds = (float)(frame.Seconds * frame.Speed);
         _lamps.Clear();
-        HullWakes.Begin();
         _recoil.Step(now, _seconds);
         foreach (var v in now)
         {
@@ -126,14 +128,18 @@ sealed class VehicleDrawing(ModContext mod, EngineRevs revs)
 
             _exhaust.Offer(v, position, rotation, frame.CameraEye);
             _wakes.Offer(v, position, rotation, frame.CameraEye);
-            HullWakes.Offer(v, position, rotation, frame.CameraTarget);
+            _surf.Offer(v, position, rotation, frame.CameraEye, _swell);
+            _bow.Offer(v, position, rotation, frame.CameraEye);
             Lamps(v, position, rotation);
         }
         mod.Meshes.Lamps(_lamps);
         _exhaust.Show();
         _wakes.Show();
+        _surf.Show(_seconds);
+        _bow.Show();
 
         Forget(now);
+        _swell.Forget(now);
         _wrecks.Forget(now);
     }
 
@@ -148,6 +154,7 @@ sealed class VehicleDrawing(ModContext mod, EngineRevs revs)
         // Its weapons' recoil moves the drawn body only: the legs' feet stay where they stand.
         var (pushed, tipped) = _recoil.Body(now.Id);
         (position, rotation) = (position + Vector3.Transform(pushed, rotation), rotation * tipped);
+        (position, rotation) = _swell.Pose(now, position, rotation, _seconds);
         var definition = now.Definition;
         // A wreck is bare: its components, rotors and wheels are gone (BlastDebris throws them). They stay in its list, shrunk to
         // nothing: the engine makes a key's meshes again when its list changes, and what is made again fades in, the whole hull with it.

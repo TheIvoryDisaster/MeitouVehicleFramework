@@ -53,6 +53,15 @@ sealed class WakeEffects(ModContext mod)
     /// </summary>
     readonly Dictionary<(VehicleId Vehicle, string End), string> _kept = [];
     readonly HashSet<(VehicleId, string)> _wanted = [];
+    /// <summary>
+    /// Laid foam: the trail's half width and the bow patch's half width and radius, in beams; how far inside the stern the trail starts, in
+    /// beams; the least radius laid (units); the trail's thickness at rest and at top speed, and the bow's at top speed (under 1, so the foam is lace, not a sheet).
+    /// </summary>
+    const float TrailWidth = 0.6f, BowWidth = 0.3f, SternInset = 0.3f, MinFoamRadius = 4, TrailFoam = 0.35f, TopFoam = 0.7f, BowFoam = 0.5f;
+    /// <summary>
+    /// Where each hull's stern was when it last laid foam.
+    /// </summary>
+    readonly Dictionary<VehicleId, Vector3> _sterns = [];
     bool _missingLogged;
 
     /// <summary>
@@ -112,11 +121,34 @@ sealed class WakeEffects(ModContext mod)
     {
         var d = v.Definition;
         float speed = MathF.Abs(v.Speed), way = MathF.Sign(v.Speed), beam = d.Size.X, half = d.Size.Z / 2;
+        if (Laid(v.Id, position, rotation, beam, half, way, MathF.Min(1, speed / MathF.Max(d.TopSpeed, 1)), speed >= BowFrom)) return;
+
         float size = beam / DrawnBeam * (RestSize + SpeedSize * MathF.Min(1, speed / MathF.Max(d.TopSpeed, 1)));
         int rate = Rate(speed / (Spacing * PatchWidth * beam));
 
         Keep(v.Id, "trail", Trail, rate, Surface(position, rotation, -way * half), size, true);
         Keep(v.Id, "bow", Bow, rate, Surface(position, rotation, way * (half - BowInset * beam)), size * BowSize, speed >= BowFrom);
+    }
+
+    /// <summary>
+    /// The wake as foam laid in the water itself (<see cref="ModContext.LayWaterFoam"/>), which then lies in the waves and takes the
+    /// look of the water's own foam: a band from where the stern was a frame ago to where it is, a little wider than the hull, and a
+    /// patch across the bow, both thicker the nearer the hull is to its top speed (<paramref name="share"/>). False where the water
+    /// takes none (the particles do it then).
+    /// </summary>
+    bool Laid(VehicleId id, Vector3 position, Quaternion rotation, float beam, float half, float way, float share, bool bow)
+    {
+        var stern = Surface(position, rotation, -way * (half - SternInset * beam));
+        var from = _sterns.TryGetValue(id, out var last) && Vector3.Distance(last, stern) < half ? last : stern;
+        _sterns[id] = stern;
+        if (!mod.LayWaterFoam(from, stern, MathF.Max(TrailWidth * beam, MinFoamRadius), TrailFoam + (TopFoam - TrailFoam) * share)) return false;
+
+        if (!bow) return true;
+
+        var nose = Surface(position, rotation, way * (half - BowInset * beam));
+        var across = Vector3.Transform(new Vector3(BowWidth * beam, 0, 0), rotation);
+        mod.LayWaterFoam(nose - across, nose + across, MathF.Max(BowWidth * beam, MinFoamRadius), BowFoam * share);
+        return true;
     }
 
     /// <summary>
