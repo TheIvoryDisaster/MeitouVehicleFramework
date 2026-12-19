@@ -10,9 +10,9 @@ namespace VehicleFramework.Tests.Simulation;
 /// </summary>
 public class FlightSteerTests
 {
-    static (SimWorld Sim, VehicleId Id, Vehicle Heli) Hovering(FlightMode mode = FlightMode.Hover, bool player = false)
+    static (SimWorld Sim, VehicleId Id, Vehicle Heli) Hovering(FlightMode mode = FlightMode.Hover, bool player = false, bool combat = false)
     {
-        var sim = new SimWorld();
+        var sim = new SimWorld(combat: combat);
         var id = sim.Spawn(TestVehicles.Heli);
         Assert.True(sim.Seat(id, sim.AddCharacter(-20, 0, player)));
         sim.Send(tick => new FlightModeOrder(id, mode) { Tick = tick });
@@ -152,19 +152,27 @@ public class FlightSteerTests
     [Fact]
     public void DirectSteerYieldsCombatAiDuringAFight()
     {
-        var (sim, id, heli) = Hovering(FlightMode.Hover, player: true);
+        var (sim, id, heli) = Hovering(FlightMode.Hover, player: true, combat: true);
         using var _ = sim;
-        // Engage the helicopter in a fight with a hostile standing nearby.
-        sim.AddCharacter(heli.Position.X + 120, heli.Position.Z, player: false);
-        heli.Combat = new CombatState { Engaged = true, Fighting = true, Mode = CombatMode.AirAvoid, ThreatTick = sim.World.Tick };
+        // A real fight: a character besieging it starts the combat AI, which flies its own tactic.
+        var foe = sim.AddCharacter(heli.Position.X + 120, heli.Position.Z);
+        Assert.True(sim.World.Characters.TryResolveNext(foe, out int slot));
+        sim.World.Characters.Cold(slot)!.SetMod(new VehicleSiege(id));
+        for (int i = 0; i < 100 && heli.Route.Tactic is null; i++) sim.RunSeconds(0.1f);
+        Assert.NotNull(heli.Route.Tactic);
 
+        // Steered for longer than the AI yields to a single order: the steer holds the whole time.
         float startZ = heli.Position.Z;
-        SteerFor(sim, id, new Vector3(0, 0, 1), 3.5f);
+        for (int i = 0; i < 150; i++)
+        {
+            sim.Send(tick => new FlightSteerOrder(id, new Vector3(0, 0, 1)) { Tick = tick });
+            sim.RunSeconds(0.1f);
+            Assert.Null(heli.Route.Tactic);
+            Assert.True(heli.Flight!.DirectLeft > 0, $"combat AI cleared direct steer at {i * 0.1f:0.0} s");
+        }
 
-        Assert.True(heli.Combat.PlayerDrives, "SteerFlight must notify Combat.Ordered so AI yields during a fight");
-        Assert.Null(heli.Route.Tactic);
-        Assert.True(heli.Flight!.DirectLeft > 0, "combat AI cleared direct steer");
-        Assert.True(heli.Position.Z > startZ + 40, $"combat AI interfered with steer: Z={heli.Position.Z:0.0} vs {startZ:0.0}");
+        Assert.True(heli.Combat!.PlayerDrives);
+        Assert.True(heli.Position.Z > startZ + 200, $"combat AI interfered with steer: Z={heli.Position.Z:0.0} vs {startZ:0.0}");
     }
 
     [Fact]
