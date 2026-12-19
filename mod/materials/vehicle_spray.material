@@ -1,0 +1,25 @@
+// The white water a hull throws (mod/vehicle_spray.pu): alpha blended (mod/textures/vehicle_spray.png, made by tools/spray_texture.sh),
+// with the programs of the base game's water splashes (its Wade-splashes); the mist's depth-softened program darkened it next to a hull.
+material vehicle_spray
+{
+	technique
+	{
+		pass
+		{
+			vertex_program_ref Basic_Coloured_Texture_VP {}
+			fragment_program_ref Basic_Texture_FP {}
+
+			lighting off
+			scene_blend alpha_blend
+			depth_check on
+			depth_write off
+
+			texture_unit vehicle_spray.png
+			{
+				texture_alias vehicle_spray.png
+				texture vehicle_spray.png
+				tex_address_mode clamp
+			}
+		}
+	}
+}

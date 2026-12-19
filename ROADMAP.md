@@ -10,7 +10,7 @@ Where the framework is and where it is going. The phases are an order of work, n
 - Carrier decks and ramps: characters, other vehicles and buildable objects carried on a vehicle
 - Cargo: inventories (one grid or several), and weight that changes how a vehicle drives, floats and flies; some of a destroyed vehicle's cargo thrown out round its wreck
 - Damage: crashes, running characters over, fights round and against a vehicle, broken and destroyed states, repairs, explosions and wrecks
-- Sound and effects: synthesized engines, rotors, horns, breakdowns and explosions; lights, exhaust smoke, wakes, tyre tracks and walkers' footprints
+- Sound and effects: synthesized engines, rotors, horns, breakdowns and explosions; lights, exhaust smoke, wakes, bow spray at speed, foam and spray from waves breaking on hulls, tyre tracks and walkers' footprints
 - Interface: a vehicle's menu and window, translated into nine languages; the routes of the vehicles under way on the world map
 - Saving and loading
 - For mod authors: definitions for everything above, events, moving parts, own engine tunings and own sounds, translations of a mod's texts, console and debug tools, traces with plots (see [USING_FRAMEWORK.md](USING_FRAMEWORK.md))
