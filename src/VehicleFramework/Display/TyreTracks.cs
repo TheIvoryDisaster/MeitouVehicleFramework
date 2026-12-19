@@ -18,7 +18,7 @@ namespace VehicleFramework.Display;
 sealed class TyreTracks
 {
     /// <summary>
-    /// The host type, its trail update (patched), its world GPU field and that one's trail renderer field.
+    /// The host type, the class of its own with the trail update (patched), its world GPU field and that one's trail renderer field.
     /// </summary>
     const string HostType = "Meitou.Game.GameHost", OwnerType = "Meitou.Game.Effects.GroundTrails", UpdateMethod = "UpdateTrails", GpuField = "Gpu", TrailsField = "Trails";
     /// <summary>
@@ -50,7 +50,8 @@ sealed class TyreTracks
     /// </summary>
     static readonly List<TrailStamp> Pending = [];
     /// <summary>
-    /// The host's world GPU and its trail renderer fields; null until <see cref="Install"/> succeeds and after a fault.
+    /// The trail update's field holding the host, the host's world GPU and its trail renderer fields; null until <see cref="Install"/>
+    /// succeeds and after a fault.
     /// </summary>
     static volatile FieldInfo? _gpu, _trails, _hostOf;
     static ModContext? _log;
@@ -79,14 +80,18 @@ sealed class TyreTracks
             const BindingFlags Own = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
             if (typeof(ModContext).Assembly.GetType(HostType) is not { } host) return Refuse($"the engine has no {HostType}");
 
-            if (EngineHost.Update(host, OwnerType, UpdateMethod, out var update, out var hostOf) is { } problem) return Refuse(problem);
+            if (host.Assembly.GetType(OwnerType) is not { } owner) return Refuse($"the engine has no {OwnerType}");
+            if (owner.GetMethods(Own).Where(m => m.Name == UpdateMethod && m.GetParameters().Length == 0).ToArray() is not [var update])
+                return Refuse($"{OwnerType} has no single {UpdateMethod}()");
+            if (owner.GetFields(Own).Where(f => f.FieldType == host).ToArray() is not [var hostOf])
+                return Refuse($"{OwnerType} has no single field holding its {host.Name}");
             if (host.GetField(GpuField, Own) is not { } gpu) return Refuse($"{HostType}.{GpuField} is gone");
             if (gpu.FieldType.GetField(TrailsField, Own) is not { } trails || trails.FieldType != typeof(TerrainTrailRenderer))
                 return Refuse($"{gpu.FieldType.Name}.{TrailsField} is not the trail renderer");
 
             var postfix = new HarmonyMethod(typeof(TyreTracks), nameof(AfterUpdate));
-            mod.Harmony.Patch(update!, postfix: postfix);
-            if (Harmony.GetPatchInfo(update!)?.Postfixes.Any(p => p.owner == mod.Id) != true) return Refuse("the patch was not applied");
+            mod.Harmony.Patch(update, postfix: postfix);
+            if (Harmony.GetPatchInfo(update)?.Postfixes.Any(p => p.owner == mod.Id) != true) return Refuse("the patch was not applied");
 
             (_hostOf, _gpu, _trails) = (hostOf, gpu, trails);
             return true;
@@ -223,7 +228,7 @@ sealed class TyreTracks
             {
                 if (Pending.Count == 0) return;
 
-                if (EngineHost.Of(__instance, _hostOf) is { } host && gpu.GetValue(host) is { } world && field.GetValue(world) is TerrainTrailRenderer trails)
+                if (_hostOf?.GetValue(__instance) is { } host && gpu.GetValue(host) is { } world && field.GetValue(world) is TerrainTrailRenderer trails)
                     foreach (var stamp in Pending) trails.Stamp(stamp);
 
                 Pending.Clear();
