@@ -234,15 +234,28 @@ internal static partial class FlightPilot
         // Somebody took its controls again.
         if (f.Phase == FlightPhase.Adrift) (f.Phase, f.Station, f.Yaw) = (FlightPhase.Hover, v.Position, v.Yaw);
         Legs(v, f, route);
-        switch (f.Phase)
+        if (f.DirectLeft > 0 && f.Phase is FlightPhase.Hover or FlightPhase.Cruise or FlightPhase.Descend)
         {
-            case FlightPhase.Parked: Parked(world, physics, v, f); break;
-            case FlightPhase.Spool: Spool(f, route); break;
-            case FlightPhase.Climb: Climb(world, system, physics, v, f); break;
-            case FlightPhase.Cruise when route.Tactic is { } steer && f.Tactic is { } tactic: Tactical(world, system, physics, v, f, steer, tactic, dt); break;
-            case FlightPhase.Cruise: Cruise(world, system, physics, v, f, dt); break;
-            case FlightPhase.Hover: Hover(world, system, physics, v, f, dt); break;
-            case FlightPhase.Descend: Descend(world, v, f); break;
+            Direct(world, v, f, dt);
+        }
+        else
+        {
+            if (f.DirectLeft > 0)
+            {
+                f.DirectLeft = MathF.Max(0, f.DirectLeft - dt);
+                if (f.DirectLeft == 0) (f.DirectSteer, f.DirectYaw) = (Vector3.Zero, null);
+            }
+
+            switch (f.Phase)
+            {
+                case FlightPhase.Parked: Parked(world, physics, v, f); break;
+                case FlightPhase.Spool: Spool(f, route); break;
+                case FlightPhase.Climb: Climb(world, system, physics, v, f); break;
+                case FlightPhase.Cruise when route.Tactic is { } steer && f.Tactic is { } tactic: Tactical(world, system, physics, v, f, steer, tactic, dt); break;
+                case FlightPhase.Cruise: Cruise(world, system, physics, v, f, dt); break;
+                case FlightPhase.Hover: Hover(world, system, physics, v, f, dt); break;
+                case FlightPhase.Descend: Descend(world, v, f); break;
+            }
         }
 
         Held(world, system, v, f, dt);
@@ -274,6 +287,7 @@ internal static partial class FlightPilot
         if (f.Phase != FlightPhase.Adrift)
         {
             (f.Phase, f.Landing, f.Spot, f.LandAsked, f.Target, f.Down, f.Station) = (FlightPhase.Adrift, false, null, false, null, 0, v.Position);
+            (f.DirectSteer, f.DirectYaw, f.DirectLeft) = (Vector3.Zero, null, 0);
             if (v.Route.Goal is not null) v.Route.Set(null);
         }
 
@@ -336,6 +350,7 @@ internal static partial class FlightPilot
         if (f.Phase != FlightPhase.Falling)
         {
             (f.Phase, f.Landing, f.Spot, f.LandAsked, f.Target, f.Still) = (FlightPhase.Falling, false, null, false, null, 0);
+            (f.DirectSteer, f.DirectYaw, f.DirectLeft) = (Vector3.Zero, null, 0);
 
             // Nobody holds it any more: it lurches off some way (by the tick and the vehicle: the same in every run of the same game).
             ulong mixed = (world.Seed ^ (ulong)world.Tick * 0x9E3779B97F4A7C15UL ^ (ulong)v.Id.Value * 0xBF58476D1CE4E5B9UL) * 0x94D049BB133111EBUL;
@@ -362,6 +377,7 @@ internal static partial class FlightPilot
         (f.Landing, f.Spot, f.SpotTries, f.SpotClock) = (false, null, 0, 0);
         if (route.Goal is not null)
         {
+            (f.DirectSteer, f.DirectYaw, f.DirectLeft) = (Vector3.Zero, null, 0);
             f.LandAsked = false;
             if (f.Phase is FlightPhase.Hover or FlightPhase.Descend) f.Phase = FlightPhase.Cruise;
 
@@ -381,11 +397,70 @@ internal static partial class FlightPilot
     }
 
     /// <summary>
-    /// Down with a goal: it starts its rotor, unless it is too heavy to fly (the player is told and the order ends).
+    /// Releases direct steering (<see cref="FlightSteerOrder"/>) and hands the aircraft back to the stock pilot (<see cref="Arrive"/>:
+    /// hover at cruise height in <see cref="FlightMode.Hover"/>, look for a landing spot in <see cref="FlightMode.Land"/>).
+    /// </summary>
+    internal static void ReleaseDirect(Vehicle v, FlightState f)
+    {
+        (f.DirectSteer, f.DirectYaw, f.DirectLeft) = (Vector3.Zero, null, 0);
+        if (f.Phase is FlightPhase.Hover or FlightPhase.Cruise or FlightPhase.Descend)
+            Arrive(v, f, v.Position + new Vector3(v.Velocity.X, 0, v.Velocity.Z) * StopSeconds);
+    }
+
+    /// <summary>
+    /// Direct 3D steering (<see cref="FlightSteerOrder"/>): no terrain-clearance floor while orders arrive (the player may fly into the
+    /// ground; wheels standing for <see cref="DownTicks"/> park it as <see cref="Touch"/> does), keeping <see cref="Wander"/> gusts and
+    /// traffic separation, and handing back via <see cref="Arrive"/> once the hold expires.
+    /// </summary>
+    static void Direct(World world, Vehicle v, FlightState f, float dt)
+    {
+        var d = v.Definition;
+        var flight = d.Flight!;
+        f.Phase = FlightPhase.Hover;
+        f.Landing = false;
+        f.LandAsked = false;
+        f.Spot = null;
+
+        var horiz = new Vector2(f.DirectSteer.X, f.DirectSteer.Z);
+        float top = MathF.Min(d.TopSpeed, v.SpeedCap);
+        var (_, rate) = Wander(world, v, f, dt);
+        f.Velocity = horiz * top + (flight.Gas is null ? Flat(rate) : Vector2.Zero);
+
+        // An airship makes no way sideways: while moving horizontally its nose follows its path (Yaw only turns it in place).
+        if (flight.Gas is not null)
+        {
+            if (f.Velocity.Length() > NoseSpeed) f.Yaw = MathF.Atan2(f.Velocity.X, f.Velocity.Y);
+            else if (f.DirectYaw is { } yaw) f.Yaw = yaw;
+        }
+        else if (f.DirectYaw is { } yaw) f.Yaw = yaw;
+        else if (horiz.LengthSquared() > 1e-4f) f.Yaw = MathF.Atan2(horiz.X, horiz.Y);
+
+        float climb = ClimbRate(v);
+        float descent = MathF.Max(flight.SinkRate, flight.DescentRate);
+        float wantRise = f.DirectSteer.Y >= 0 ? f.DirectSteer.Y * climb : f.DirectSteer.Y * descent;
+        f.Rise = wantRise + rate.Y;
+
+        if (f.DirectSteer.Y > 0) f.Down = 0;
+        else
+        {
+            Touch(v, f, DownTicks);
+            if (f.Phase == FlightPhase.Parked)
+            {
+                (f.DirectSteer, f.DirectYaw, f.DirectLeft) = (Vector3.Zero, null, 0);
+                return;
+            }
+        }
+
+        f.DirectLeft = MathF.Max(0, f.DirectLeft - dt);
+        if (f.DirectLeft == 0) ReleaseDirect(v, f);
+    }
+
+    /// <summary>
+    /// Down with a goal (or an upward direct steer): it starts its rotor, unless it is too heavy to fly (the player is told and the order ends).
     /// </summary>
     static void Parked(World world, VehiclePhysics physics, Vehicle v, FlightState f)
     {
-        if (v.Route.Goal is null) return;
+        if (v.Route.Goal is null && !(f.DirectLeft > 0 && f.DirectSteer.Y > 0)) return;
 
         // Not with its ramp down: it waits for it, as a ground vehicle does. Nor before its engine has started.
         if (!VehicleRamps.Up(v) || !v.EngineRuns) return;
@@ -397,6 +472,7 @@ internal static partial class FlightPilot
             Tell(world, v, Texts.Tr("{1} is too heavy to take off.", v.Definition.Text(v.Definition.Name)));
             v.Route.Set(null);
             f.Target = null;
+            (f.DirectSteer, f.DirectYaw, f.DirectLeft) = (Vector3.Zero, null, 0);
             return;
         }
 
@@ -409,7 +485,7 @@ internal static partial class FlightPilot
     /// </summary>
     static void Spool(FlightState f, VehicleRoute route)
     {
-        if (route.Goal is null) f.Phase = FlightPhase.Parked;
+        if (route.Goal is null && !(f.DirectLeft > 0 && f.DirectSteer.Y > 0)) f.Phase = FlightPhase.Parked;
         else if (f.Rotor >= 1) f.Phase = FlightPhase.Climb;
     }
 
@@ -749,6 +825,7 @@ internal static partial class FlightPilot
             float brake = BrakeLean * FullBrake(v);
             var stop = flat * (flat.Length() / (2 * brake));
             (f.Phase, f.Landing, f.Spot, f.LandAsked, f.Target, f.Down) = (FlightPhase.Emergency, false, null, false, null, 0);
+            (f.DirectSteer, f.DirectYaw, f.DirectLeft) = (Vector3.Zero, null, 0);
             f.Station = v.Position + new Vector3(stop.X, 0, stop.Y);
         }
 

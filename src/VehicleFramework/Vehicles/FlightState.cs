@@ -214,6 +214,13 @@ internal sealed class FlightState
     /// </summary>
     public FlightTactic? Tactic;
     /// <summary>
+    /// Direct 3D steering (<see cref="FlightSteerOrder"/>): the clamped steer (X and Z horizontal, Y vertical), optional heading, and the
+    /// seconds left before it expires back to hover (0: none). Not saved.
+    /// </summary>
+    public Vector3 DirectSteer;
+    public float? DirectYaw;
+    public float DirectLeft;
+    /// <summary>
     /// What the pilot asks this tick: the velocity over the ground (X and Z, units per second) and how fast to rise (negative: to sink).
     /// </summary>
     public Vector2 Velocity;
