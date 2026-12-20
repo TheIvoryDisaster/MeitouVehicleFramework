@@ -10,15 +10,16 @@ public class VehiclePhysicsLimitsTests
     static readonly float[] Powers = [1000, 5000, 20000, 80000, 200000, 1000000];
 
     [Fact]
-    public void MoreEnginePowerNeverLowersAHullsAttainableSpeedAndNeverPassesItsTopSpeed()
+    public void MoreEnginePowerNeverLowersAHullsAttainableSpeedAndLessWeightRaisesIt()
     {
-        var boat = TestVehicles.Boat();
+        var boat = TestVehicles.Boat().Stocked;
 
-        var speeds = Powers.Select(watts => HullDynamics.Attainable(boat, watts)).ToList();
+        var speeds = Powers.Select(watts => HullDynamics.Attainable(boat, watts, boat.DesignMass)).ToList();
 
         Assert.Equal(speeds.OrderBy(s => s), speeds);
-        Assert.All(speeds, s => Assert.InRange(s, 0, boat.TopSpeed));
+        Assert.All(speeds, s => Assert.True(float.IsFinite(s) && s > 0));
         Assert.True(speeds[^1] > speeds[0]);
+        Assert.All(Powers, watts => Assert.True(HullDynamics.Attainable(boat, watts, boat.DesignMass / 2) > HullDynamics.Attainable(boat, watts, boat.DesignMass)));
     }
 
     [Fact]
@@ -27,7 +28,7 @@ public class VehiclePhysicsLimitsTests
         var slick = TestVehicles.Boat() with { TopSpeed = 10000, Hull = new WaterHull { Drag = 1 } };
         var blunt = slick with { Hull = new WaterHull { Drag = 4 } };
 
-        Assert.True(HullDynamics.Attainable(blunt, 80000) < HullDynamics.Attainable(slick, 80000));
+        Assert.True(HullDynamics.Attainable(blunt, 80000, blunt.DesignMass) < HullDynamics.Attainable(slick, 80000, slick.DesignMass));
     }
 
     [Fact]

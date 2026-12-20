@@ -3,10 +3,10 @@ using Meitou.Data.World;
 namespace VehicleFramework.Vehicles;
 
 /// <summary>
-/// The one place a vehicle's top speed comes from (<see cref="Of"/>): what the window shows, the planners reckon with and the
-/// drivers ask for is the definition's <see cref="VehicleDefinition.TopSpeed"/>, which <see cref="VehicleDefinition.WithInstalled"/>
-/// sets from here. An engine's is worked out of its power: on wheels against the rolling of the laden weight and the chassis'
-/// <see cref="VehicleDefinition.Resistance"/>, on water against the hull's drag, under a rotor from what hovering leaves, under
+/// The one place a vehicle's speeds come from: its top speed (<see cref="Of"/>, the definition's <see cref="VehicleDefinition.TopSpeed"/>,
+/// which <see cref="VehicleDefinition.WithInstalled"/> sets from here), what it makes in ideal conditions and no limit of the physics; what
+/// it makes now with the power and mass it has (<see cref="Attainable"/>); and the real limit of its drive (<see cref="DriveLimit"/>). An
+/// engine's is worked out of its power: on wheels against the rolling of the laden weight and what resists its way (<see cref="Along"/>), on water against the hull's drag, under a rotor from what hovering leaves, under
 /// gas from the propeller's push against the drag. The laden weight is the definition's <see cref="VehicleDefinition.DesignMass"/>: its
 /// design load and its tanks full. Everything is in the world's units (10 to a metre) but the powers, in watts.
 /// </summary>
@@ -16,11 +16,6 @@ public static class TopSpeeds
     /// Watts in the world's units (kg units² / s³).
     /// </summary>
     const float UnitsPerWatt = VehicleDynamics.UnitsPerWatt;
-    /// <summary>
-    /// Under this speed a hull's drive is no longer its power over its speed but a constant push (units per second, as
-    /// <see cref="HullDynamics"/> has it).
-    /// </summary>
-    const float HullLowSpeed = 5;
     /// <summary>
     /// The least an engine's top speed is (units per second): one worked out lower is none, and the vehicle does not move as
     /// fitted (<see cref="VehicleDefinition.Powerless"/>).
@@ -43,11 +38,17 @@ public static class TopSpeeds
     }
 
     /// <summary>
-    /// The top speed of a hull going astern (units per second): its push there is <see cref="WaterHull.Astern"/> of its push ahead,
-    /// against the same drag, so its top speed times the cube root of that share. Any other vehicle's is its <see cref="VehicleDefinition.TopSpeed"/>.
+    /// The top speed of a hull going astern (units per second): where its screw's push there, <see cref="WaterHull.Astern"/> of its push
+    /// ahead, meets the same resistance; a paddled hull's its pace times the cube root of that share. Any other vehicle's is its
+    /// <see cref="VehicleDefinition.TopSpeed"/>.
     /// </summary>
-    public static float Astern(VehicleDefinition d) =>
-        d.Medium == VehicleMedium.Water ? d.TopSpeed * MathF.Cbrt((d.Hull ?? new WaterHull()).Astern) : d.TopSpeed;
+    public static float Astern(VehicleDefinition d)
+    {
+        if (d.Medium != VehicleMedium.Water) return d.TopSpeed;
+
+        float share = (d.Hull ?? new WaterHull()).Astern;
+        return d.Power.Source == PowerSource.Engine ? MathF.Min(d.TopSpeed, Hull(d, d.Power.Watts, share)) : d.TopSpeed * MathF.Cbrt(share);
+    }
 
     static float Engine(VehicleDefinition d)
     {
@@ -55,17 +56,81 @@ public static class TopSpeeds
         switch (d.Medium)
         {
             case VehicleMedium.Water:
-                return Hull((d.Hull ?? new WaterHull()).Drag, watts);
+                return Hull(d, watts);
             case VehicleMedium.Air when d.Flight is { Gas: not null } flight:
                 return Gas(flight, d.Drag, watts);
             case VehicleMedium.Air when d.Flight is { } flight:
-                return d.Resistance > 0 ? Rotor(flight, d.Resistance, watts, laden) : d.TopSpeed;
+                return d.Resistance > 0 ? Rotor(flight, Along(d), watts, laden) : d.TopSpeed;
             default:
                 if (d.Resistance > 0) return OnWheels(d)?.Speed ?? 0;
                 if (!Climbs(d.LeastClimb, Rolling(d), watts, PullSpeed(d), laden)) return 0;
                 return MathF.Min(d.TopSpeed, Cap(d) ?? float.PositiveInfinity);
         }
     }
+
+    /// <summary>
+    /// <paramref name="d"/> with the <see cref="VehicleDefinition.Resistance"/> its given <see cref="VehicleDefinition.TopSpeed"/> stands for,
+    /// where it gives none: an engine's on wheels or legs (its power against rolling on dirt and the resistance, with its
+    /// <see cref="VehicleDefinition.DesignMass"/>) and under a rotor (what hovering with that mass leaves). The physics meets that resistance,
+    /// so the figure is again what it makes in ideal conditions; one whose power falls short of the figure even without it gets the air's
+    /// <see cref="VehicleDefinition.Drag"/>, and its figure is what its power makes. Any other is as given.
+    /// </summary>
+    internal static VehicleDefinition Resolved(VehicleDefinition d)
+    {
+        float top = d.TopSpeed;
+        if (d.Power.Source != PowerSource.Engine || d.Resistance > 0 || !(top >= Least) || !float.IsFinite(top) || !(d.Power.Watts > 0)) return d;
+
+        float power = d.Power.Watts * UnitsPerWatt, laden = d.DesignMass;
+        switch (d.Medium)
+        {
+            case VehicleMedium.Ground:
+                float rolling = MathF.Max(0, Rolling(d)) * laden * VehiclePhysics.Gravity;
+                return d with { Resistance = MathF.Max(d.Drag, (power - rolling * top) / (top * top * top)) };
+            case VehicleMedium.Air when d.Flight is { Gas: null } flight && flight.TakesOff(d.Power.Watts, laden):
+                // As much as both its spare power and its lean at its tilt carry at the figure.
+                float spare = flight.Efficiency * (d.Power.Watts - flight.HoverPower(laden)) * UnitsPerWatt;
+                return spare > 0 ? d with { Resistance = MathF.Min(spare / (top * top * top), Leaning(flight, laden) / (top * top)) } : d;
+            default:
+                return d;
+        }
+    }
+
+    /// <summary>
+    /// What resists a wheeled vehicle's or a rotor craft's way besides rolling or hovering (as <see cref="VehicleDefinition.Drag"/>, kg per
+    /// unit), in its physics and its figure alike: the larger of its <see cref="VehicleDefinition.Resistance"/> and its drag.
+    /// </summary>
+    internal static float Along(VehicleDefinition d) => MathF.Max(d.Resistance, d.Drag);
+
+    /// <summary>
+    /// The speed <paramref name="d"/> makes at full throttle with <paramref name="mass"/> kilograms and <paramref name="watts"/> of drive (units
+    /// per second): on level dirt or in still air, by the model <see cref="Of"/> works the figure out with, with what it has now instead of its
+    /// design mass and rated power. Lighter, it makes more than its figure; laden, less. A hull's is <see cref="HullDynamics.Attainable"/>;
+    /// muscle's and a figure given without a resistance are the figure.
+    /// </summary>
+    internal static float Attainable(VehicleDefinition d, float mass, float watts)
+    {
+        if (d.Power.Source != PowerSource.Engine || !(d.TopSpeed > 0)) return d.TopSpeed;
+
+        switch (d.Medium)
+        {
+            case VehicleMedium.Air when d.Flight is { Gas: not null } flight:
+                return Gas(flight, d.Drag, watts);
+            case VehicleMedium.Air when d.Flight is { } flight:
+                return d.Resistance > 0 ? Rotor(flight, Along(d), watts, mass) : d.TopSpeed;
+            case VehicleMedium.Ground when d.Resistance > 0:
+                return MathF.Min(Ground(Rolling(d), Along(d), watts, mass), Cap(d) ?? float.PositiveInfinity);
+            default:
+                return d.TopSpeed;
+        }
+    }
+
+    /// <summary>
+    /// The speed past which a ground vehicle's drive gives nothing (units per second): a real limit of its drive, never its figure. An
+    /// engine's gearing's top gear at its redline (<see cref="Gearing.TopSpeed"/>: a rev limiter, which gravity can still take it past);
+    /// muscle's its puller's or rider's own pace, the <see cref="VehicleDefinition.TopSpeed"/> given.
+    /// </summary>
+    internal static float DriveLimit(VehicleDefinition d) =>
+        d.Power.Source == PowerSource.Engine ? d.Gearing?.TopSpeed ?? float.PositiveInfinity : d.TopSpeed;
 
     /// <summary>
     /// What the top speed of a ground vehicle with an engine and a <see cref="VehicleDefinition.Resistance"/> is made of (the one
@@ -80,7 +145,7 @@ public static class TopSpeeds
         float watts = d.Power.Watts, laden = d.DesignMass, rolling = Rolling(d), bare = d.Bare.Resistance;
         if (!Climbs(d.LeastClimb, rolling, watts, PullSpeed(d), laden)) return null;
 
-        var limits = new GroundLimits(Ground(rolling, d.Resistance, watts, laden), Cap(d), bare > 0 ? d.Resistance / bare : 1);
+        var limits = new GroundLimits(Ground(rolling, Along(d), watts, laden), Cap(d), bare > 0 ? d.Resistance / bare : 1);
         return limits.Speed >= Least ? limits : null;
     }
 
@@ -96,7 +161,7 @@ public static class TopSpeeds
     /// <summary>
     /// The share of a ground vehicle's weight its rolling takes on dirt, the ground its top speed is worked out on.
     /// </summary>
-    static float Rolling(VehicleDefinition d) => (d.Ground ?? (d.Walker is null ? GroundResponse.Default : WalkerDynamics.Feet))[GroundType.Dirt].Rolling;
+    internal static float Rolling(VehicleDefinition d) => (d.Ground ?? (d.Walker is null ? GroundResponse.Default : WalkerDynamics.Feet))[GroundType.Dirt].Rolling;
 
     /// <summary>
     /// A ground vehicle's speed under which its drive no longer grows as power over speed (units per second): its gearing's, else
@@ -135,20 +200,38 @@ public static class TopSpeeds
     }
 
     /// <summary>
-    /// On water: where the drive, <paramref name="watts"/> over the speed, meets the hull's <paramref name="drag"/> (times the
-    /// square of the speed).
+    /// On water: where the push of <paramref name="d"/>'s screw on <paramref name="watts"/> (<see cref="HullScrew.Thrust(VehicleDefinition, float, float)"/>,
+    /// <paramref name="share"/> of it) meets the hull's resistance (<see cref="HullDynamics.Resistance"/>) on calm water, weighing
+    /// <paramref name="mass"/> kilograms (null: its design mass).
     /// </summary>
-    public static float Hull(float drag, float watts)
+    public static float Hull(VehicleDefinition d, float watts, float share = 1, float? mass = null)
     {
-        if (!(watts > 0 && drag > 0)) return 0;
+        if (!(watts > 0 && share > 0)) return 0;
 
-        float power = watts * UnitsPerWatt, speed = MathF.Cbrt(power / drag);
-        return speed < HullLowSpeed ? MathF.Sqrt(power / (HullLowSpeed * drag)) : speed;
+        float weighs = mass ?? d.DesignMass;
+        // The push falls with the speed and the resistance grows: one crossing, found by halving.
+        double low = 0, high = Least;
+        while (high < 1e5 && share * HullScrew.Thrust(d, watts, (float)high) > HullDynamics.Resistance(d, (float)high, weighs)) high *= 2;
+        for (int i = 0; i < 50; i++)
+        {
+            double mid = (low + high) / 2;
+            if (share * HullScrew.Thrust(d, watts, (float)mid) > HullDynamics.Resistance(d, (float)mid, weighs)) low = mid;
+            else high = mid;
+        }
+
+        return (float)low;
     }
 
     /// <summary>
+    /// The water's resistance to hull <paramref name="d"/> going <paramref name="speed"/> units a second on calm water with its design mass (a
+    /// force in the world's units, <see cref="HullDynamics.Resistance"/>): what its screw's push meets at its top speed.
+    /// </summary>
+    public static float HullResistance(VehicleDefinition d, float speed) => HullDynamics.Resistance(d, speed, d.DesignMass);
+
+    /// <summary>
     /// Under a rotor: what <paramref name="watts"/> leave over hovering with <paramref name="mass"/> kilograms, turned into way
-    /// against <paramref name="resistance"/>. A heavier one is slower, and one that does not take off with it
+    /// against <paramref name="resistance"/>, and no faster than leaning at its <see cref="FlightDefinition.MaxTilt"/> holds that
+    /// resistance with its lift (its weight's). A heavier one is slower by its power, and one that does not take off with it
     /// (<see cref="FlightDefinition.TakesOff"/>) makes no way at all.
     /// </summary>
     public static float Rotor(FlightDefinition flight, float resistance, float watts, float mass)
@@ -156,8 +239,14 @@ public static class TopSpeeds
         if (!flight.TakesOff(watts, mass)) return 0;
 
         float spare = flight.Efficiency * (watts - flight.HoverPower(mass));
-        return spare > 0 && resistance > 0 ? MathF.Cbrt(spare * UnitsPerWatt / resistance) : 0;
+        return spare > 0 && resistance > 0 ? MathF.Min(MathF.Cbrt(spare * UnitsPerWatt / resistance), MathF.Sqrt(Leaning(flight, mass) / resistance)) : 0;
     }
+
+    /// <summary>
+    /// The most a rotor craft's lift leaning at its tilt pushes it along with <paramref name="mass"/> kilograms (its weight times the tilt's
+    /// tangent, a force in the world's units).
+    /// </summary>
+    static float Leaning(FlightDefinition flight, float mass) => mass * VehiclePhysics.Gravity * MathF.Tan(flight.MaxTilt);
 
     /// <summary>
     /// Under gas: where the propeller's push on <paramref name="watts"/> (<see cref="FlightDefinition.Push"/>: a standing

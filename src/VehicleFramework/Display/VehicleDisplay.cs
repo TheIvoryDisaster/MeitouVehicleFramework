@@ -135,6 +135,7 @@ sealed class VehicleDisplay(ModContext mod, IReadOnlyList<Func<BlastEffect, bool
         Shown = frame.Snapshot;
         _frames++;
         Waves.Update(frame);
+        HeldRiders.Update(mod, frame);
         _revs.Update(frame);
         Drawing.Draw(frame);
         Engines.Update(frame);

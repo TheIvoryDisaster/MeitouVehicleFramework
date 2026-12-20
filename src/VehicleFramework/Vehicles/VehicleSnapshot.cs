@@ -460,6 +460,14 @@ internal readonly record struct SavedVehicle(string Definition, Vector3 Position
     /// </summary>
     public int? Tilted { get; init; }
     /// <summary>
+    /// A hull's screw as it turns (<see cref="Vehicle.ScrewShare"/>; null: idle).
+    /// </summary>
+    public float? Screw { get; init; }
+    /// <summary>
+    /// Where a hull holds its place (<see cref="Vehicle.Anchor"/>; null: none).
+    /// </summary>
+    public Vector2? Anchor { get; init; }
+    /// <summary>
     /// The litres in the chassis' own regular and transport tanks (null: full, and empty). A fuel slot's tank keeps its litres in its item.
     /// </summary>
     public float? OwnFuel { get; init; }

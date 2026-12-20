@@ -398,7 +398,7 @@ internal static class GroundAvoidance
 
             float along = MathF.Max(0, Vector2.Dot(new Vector2(o.Velocity.X, o.Velocity.Z), wa));
             float follow = along + MathF.Max(0, gap - FollowGap) * CloseRate;
-            float want = MathF.Min(v.Definition.TopSpeed, v.SpeedCap);
+            float want = MathF.Min(v.Makes, v.SpeedCap);
             float side = along < OvertakeShare * want ? Shift(own, other, k, 0, all, map) : 0;
             return (side != 0 ? float.MaxValue : follow, side, false, false);
         }

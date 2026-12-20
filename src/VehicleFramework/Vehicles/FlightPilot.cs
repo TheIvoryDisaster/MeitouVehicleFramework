@@ -32,11 +32,6 @@ internal static partial class FlightPilot
     /// </summary>
     const float ManualFull = 600, ManualNear = 25, ManualSeconds = 1;
     /// <summary>
-    /// How far off the straight line to its goal a leg heads at first (radians), and the distances to the goal (units) between which
-    /// that comes down to nothing.
-    /// </summary>
-    const float CruiseBend = 0.3f, BendNear = 150, BendFar = 900;
-    /// <summary>
     /// A wedge's follower: the speed toward its place per unit off it (per second), and the speed (units per second) under which it
     /// keeps its nose where it is.
     /// </summary>
@@ -378,10 +373,6 @@ internal static partial class FlightPilot
             (f.DirectSteer, f.DirectYaw, f.DirectLeft) = (Vector3.Zero, null, 0);
             f.LandAsked = false;
             if (f.Phase is FlightPhase.Hover or FlightPhase.Descend) f.Phase = FlightPhase.Cruise;
-
-            // Each leg bends to one side or the other (not one flown by hand: its goal moves every tick).
-            var goal = route.Goal.Value;
-            if (!route.Steering) f.Bend = ((v.Id.Value + (int)MathF.Floor(goal.X / 7) + (int)MathF.Floor(goal.Z / 7)) & 1) == 0 ? CruiseBend : -CruiseBend;
         }
         else if (f.Phase is FlightPhase.Cruise or FlightPhase.Descend) Stay(v, f);
     }
@@ -420,7 +411,7 @@ internal static partial class FlightPilot
         f.Spot = null;
 
         var horiz = new Vector2(f.DirectSteer.X, f.DirectSteer.Z);
-        float top = MathF.Min(d.TopSpeed, v.SpeedCap);
+        float top = MathF.Min(v.Makes, v.SpeedCap);
         var (_, rate) = Wander(world, v, f, dt);
         f.Velocity = horiz * top + (flight.Gas is null ? Flat(rate) : Vector2.Zero);
 
@@ -545,7 +536,7 @@ internal static partial class FlightPilot
         if (route.Steering)
         {
             route.Steered += dt;
-            speed = far < ManualNear ? 0 : d.TopSpeed * MathF.Min(1, far / ManualFull);
+            speed = far < ManualNear ? 0 : v.Makes * MathF.Min(1, far / ManualFull);
         }
         else
         {
@@ -555,15 +546,7 @@ internal static partial class FlightPilot
                 return;
             }
 
-            speed = MathF.Min(d.TopSpeed, StopSpeed(v, MathF.Max(0, far - ArriveRadius / 2)));
-        }
-
-        // No pilot flies a ruler's line: it heads off to one side of its goal and comes round to it as it nears.
-        if (!route.Steering)
-        {
-            float bend = f.Bend * Math.Clamp((far - BendNear) / (BendFar - BendNear), 0, 1);
-            (float sin, float cos) = MathF.SinCos(bend);
-            way = new Vector2(way.X * cos - way.Y * sin, way.X * sin + way.Y * cos);
+            speed = MathF.Min(v.Makes, StopSpeed(v, MathF.Max(0, far - ArriveRadius / 2)));
         }
 
         // In a wedge behind its leader: at that one's velocity, and toward its place off it by a part of its own speed at most; its
@@ -575,7 +558,7 @@ internal static partial class FlightPilot
             if (fix.Length() > most) fix *= most / fix.Length();
 
             var ask = f.SlotVelocity + fix;
-            speed = MathF.Min(ask.Length(), d.TopSpeed);
+            speed = MathF.Min(ask.Length(), v.Makes);
             way = speed > 1 ? Vector2.Normalize(ask) : Heading(v);
             var nose = f.SlotVelocity.Length() > SlotTurn ? f.SlotVelocity : speed > SlotTurn ? ask : Heading(v);
             f.Yaw = MathF.Atan2(nose.X, nose.Y);
@@ -904,7 +887,7 @@ internal static partial class FlightPilot
         // For the speed it means to fly, not the one it has: looking only as far as its speed took it, a thing ahead held it
         // back, fell out of its look as it slowed, let it speed up, came into its look again, and so on (its nose up and down,
         // up and down) until it had climbed enough.
-        float means = MathF.Max(v.GroundSpeed, MathF.Min(v.Definition.TopSpeed, MathF.Min(v.SpeedCap, f.WedgeCap)));
+        float means = MathF.Max(v.GroundSpeed, MathF.Min(v.Makes, MathF.Min(v.SpeedCap, f.WedgeCap)));
         float far = MathF.Max(2 * radius + means * LookSeconds, SightFor(v, means) + radius);
         float lookStep = MathF.Max(LookStep, far / LookMost);
         var at = Flat(v.Position);
@@ -1254,7 +1237,7 @@ internal static partial class FlightPilot
     static float Sight(World world, VehicleSystem system, VehiclePhysics physics, Vehicle v, Vector2 way)
     {
         var flight = v.Definition.Flight!;
-        float most = SightFor(v, v.Definition.TopSpeed), sure = 0;
+        float most = SightFor(v, MathF.Max(v.Definition.TopSpeed, v.Makes)), sure = 0;
         var step = new Vector3(way.X, 0, way.Y);
         float wide = flight.Sweep + v.Flight!.FlockHalf;
         var across = new Vector3(way.Y, 0, -way.X) * wide;
@@ -1289,7 +1272,7 @@ internal static partial class FlightPilot
         if (f.Far != float.MinValue && (world.Tick + v.Id.Value) % FarEvery != 0) return f.Far;
 
         var flight = v.Definition.Flight!;
-        float speed = MathF.Max(v.GroundSpeed, FarSpeed * MathF.Min(v.Definition.TopSpeed, v.SpeedCap));
+        float speed = MathF.Max(v.GroundSpeed, FarSpeed * MathF.Min(v.Makes, v.SpeedCap));
         float slope = FarClimb * climb / MathF.Max(speed, 1), bottom = FlightSpots.Bottom(v.Definition);
         var at = Flat(v.Position);
         var side = new Vector2(way.Y, -way.X) * FarSide;

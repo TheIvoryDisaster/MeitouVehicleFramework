@@ -666,7 +666,8 @@ internal static class WalkerDynamics
 
     /// <summary>
     /// Its own speed for this step. Its power pays first for the cost of walking (on the ground its feet stand on) and the grade it climbs;
-    /// what is left drives it, no harder than <see cref="WalkerDefinition.Acceleration"/> and no faster than its top speed. Power short of
+    /// its resistance at speed (<see cref="TopSpeeds.Along"/>) takes its share, and what is left drives it, no harder than
+    /// <see cref="WalkerDefinition.Acceleration"/> and no faster than its gait's <see cref="WalkerDefinition.Pace"/>. Power short of
     /// that slows it to the speed it holds. With no throttle it slows by the cost of walking alone (it stands on a slope), and by its brake.
     /// </summary>
     static void Drive(Vehicle v, WalkerDefinition walker, WalkState walk, DriveInput input, float power, Ground under, float dt)
@@ -680,19 +681,22 @@ internal static class WalkerDynamics
 
         float gravity = VehiclePhysics.Gravity;
         cost = (standing > 0 ? cost / standing : response[GroundType.Dirt].Rolling) * gravity;
-        float speed = walk.Speed, top = d.TopSpeed;
+        // Its gait's pace is the one real limit of its speed (and a muscle walker's own pace): its power against the cost of walking and
+        // its resistance decides under it, so the figure shown is only where that balance lies with its design load.
+        float speed = walk.Speed, top = d.Power.Source == PowerSource.Engine ? walker.Pace : MathF.Min(walker.Pace, d.TopSpeed);
+        float drag = TopSpeeds.Along(d) * speed * speed / v.Mass;
         float throttle = Math.Clamp(input.Throttle, -1, 1), way = MathF.Sign(throttle), along = speed * way;
         if (way != 0)
         {
             float pull = power * VehicleDynamics.UnitsPerWatt / (MathF.Max(MathF.Abs(speed), TopSpeeds.PullSpeed(d)) * v.Mass);
             var forward = new Vector2(MathF.Sin(v.Yaw), MathF.Cos(v.Yaw));
             float grade = Vector2.Dot(under.Grade, forward) * way;
-            float gain = along < 0 ? MathF.Min(walker.Acceleration, pull) + cost : pull - cost - gravity * grade / MathF.Sqrt(1 + grade * grade);
+            float gain = along < 0 ? MathF.Min(walker.Acceleration, pull) + cost + drag : pull - cost - drag - gravity * grade / MathF.Sqrt(1 + grade * grade);
             if (gain > 0) gain = along >= top ? 0 : MathF.Abs(throttle) * MathF.Min(walker.Acceleration, gain);
             speed += way * gain * dt;
         }
 
-        float slowing = ((way == 0 ? cost : 0) + Math.Clamp(input.Brake, 0, 1) * d.Braking) * dt;
+        float slowing = ((way == 0 ? cost + drag : 0) + Math.Clamp(input.Brake, 0, 1) * d.Braking) * dt;
         speed = MathF.Abs(speed) <= slowing ? 0 : speed - MathF.Sign(speed) * slowing;
         // Down a slope it holds back: while a foot steps the body goes on down past the one that stands, no lower over it than
         // its knee bends, and the ground where the step ends must still be within the leg's length. Let run, it outran its

@@ -38,9 +38,9 @@ public class TopSpeedTests
     }
 
     [Fact]
-    public void AHeavierCarAndAHeavierHelicopterAreSlower()
+    public void AHeavierCarAHeavierHelicopterAndAHeavierHullAreSlower()
     {
-        foreach (var d in (VehicleDefinition[])[Car(), Helicopter()])
+        foreach (var d in (VehicleDefinition[])[Car(), Helicopter(), TestVehicles.Boat()])
         {
             Assert.True(TopSpeeds.Of(d with { Mass = d.Mass * 1.2f }) < TopSpeeds.Of(d), d.Id);
             Assert.True(TopSpeeds.Of(d with { DesignLoad = d.DesignLoad + 200 }) < TopSpeeds.Of(d), d.Id);
@@ -48,12 +48,12 @@ public class TopSpeedTests
     }
 
     [Fact]
-    public void AHullsAndAnAirshipsSpeedIsTheirPowerAgainstTheirDragWhateverTheyWeigh()
+    public void AHullsAndAnAirshipsSpeedIsTheirPowerAgainstTheirDragAndNotTheFigureGiven()
     {
         var boat = TestVehicles.Boat();
         var airship = Airship();
 
-        Assert.Equal(TopSpeeds.Of(boat), TopSpeeds.Of(boat with { Mass = boat.Mass * 2, TopSpeed = 1 }));
+        Assert.Equal(TopSpeeds.Of(boat), TopSpeeds.Of(boat with { TopSpeed = 1 }));
         Assert.Equal(TopSpeeds.Of(airship), TopSpeeds.Of(airship with { Mass = airship.Mass * 2, TopSpeed = 1 }));
         Assert.True(TopSpeeds.Of(boat with { Hull = new WaterHull { Drag = 2 * boat.Hull!.Drag } }) < TopSpeeds.Of(boat));
         Assert.True(TopSpeeds.Of(airship with { Drag = 2 * airship.Drag }) < TopSpeeds.Of(airship));
@@ -65,22 +65,29 @@ public class TopSpeedTests
         var boat = TestVehicles.Boat().Stocked;
         var paddled = (TestVehicles.Boat() with { Power = VehiclePower.Manual(), TopSpeed = 30 }).Stocked;
 
-        Assert.Equal(boat.TopSpeed, HullDynamics.Attainable(boat, boat.Power.Watts));
+        Assert.Equal(boat.TopSpeed, HullDynamics.Attainable(boat, boat.Power.Watts, boat.DesignMass));
+        Assert.True(HullDynamics.Attainable(boat, boat.Power.Watts, boat.DesignMass * 0.7f) > boat.TopSpeed);
         Assert.Equal(30, paddled.TopSpeed);
-        Assert.Equal(30, HullDynamics.Attainable(paddled, 1e6f));
-        Assert.True(HullDynamics.Attainable(paddled, 50) < 30);
+        Assert.Equal(30, HullDynamics.Attainable(paddled, 1e6f, paddled.DesignMass));
+        Assert.True(HullDynamics.Attainable(paddled, 50, paddled.DesignMass) < 30);
     }
 
     /// <summary>
-    /// A hull's speed astern is where its screw's push astern meets the same drag, under its speed ahead; any other's is its top speed.
+    /// A hull's speed ahead and astern are where its screw's push that way meets its resistance, astern under its speed ahead; any other's
+    /// astern is its top speed.
     /// </summary>
     [Fact]
     public void AHullsSpeedAsternIsItsPushAsternAgainstItsDrag()
     {
         var boat = TestVehicles.Boat().Stocked;
         var hull = boat.Hull!;
+        float watts = boat.Power.Watts;
 
-        Assert.Equal(TopSpeeds.Hull(hull.Drag, hull.Astern * boat.Power.Watts), TopSpeeds.Astern(boat), 0.01f);
+        foreach (var (speed, share) in new[] { (boat.TopSpeed, 1f), (TopSpeeds.Astern(boat), hull.Astern) })
+        {
+            float push = share * HullScrew.Thrust(boat, watts, speed), resistance = HullDynamics.Resistance(boat, speed, boat.DesignMass);
+            Assert.Equal(push, resistance, push * 0.001f);
+        }
         Assert.True(TopSpeeds.Astern(boat) < boat.TopSpeed);
         Assert.Equal(boat.TopSpeed, TopSpeeds.Astern(boat with { Hull = hull with { Astern = 1 } }), 0.01f);
         Assert.Equal(Car().TopSpeed, TopSpeeds.Astern(Car()));
@@ -93,16 +100,16 @@ public class TopSpeedTests
     [Fact]
     public void AHullsPlannedStopIsNoMoreThanItsBrakeGivesAtAnySpeed()
     {
-        var boat = (TestVehicles.Boat() with { Braking = 10 }).Stocked;
+        var boat = (TestVehicles.Boat() with { Braking = 10, Hull = new WaterHull { ScrewDiameter = 6 } }).Stocked;
         var hull = boat.Hull!;
         float watts = boat.Power.Watts, mass = boat.Mass;
         foreach (float way in new[] { 1f, -1f })
         {
             float planned = HullDynamics.Stopping(boat, mass, watts, way), share = way > 0 ? hull.Astern : 1;
             float top = way > 0 ? boat.TopSpeed : TopSpeeds.Astern(boat);
-            for (float speed = 1; speed <= top; speed++)
+            for (float speed = 0; speed <= top; speed++)
             {
-                float gives = (MathF.Max(boat.Braking * mass, share * watts * 100 / MathF.Max(speed, 5)) + hull.Drag * speed * speed) / mass;
+                float gives = (MathF.Max(boat.Braking * mass, share * HullScrew.Thrust(boat, watts, 0)) + HullDynamics.Resistance(boat, speed, mass)) / mass;
                 Assert.True(planned <= gives * 1.001f, $"way {way} at {speed}: planned {planned}, gives {gives}");
             }
 
@@ -285,5 +292,62 @@ public class TopSpeedTests
 
         Assert.Equal(1, TopSpeeds.Limits(car.Stocked)!.Drag);
         Assert.Equal(2.4f, TopSpeeds.Limits((car with { Slots = [.. car.Slots, TestVehicles.Slot("body", "body", body)] }).Stocked)!.Drag, 0.0001f);
+    }
+
+    /// <summary>
+    /// A figure given without a resistance (an engine on wheels, a rotor craft) stands for the resistance that makes it the outcome with
+    /// the design mass and the power fitted, so it is a figure of ideal conditions and no limit; muscle keeps its figure as its pace.
+    /// </summary>
+    [Fact]
+    public void AFigureGivenWithoutAResistanceIsWhatTheResistanceItStandsForMakes()
+    {
+        var car = (TestVehicles.Car() with { TopSpeed = 150, DesignLoad = 100 }).Stocked;
+        var heli = (TestVehicles.Helicopter() with { TopSpeed = 150, DesignLoad = 200 }).Stocked;
+        var cart = (TestVehicles.Car() with { Power = VehiclePower.Manual(), TopSpeed = 40 }).Stocked;
+
+        foreach (var d in (VehicleDefinition[])[car, heli])
+        {
+            Assert.True(d.Resistance > 0, d.Id);
+            Assert.Equal(150, d.TopSpeed, 0.01f);
+            Assert.Equal(150, TopSpeeds.Attainable(d, d.DesignMass, d.Power.Watts), 0.01f);
+        }
+
+        Assert.Equal(0, cart.Resistance);
+        Assert.Equal(40, cart.TopSpeed);
+        Assert.Equal(40, TopSpeeds.Attainable(cart, cart.Mass * 3, 1));
+        Assert.Equal(40, TopSpeeds.DriveLimit(cart));
+        Assert.True(float.IsPositiveInfinity(TopSpeeds.DriveLimit(car)));
+        Assert.Equal(90, TopSpeeds.DriveLimit(car with { Gearing = new Gearing { TopSpeed = 90 } }));
+    }
+
+    /// <summary>
+    /// What a vehicle makes now is its figure with its design mass and rated power, more lighter or with power to spare, less laden.
+    /// </summary>
+    [Fact]
+    public void ALighterVehicleMakesMoreThanItsFigureAndALadenOneLess()
+    {
+        foreach (var d in (VehicleDefinition[])[Car().Stocked, Helicopter().Stocked, (TestVehicles.Car() with { DesignLoad = 100 }).Stocked])
+        {
+            float figure = d.TopSpeed, watts = d.Power.Watts;
+            Assert.Equal(figure, TopSpeeds.Attainable(d, d.DesignMass, watts), 0.01f);
+            Assert.True(TopSpeeds.Attainable(d, d.DesignMass - 100, watts) > figure, d.Id);
+            Assert.True(TopSpeeds.Attainable(d, d.DesignMass + 100, watts) < figure, d.Id);
+            Assert.True(TopSpeeds.Attainable(d, d.DesignMass, watts * 0.8f) < figure, d.Id);
+        }
+    }
+
+    /// <summary>
+    /// What resists the way is the larger of the resistance and the body's air drag, in the figure as in the physics: a drag over the
+    /// fitted resistance lowers the figure to what it gives, so the window never shows more than the vehicle makes.
+    /// </summary>
+    [Fact]
+    public void ADragOverTheResistanceLowersTheFigureToWhatTheDragGives()
+    {
+        var car = Car();
+        Assert.Equal(TopSpeeds.Of(car), TopSpeeds.Of(car with { Drag = car.Resistance / 2 }));
+        Assert.Equal(TopSpeeds.Of(car with { Resistance = 0.6f }), TopSpeeds.Of(car with { Drag = 0.6f }), 0.001f);
+
+        var heli = Helicopter();
+        Assert.Equal(TopSpeeds.Of(heli with { Resistance = 0.5f }), TopSpeeds.Of(heli with { Drag = 0.5f }), 0.001f);
     }
 }

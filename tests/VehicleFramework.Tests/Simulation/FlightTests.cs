@@ -109,4 +109,47 @@ public class FlightTests
         sim.RunSeconds(8);
         Assert.True(heli.Velocity.Z < -0.5f * heli.Definition.TopSpeed, $"flies at {heli.Velocity}");
     }
+
+    [Fact]
+    public void AHelicopterFliesItsLegStraightToItsGoal()
+    {
+        var (sim, heli) = SentOff(TestVehicles.Heli);
+        using var _ = sim;
+        float off = 0;
+        for (int tick = 0; tick < 60 / sim.World.TickSeconds && heli.Flight!.Phase != FlightPhase.Hover; tick++)
+        {
+            sim.Run(1);
+            off = MathF.Max(off, MathF.Abs(heli.Position.X));
+        }
+
+        Assert.Equal(FlightPhase.Hover, heli.Flight!.Phase);
+        Assert.True(off < 30, $"{off} off the straight line to its goal");
+    }
+
+    [Fact]
+    public void TwoHelicoptersSentToOnePlaceKeepApart()
+    {
+        using var sim = new SimWorld();
+        var a = sim.Spawn(TestVehicles.Heli, -100, 0);
+        var b = sim.Spawn(TestVehicles.Heli, 100, 0);
+        Assert.True(sim.Seat(a, sim.AddCharacter(-130, 0)));
+        Assert.True(sim.Seat(b, sim.AddCharacter(130, 0)));
+        sim.RunSeconds(1);
+        var goal = new Vector3(0, SimWorld.Ground, 2000);
+        sim.Vehicles.DriveTo(a, goal);
+        sim.Vehicles.DriveTo(b, goal);
+        var (ha, hb) = (sim.Get(a), sim.Get(b));
+
+        float nearest = float.MaxValue;
+        for (int tick = 0; tick < 80 / sim.World.TickSeconds; tick++)
+        {
+            sim.Run(1);
+            if (ha.Position.Y > SimWorld.Ground + 50 && hb.Position.Y > SimWorld.Ground + 50)
+                nearest = MathF.Min(nearest, Vector2.Distance(new(ha.Position.X, ha.Position.Z), new(hb.Position.X, hb.Position.Z)));
+        }
+
+        float rotors = ha.Definition.Flight!.Sweep + hb.Definition.Flight!.Sweep;
+        Assert.True(nearest > rotors, $"came within {nearest} of each other, rotors {rotors}");
+        Assert.True(Vector2.Distance(new(ha.Position.X, ha.Position.Z), new(hb.Position.X, hb.Position.Z)) > rotors);
+    }
 }

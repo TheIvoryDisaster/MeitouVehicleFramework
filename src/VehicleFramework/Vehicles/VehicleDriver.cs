@@ -103,11 +103,10 @@ internal static class VehicleDriver
     /// </summary>
     const float SpeedGain = 1 / 20f;
     /// <summary>
-    /// The throttle's answer when the speed wanted is the vehicle's own top speed (nothing else limits it): full to within 2 units
-    /// per second of it. On <see cref="SpeedGain"/> the throttle eased off 20 under it, and the vehicle settled where that share
-    /// of its power held it, well under the figure it is given.
+    /// How far past what a ground vehicle makes on the level (<see cref="Vehicle.Makes"/>, its figure at least) its driver lets it run
+    /// before braking, when it wants all it gives (<see cref="Full"/>): downhill or light it may go faster than its figure, never away.
     /// </summary>
-    const float TopGain = 1 / 2f;
+    const float RunawayShare = 1.25f;
     /// <summary>
     /// How fast the throttle grows while the vehicle stands though it wants to go (per second: full after 2 s).
     /// </summary>
@@ -368,19 +367,23 @@ internal static class VehicleDriver
         else
         {
             bool behind = MathF.Abs(angle) > MathF.PI / 2;
-            full = MathF.Min(MathF.Min(d.TopSpeed, CornerSpeed(v, turn)), behind ? TurningSpeed : float.MaxValue);
+            full = MathF.Min(MathF.Min(Full(v), CornerSpeed(v, turn)), behind ? TurningSpeed : float.MaxValue);
             steer = behind ? MathF.Sign(angle) : Math.Clamp(turn / d.MaxSteer, -1, 1);
         }
 
-        float wanted = MathF.Min(MathF.Min(d.TopSpeed * share, full), Cap(v));
+        float top = hull ? d.TopSpeed : Full(v);
+        float asked = hull ? d.TopSpeed * share : share < 1 ? v.Makes * share : top;
+        float wanted = MathF.Min(MathF.Min(asked, full), Cap(v));
 
         // Rolling the other way than it wants: the brakes stop it first. A hull's screw pushes the way it wants at once (HullDynamics).
         if (speed < -StuckSpeed && !hull) return new DriveInput(0, 1, steer);
 
-        // The top's band only with room to stop for the point from there: nearer, it eases off as it does for any other speed.
-        float hold = wanted > StuckSpeed ? Climbing(v, speed, way) : 0;
-        float throttle = Math.Clamp(hold + (wanted - speed) * Gain(hull, wanted >= d.TopSpeed && StopSpeed(v, far, way) >= d.TopSpeed), 0, 1);
+        // Full throttle only with room to stop for the point from what it makes: nearer, it eases off as it does for any other speed.
+        float hold = wanted > StuckSpeed ? Holding(v, speed, wanted, way) : 0;
+        float throttle = !hull && wanted >= top && StopSpeed(v, far, way) >= v.Makes ? 1 : Math.Clamp(hold + (wanted - speed) * Gain(hull), 0, 1);
         float brake = hull ? Math.Clamp((speed - wanted - SlopeBand) * BrakeGain, 0, 1) : Brake(v, speed, wanted, way);
+        // A hull asked for its top speed gives full throttle: its figure is what it makes as designed, and lighter it makes more.
+        if (hull && wanted >= d.TopSpeed) (throttle, brake) = (1, 0);
         route.Stall = MathF.Abs(v.Speed) < StuckSpeed && wanted > StuckSpeed && brake <= 0 ? route.Stall + dt : 0;
         throttle = MathF.Max(throttle, MathF.Min(1, route.Stall * StallGain));
         return new DriveInput(brake > 0 ? 0 : way * throttle, brake, steer);
@@ -428,14 +431,16 @@ internal static class VehicleDriver
         else
         {
             bool behind = MathF.Abs(angle) > MathF.PI / 2;
-            full = MathF.Min(MathF.Min(d.TopSpeed, CornerSpeed(v, turn)), behind ? TurningSpeed : float.MaxValue);
+            full = MathF.Min(MathF.Min(Full(v), CornerSpeed(v, turn)), behind ? TurningSpeed : float.MaxValue);
             steer = behind ? MathF.Sign(angle) : Math.Clamp(turn / d.MaxSteer, -1, 1);
             steer = Math.Clamp(steer, -TippyLock(v, speed), TippyLock(v, speed));
             if (behind && TippyPull(v) is { } pull) full = MathF.Min(full, TippyTurnShare * MathF.Sqrt(pull * VehiclePhysics.Gravity * TurningCircle(d)));
         }
 
         if (!tactic.Reverse && map is not null && v.Tip < Stability.None) full = MathF.Min(full, GroundAhead(v, map, at, to / length));
-        float wanted = MathF.Min(MathF.Min(tactic.Speed, full), Cap(v));
+        // The AI asks for shares of the figure; asked for the figure itself, it wants all the vehicle gives.
+        float top = Full(v), asked = tactic.Speed >= d.TopSpeed ? top : tactic.Speed;
+        float wanted = MathF.Min(MathF.Min(asked, full), Cap(v));
         // A walker asked for less than that only turns, and only to a point over StandBand off its nose: asked for a crawl to turn while it
         // stood, it crept on by small steps, and its feet kept stepping to follow the slightest turn.
         if (v.Walk is not null && tactic.Speed < StuckSpeed)
@@ -451,8 +456,8 @@ internal static class VehicleDriver
 
         if (speed < -StuckSpeed && d.Medium != VehicleMedium.Water) return new DriveInput(0, 1, steer);
 
-        float hold = wanted > StuckSpeed ? Climbing(v, speed, way) : 0;
-        float throttle = Math.Clamp(hold + (wanted - speed) * Gain(false, wanted >= d.TopSpeed), 0, 1);
+        float hold = wanted > StuckSpeed ? Holding(v, speed, wanted, way) : 0;
+        float throttle = wanted >= top ? 1 : Math.Clamp(hold + (wanted - speed) * Gain(false), 0, 1);
         float brake = Brake(v, speed, wanted, way);
         route.Stall = MathF.Abs(v.Speed) < StuckSpeed && wanted > StuckSpeed && brake <= 0 ? route.Stall + dt : 0;
         throttle = MathF.Max(throttle, MathF.Min(1, route.Stall * StallGain));
@@ -493,24 +498,33 @@ internal static class VehicleDriver
     const float TippyTurnShare = 0.7f;
 
     /// <summary>
-    /// The throttle that holds a ground vehicle's speed up the grade it faces the way it goes (0 level or downhill): the grade's pull on its
-    /// mass over the drive's push at that speed (<see cref="TopSpeeds.PullSpeed"/> at least). On the speed it lacks alone, a 39 t truck
-    /// with a 3 m/s pull speed crawled up 5° at 0.5 m/s and stalled at 9°.
+    /// The throttle that holds a ground vehicle at <paramref name="wanted"/> on the grade it faces the way it goes: what resists it there (the
+    /// grade's pull on its mass, its rolling on dirt and its resistance at that speed, <see cref="TopSpeeds.Along"/>) over the drive's push at
+    /// the speed it has (<see cref="TopSpeeds.PullSpeed"/> at least); 0 for any other medium. On the speed it lacks alone, a 39 t truck with a
+    /// 3 m/s pull speed crawled up 5° at 0.5 m/s and stalled at 9°, and with its resistance met it settled far under any speed asked.
     /// </summary>
-    static float Climbing(Vehicle v, float speed, float way)
+    static float Holding(Vehicle v, float speed, float wanted, float way)
     {
         var d = v.Definition;
-        float grade = v.Forward.Y * way;
-        if (d.Medium != VehicleMedium.Ground || !(v.Watts > 0) || grade <= 0) return 0;
+        if (d.Medium != VehicleMedium.Ground || !(v.Watts > 0)) return 0;
 
+        float grade = v.Forward.Y * way, weight = v.Mass * VehiclePhysics.Gravity;
+        float resisted = weight * (grade + TopSpeeds.Rolling(d)) + TopSpeeds.Along(d) * wanted * wanted;
         float push = v.Watts * VehicleDynamics.UnitsPerWatt / MathF.Max(MathF.Abs(speed), TopSpeeds.PullSpeed(d));
-        return Math.Clamp(v.Mass * VehiclePhysics.Gravity * grade / push, 0, 1);
+        return Math.Clamp(resisted / push, 0, 1);
     }
 
     /// <summary>
-    /// How hard the throttle answers the speed it lacks going ahead; <paramref name="top"/>: the speed wanted is its top speed.
+    /// The speed a ground vehicle's driver asks for when it wants all the vehicle gives (units per second): it holds full throttle up to it,
+    /// and brakes only past it, <see cref="RunawayShare"/> over what it makes on the level now (<see cref="Vehicle.Makes"/>, its figure at least).
+    /// Its power and what resists it set how fast it goes under that, not its figure.
     /// </summary>
-    static float Gain(bool hull, bool top) => hull ? SpeedGain * HullGain : top ? TopGain : SpeedGain;
+    internal static float Full(Vehicle v) => RunawayShare * MathF.Max(v.Makes, v.Definition.TopSpeed);
+
+    /// <summary>
+    /// How hard the throttle answers the speed it lacks going ahead.
+    /// </summary>
+    static float Gain(bool hull) => hull ? SpeedGain * HullGain : SpeedGain;
 
     /// <summary>
     /// How far <paramref name="point"/> lies from the body's footprint (units, in the vehicle's own X and Z; 0 over it).
@@ -840,18 +854,23 @@ internal static class VehicleDriver
         float steer = behind ? MathF.Sign(angle) : hull ? Math.Clamp(angle / HelmTurn, -1, 1) : Math.Clamp(turn / definition.MaxSteer, -1, 1);
         float corner = hull ? HullTurnSpeed(definition, angle) : CornerSpeed(v, turn);
         if (definition.Turning is { } skid) (steer, corner) = (SkidSteer(skid, angle), SkidSpeed(definition, skid, angle));
-        float wanted = MathF.Min(MathF.Min(definition.TopSpeed, corner), StopSpeed(v, left, 1));
+        float ending = hull ? Ending(v, route, left) : left, stop = StopSpeed(v, ending, 1);
+        float top = hull ? definition.TopSpeed : Full(v);
+        float wanted = MathF.Min(MathF.Min(top, corner), stop);
         wanted = MathF.Min(wanted, Anticipated(v, route, map, out float ground, out float bend));
         if (behind && !hull) wanted = MathF.Min(wanted, TurningSpeed);
+        // A hull's ground is the sea it rides (SeaFeel): it eases the throttle off, and a wave that throws it on past it puts no screw astern.
+        float sea = hull ? SeaFeel.Safe(v) : float.MaxValue, unbraked = wanted;
+        wanted = MathF.Min(wanted, sea);
         if (RouteTrace.On && (route.TraceClock += dt) >= TraceSeconds)
         {
             route.TraceClock = 0;
-            RouteTrace.Speed(v, wanted, corner, StopSpeed(v, left, 1), ground, bend, behind);
+            RouteTrace.Speed(v, wanted, corner, stop, MathF.Min(ground, sea), bend, behind);
         }
 
         // A column's cap: the throttle eases off over it, the brakes only come on well past it.
         float cap = Cap(v);
-        float braked = v.SoftCap && cap > SoftLeast ? MathF.Min(wanted, cap + SoftSlack) : MathF.Min(wanted, cap);
+        float braked = v.SoftCap && cap > SoftLeast ? MathF.Min(unbraked, cap + SoftSlack) : MathF.Min(unbraked, cap);
         wanted = MathF.Min(wanted, cap);
 
         // Rolling back while it wants ahead (down a slope it lost): the brakes stop it first; the engine's pull, power over speed, is weak at speed.
@@ -860,8 +879,16 @@ internal static class VehicleDriver
 
         // A hull's drive is the power over the speed against the water's drag: on a car's gain it held a third of its throttle a
         // quarter under the speed it wanted and never made its own speed.
-        float throttle = Math.Clamp((wanted - v.Speed) * Gain(hull, wanted >= definition.TopSpeed), 0, 1);
+        float hold = wanted > StuckSpeed ? Holding(v, v.Speed, wanted, 1) : 0;
+        float throttle = !hull && wanted >= top ? 1 : Math.Clamp(hold + (wanted - v.Speed) * Gain(hull), 0, 1);
         float brake = Brake(v, v.Speed, braked, 1);
+        // A hull asked for its top speed gives full throttle: its figure is what it makes as designed, and lighter it makes more.
+        if (hull && wanted >= definition.TopSpeed) (throttle, brake) = (1, 0);
+        // A hull on its stop takes from the first what the stop needs of its screw astern: on the excess alone it fell behind its stop and
+        // came to the end at speed, its way slow to lose.
+        if (hull && v.Speed > stop - SlopeBand && stop <= braked)
+            brake = MathF.Max(brake, Math.Clamp((v.Speed * v.Speed - StopLead * StopLead)
+                / (2 * MathF.Max(ending - v.Speed * HullDynamics.StopLag(definition), 1)) / HullDynamics.Stopping(definition, v.Mass, v.Watts, 1), 0, 1));
         if (map is not null && !hull && Tippy(v))
         {
             brake = MathF.Min(brake, TipBrake(v, Downhill(v, 1) / MathF.Max(definition.Braking, 1)));
@@ -925,7 +952,8 @@ internal static class VehicleDriver
             if (tippy) byGround = MathF.Min(byGround, SlopeSpeed(v, map!, from, to, far, ref braking));
             // A walker's legs take a slope as it comes: its own power slows it there (WalkerDynamics.Drive).
             if (d.Walker is null)
-                byGround = MathF.Min(byGround, Reached(MathF.Max(MathF.Min(route.RoughFloor, d.TopSpeed), d.TopSpeed / MathF.Sqrt(MathF.Max(1, route.Costs[k] / route.Roughness))), braking, far));
+                if (route.Costs[k] > route.Roughness)
+                    byGround = MathF.Min(byGround, Reached(MathF.Max(MathF.Min(route.RoughFloor, d.TopSpeed), d.TopSpeed / MathF.Sqrt(route.Costs[k] / route.Roughness)), braking, far));
             if (map is not null && v.Tip < Stability.None) byGround = MathF.Min(byGround, MathF.Min(TiltSpeed(v, map, from, to, far, braking), CrestSpeed(v, map, from, to, far, braking)));
             far += Vector2.Distance(from, to);
             if (k + 1 < path.Count && BendRadius(from, to, Flat(path[k + 1]), d.Size.Z) is { } radius)
@@ -1160,7 +1188,7 @@ internal static class VehicleDriver
     {
         float off = MathF.Abs(angle), rate = MathF.Abs(SkidSteer(skid, angle)) * skid.TurnRate;
         float share = Math.Clamp((SkidPivot - off) / (SkidPivot - SkidSlowFrom), 0, 1);
-        return MathF.Min(d.TopSpeed * share, rate > 0 ? CornerGrip * VehiclePhysics.Gravity / rate : float.MaxValue);
+        return MathF.Min(share < 1 ? d.TopSpeed * share : float.MaxValue, rate > 0 ? CornerGrip * VehiclePhysics.Gravity / rate : float.MaxValue);
     }
 
     /// <summary>
@@ -1175,16 +1203,29 @@ internal static class VehicleDriver
     }
 
     /// <summary>
+    /// How far a hull has to go, with <paramref name="left"/> units along its path, until its route ends: there its bow touches the
+    /// path's end (<see cref="Drive"/>) and it holds, the screw astern. Stopped with its middle at the end instead, a hull that keeps its way
+    /// came to the end at speed and drifted on past it.
+    /// </summary>
+    static float Ending(Vehicle v, VehicleRoute route, float left) =>
+        route.Forced != 0 || route.Chase is not null ? left : MathF.Max(0, left - route.Beyond - v.Definition.Size.Z / 2 - Touch);
+
+    /// <summary>
     /// The fastest the vehicle may go <paramref name="way"/> (1 ahead, -1 backing) with <paramref name="left"/> units to the goal and stop there on
     /// half its brakes, less what the slope pulls it on downhill (at least a fifth of its brakes); a hull on half what its screw against its
-    /// way and the water's drag stop it with (<see cref="HullDynamics.Stopping"/>).
+    /// way stop it with (<see cref="HullDynamics.Stopping"/>), after going on at its speed while its screw comes round
+    /// (<see cref="HullDynamics.StopLag"/>).
     /// </summary>
     static float StopSpeed(Vehicle v, float left, float way)
     {
         var d = v.Definition;
-        float braking = d.Medium == VehicleMedium.Water
-            ? HullDynamics.Stopping(d, v.Mass, v.Watts, way) * BrakeShare
-            : MathF.Max(d.Braking * BrakeShare - Downhill(v, way), d.Braking * MinBrakeShare);
+        if (d.Medium == VehicleMedium.Water)
+        {
+            float a = HullDynamics.Stopping(d, v.Mass, v.Watts, way) * BrakeShare, lag = a * HullDynamics.StopLag(d);
+            return MathF.Sqrt(lag * lag + 2 * a * left) - lag + StopLead;
+        }
+
+        float braking = MathF.Max(d.Braking * BrakeShare - Downhill(v, way), d.Braking * MinBrakeShare);
         return MathF.Sqrt(2 * braking * left) + StopLead;
     }
 

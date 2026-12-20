@@ -130,7 +130,7 @@ internal sealed class VehicleBlasts(PopulationData? data, RngPurpose rolls)
 
         // 10 units a metre.
         body.Awake = true;
-        body.ApplyImpulse(way * (MathF.Min(impulse, maxSpeed * v.Mass) * 10), point - body.Pose.Position);
+        HullInertia.Strike(v, body, way * (MathF.Min(impulse, maxSpeed * v.Mass) * 10), point - body.Pose.Position);
     }
 
     /// <summary>

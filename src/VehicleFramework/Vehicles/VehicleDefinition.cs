@@ -69,7 +69,8 @@ public readonly record struct FuelTap(bool Use, bool Gives, bool Takes);
 public sealed record Gearing
 {
     /// <summary>
-    /// The fastest it goes in top gear (units per second), whatever the power.
+    /// Its redline in top gear (units per second): a rev limiter that cuts the drive past it, whatever the power (gravity may still carry
+    /// the vehicle past it), and the cap on the vehicle's figure.
     /// </summary>
     public float TopSpeed { get; init; } = float.PositiveInfinity;
     /// <summary>
@@ -483,11 +484,14 @@ public sealed record WaterHull
     /// </summary>
     public float Draft { get; init; } = 1.5f;
     /// <summary>
-    /// The water's drag along the hull: the force at a speed is this times its square (kg per unit).
+    /// How much harder the water resists it along than the resistance its mass, length and form give (<see cref="HullDynamics.Resistance"/>;
+    /// 1: a working hull of its form's): what a hull, or a component on it, adds or takes off (a rough bottom, a fouled screw, a smooth
+    /// racing skin). Its speed is the model's outcome, not a figure this is fitted to.
     /// </summary>
-    public float Drag { get; init; } = 2;
+    public float Drag { get; init; } = 1;
     /// <summary>
-    /// How many times harder the water holds the hull across than along (its keel).
+    /// How hard its keel holds it across: the water's drag on its side (its length by its draft) times this over 40 (40: a flat side's
+    /// full drag; less, a round hull that slides out in a turn).
     /// </summary>
     public float SideDrag { get; init; } = 40;
     /// <summary>
@@ -522,12 +526,98 @@ public sealed record WaterHull
     /// its ramp down a hull lies calm, held still among the waves, so it is refused on a rougher sea (the waves are lower near a coast).
     /// </summary>
     public float RampRoughness { get; init; } = DefaultRampRoughness;
+    /// <summary>
+    /// How fast its driver takes it through a rough sea (<see cref="SeaFeel"/>): the Froude number it keeps under, at a sea's roughness as high
+    /// as its waterline is long; with a roughness σ (<see cref="HullSea.Roughness"/>) its speed is held under this times its length times
+    /// √(g/σ), where the waves would throw it clear of the water, and it eases off further while they throw it about. Higher for a hull that
+    /// takes the waves better, lower for a tender one; 0: its driver never eases off for the sea. The player steering by hand is never held.
+    /// </summary>
+    public float SeaKeeping { get; init; } = DefaultSeaKeeping;
+    /// <summary>
+    /// Where its screw is, in the vehicle's space (null: the middle of the body box's bottom at its stern): where it pushes, and how deep it
+    /// lies in the water decides how much it pushes (<see cref="Vehicle.Immersion"/>).
+    /// </summary>
+    public Vector3? Screw { get; init; }
+    /// <summary>
+    /// Its screw's diameter (units; null: <see cref="HullScrew.DraftShare"/> of its draft, no less than <see cref="HullScrew.LeastDiameter"/>):
+    /// what it pushes with from rest (its bollard pull, <see cref="HullScrew"/>) grows with its disc. A small screw on a big engine wastes
+    /// power churning the water: it pulls weakly from rest and its hull reaches its speed slowly.
+    /// </summary>
+    public float? ScrewDiameter { get; init; }
+    /// <summary>
+    /// The speed its screw is pitched for (units per second; null: one matched to any speed): its push fades toward this speed, where it has
+    /// none (<see cref="HullScrew"/>). A low pitch (a tug's) runs out early, a high one keeps pushing at speed.
+    /// </summary>
+    public float? ScrewPitch { get; init; }
+    /// <summary>
+    /// How long its screw takes from idle to full (seconds; null: by its size, <see cref="HullDynamics.ResponseOf"/>: about a second for a
+    /// skiff, ten and more for a ship). A throttle opens and closes at that rate, and the screw goes astern only once it is back at idle (its
+    /// gear shifted there): a big hull is slow to start and slow to stop, as its engine is.
+    /// </summary>
+    public float? Response { get; init; }
+    /// <summary>
+    /// The shape of the hull the water acts on (<see cref="HullShape"/>), made over the body box: what floats it, rights it, slows its
+    /// motion through the water and lifts its bow.
+    /// </summary>
+    public HullForm Form { get; init; } = new();
 
     /// <summary>
     /// The default <see cref="RampRoughness"/> (units): at the default wave scale it lets a ramp down within a kilometre or so of a coast and on
     /// a lake, not out in the open sea.
     /// </summary>
-    public const float DefaultRampRoughness = 1;
+    public const float DefaultRampRoughness = 1.2f;
+    /// <summary>
+    /// The default <see cref="SeaKeeping"/>: a 5 m skiff is held to about 45 km/h where the sea's roughness is 1 m (a storm) and is never held
+    /// at the default wave scale; a hull of 9 m or more never is at any.
+    /// </summary>
+    public const float DefaultSeaKeeping = 0.8f;
+}
+
+/// <summary>
+/// The shape of a hull as the water sees it (<see cref="HullShape"/>): by default made over the body box, its keel along the box's bottom
+/// and its sheer along its top, narrowed toward the bow and the stern and with its bottom rising to the chines; or a closed mesh of the
+/// mod's own. Its displacement need not be the vehicle's: the water is taken as dense as floats the design mass at the hull's
+/// <see cref="WaterHull.Draft"/>, so the shape gives the hull its stability, its waterline and how it meets the water, and the draft and the
+/// mass how deep it floats.
+/// </summary>
+public sealed record HullForm
+{
+    /// <summary>
+    /// How steeply the bottom rises from the keel to the chines (radians; 0: flat, a barge or a skiff; 0.2 to 0.4 a deep V that enters the
+    /// waves softly).
+    /// </summary>
+    public float Deadrise { get; init; } = 10 * MathF.PI / 180;
+    /// <summary>
+    /// The share of the length from the bow over which the hull narrows to its stem (0: a box's blunt bow, a pontoon's; 0.3 a boat's; 0.5 a
+    /// fine ship's).
+    /// </summary>
+    public float Entrance { get; init; } = 0.3f;
+    /// <summary>
+    /// How far its bottom rises at the stem over the entrance, as a share of the body box's height (a raked bow, a skiff's or a landing
+    /// craft's: 0.5 and more; a ship's forefoot 0.1): a raked bow is lifted by the water it runs into.
+    /// </summary>
+    public float BowRise { get; init; } = 0.4f;
+    /// <summary>
+    /// The width of its transom as a share of its beam (1: square, a skiff's or a barge's; 0.5 a ship's finer stern).
+    /// </summary>
+    public float Transom { get; init; } = 0.9f;
+    /// <summary>
+    /// A closed mesh of the mod's own in the vehicle's space in place of the made one (null: made): its corners and its triangles, three indices
+    /// each, wound counter-clockwise seen from outside. Keep its triangles no smaller than they need to be (a few hundred for a ship) and no
+    /// larger than the shortest waves it should feel.
+    /// </summary>
+    public IReadOnlyList<Vector3>? Vertices { get; init; }
+    public IReadOnlyList<int>? Triangles { get; init; }
+
+    internal string? Problem()
+    {
+        if (!(Deadrise >= 0 && Deadrise < MathF.PI / 3) || !(Entrance is >= 0 and <= 1) || !(BowRise is >= 0 and < 1) || !(Transom is > 0 and <= 1))
+            return "A hull form's deadrise must lie from 0 to 60 degrees, its entrance from 0 to 1, its bow rise from 0 to under 1, and its transom over 0 and at most 1.";
+        if ((Vertices is null) != (Triangles is null)) return "A hull form's mesh needs both its vertices and its triangles.";
+        if (Vertices is not null && HullShape.MeshProblem(Vertices, Triangles!) is { } problem) return problem;
+
+        return null;
+    }
 }
 
 /// <summary>
@@ -1825,9 +1915,10 @@ public sealed record VehicleDefinition(string Id)
     /// </summary>
     internal SkidSteering? Turning => Skid ?? (Walker is { } walker ? new SkidSteering { TurnRate = walker.TurnRate, Scrub = 0 } : null);
     /// <summary>
-    /// The fastest the driver goes (units per second; 10 units a metre). As a vehicle has it, it is worked out of its power where
-    /// <see cref="TopSpeeds"/> says so (an engine against its <see cref="Resistance"/>, a hull's or an airship's drag), and what
-    /// is given here counts for the others.
+    /// What it makes in ideal conditions (units per second; 10 units a metre): flat hard ground, still air or calm water, its design mass,
+    /// full power. A figure, no limit: nothing in the physics holds a vehicle to it but a puller's pace (muscle power), where it is that pace.
+    /// As a vehicle has it, it is worked out of its power where <see cref="TopSpeeds"/> says so; a wheeled vehicle or a rotor craft given
+    /// one and no <see cref="Resistance"/> gets the resistance its power makes it at (<see cref="TopSpeeds.Resolved"/>).
     /// </summary>
     public float TopSpeed { get; init; } = 160;
     /// <summary>
@@ -1836,7 +1927,8 @@ public sealed record VehicleDefinition(string Id)
     /// </summary>
     public float Braking { get; init; } = 80;
     /// <summary>
-    /// The air's drag: the force at a speed is this times its square (kg per unit).
+    /// The air's drag: the force at a speed is this times its square (kg per unit; about 16.7 times it is the drag area in m²). On wheels and
+    /// under a rotor what resists the way is the larger of this and <see cref="Resistance"/>, so more than that lowers the top speed.
     /// </summary>
     public float Drag { get; init; } = 0.004f;
     /// <summary>
@@ -1976,10 +2068,10 @@ public sealed record VehicleDefinition(string Id)
     /// </summary>
     public static Vector2 OnPicture(Vector2 size, float x, float z) => new(0.5f + x / size.X, 0.5f - z / size.Y);
     /// <summary>
-    /// What takes an engine's power at speed besides rolling or hovering, as <see cref="Drag"/> is given (kg per unit: the force at
-    /// a speed is this times its square), for the top speed alone: a wheeled vehicle's and a rotor craft's top speed is worked
-    /// out of the installed power with it (<see cref="TopSpeeds"/>). 0: <see cref="TopSpeed"/> as given. It is a figure to tune
-    /// a chassis' speed with, apart from the drag its body really meets.
+    /// What holds a wheeled vehicle or a rotor craft back at speed besides rolling or hovering, as <see cref="Drag"/> is given (kg per unit:
+    /// the force at a speed is this times its square): all of it (the air, its drivetrain, a rotor's own drag). Its physics meets the larger
+    /// of this and <see cref="Drag"/> (<see cref="TopSpeeds.Along"/>) and its top speed is worked out of the installed power against the same.
+    /// 0: the one at which its power makes the <see cref="TopSpeed"/> given.
     /// </summary>
     public float Resistance { get; init; }
     /// <summary>
@@ -2253,6 +2345,7 @@ public sealed record VehicleDefinition(string Id)
                 if (fitting.Apply is { } applyFitting) d = applyFitting(d);
         }
 
+        d = TopSpeeds.Resolved(d);
         return d with
         {
             TopSpeed = TopSpeeds.Of(d), Installed = kept, Fittings = fittings, Missing = missing, ComponentParts = drawn, Debris = debris, Plain = bare,
@@ -2559,6 +2652,12 @@ public sealed record VehicleDefinition(string Id)
         if (!(hull.Draft > 0 && hull.Draft < Size.Y) || !(hull.Drag > 0) || !(hull.SideDrag >= 1) || !(hull.TurnRate > 0) || hull.Astern is not (> 0 and <= 1))
             return "The hull's draft must lie within the body's height, its drag, side drag and turn rate must be positive, and its share astern over 0 and at most 1.";
         if (!(hull.RampRoughness >= 0)) return "The hull's ramp roughness must not be negative.";
+        if (!(hull.SeaKeeping >= 0 && float.IsFinite(hull.SeaKeeping))) return "The hull's sea keeping must not be negative.";
+        if (hull.ScrewDiameter is { } diameter && !(diameter > 0 && float.IsFinite(diameter))) return "The hull's screw diameter must be positive.";
+        if (hull.ScrewPitch is { } pitch && !(pitch > 0 && float.IsFinite(pitch))) return "The hull's screw pitch must be positive.";
+        if (hull.Response is { } response && !(response > 0 && float.IsFinite(response))) return "The hull's response must be positive.";
+        if (hull.Screw is { } screw && !(float.IsFinite(screw.X) && float.IsFinite(screw.Y) && float.IsFinite(screw.Z))) return "The hull's screw must lie at a finite point.";
+        if (hull.Form?.Problem() is { } form) return form;
 
         return null;
     }

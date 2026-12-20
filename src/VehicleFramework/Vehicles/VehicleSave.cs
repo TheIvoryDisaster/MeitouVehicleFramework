@@ -59,6 +59,14 @@ static class VehicleSave
         /// </summary>
         public int? Tilted { get; init; }
         /// <summary>
+        /// A hull's screw as it turns (<see cref="Vehicle.ScrewShare"/>; absent: idle).
+        /// </summary>
+        public float? Screw { get; init; }
+        /// <summary>
+        /// Where a hull holds its place, x and z (<see cref="Vehicle.Anchor"/>; absent: none, or a save from before the anchors: dropped where it lies).
+        /// </summary>
+        public float[]? Anchor { get; init; }
+        /// <summary>
         /// The litres in the chassis' own regular and transport tanks (absent: full, and empty); a fuel slot's tank's are its item's charges.
         /// </summary>
         public float? OwnFuel { get; init; }
@@ -146,6 +154,8 @@ static class VehicleSave
             Down = v.Down,
             Walk = v.Walk,
             Tilted = v.Tilted,
+            Screw = v.Screw,
+            Anchor = v.Anchor is { } anchor ? [anchor.X, anchor.Y] : null,
             OwnFuel = v.OwnFuel,
             OwnCargo = v.OwnCargo,
             Uses = v.Uses,
@@ -214,6 +224,8 @@ static class VehicleSave
                 Down = e.Down,
                 Walk = e.Walk,
                 Tilted = e.Tilted,
+                Screw = e.Screw,
+                Anchor = e.Anchor is [float x, float z] && float.IsFinite(x) && float.IsFinite(z) ? new Vector2(x, z) : null,
                 OwnFuel = e.OwnFuel,
                 OwnCargo = e.OwnCargo,
                 Fuel = e.Fuel,

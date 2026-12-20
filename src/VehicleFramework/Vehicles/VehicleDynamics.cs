@@ -83,6 +83,8 @@ internal static class VehicleDynamics
             (v.Wheels[i].Compression, v.Wheels[i].Grounded, v.Wheels[i].Spinning, v.Wheels[i].SpinRate, v.Wheels[i].Forces) = (0, false, false, 0, default);
 
         var lockAt = VehicleBalance.Lock(v, Vector3.Dot(frame.Velocity.Linear, frame.Forward), leans ? VehicleBalance.Lean(frame.Pose.Orientation) : 0);
+        var touching = Vector3.Zero;
+        int touches = 0;
         for (int i = 0; !lying && i < v.Wheels.Length; i++)
         {
             ref var state = ref v.Wheels[i];
@@ -96,11 +98,32 @@ internal static class VehicleDynamics
             var push = frame.Up * contact.Load + tyre.Push(frame, contact, definition.Wheels[i], ref state);
             body.ApplyImpulse(push * dt, contact.Point - frame.Pose.Position);
             PushBack(physics, contact, push * dt);
+            (touching, touches) = (touching + contact.Point, touches + 1);
             if (contact.Under is { } under) v.Under = physics.OwnerOf(under);
         }
 
         body.ApplyImpulse(AirAndWater(definition, v.Mass, frame.Velocity.Linear, frame.Origin) * dt, Vector3.Zero);
+        if (touches > 0) body.ApplyImpulse(Resisted(definition, v.Mass, frame.Velocity.Linear, frame.Forward, dt) * dt, touching / touches - frame.Pose.Position);
         VehicleBalance.Step(v, body, input.Steer, dt);
+    }
+
+    /// <summary>
+    /// What resists a ground vehicle's way at speed beyond the air's drag (<see cref="TopSpeeds.Along"/> over <see cref="VehicleDefinition.Drag"/>,
+    /// times the square of its speed along its length, against it; never more than stops it in the step): with its rolling, what its power
+    /// meets, so its speed is set by that balance and its figure is where the balance lies on level dirt with its design load. It is taken
+    /// where its wheels touch, and only while they do: it is mostly its running gear's (at its centre of mass it pitched a body driven
+    /// against it nose up as hard acceleration does, at any steady speed). None for any other medium or a walker (its legs pay for their own
+    /// way, <see cref="WalkerDynamics"/>).
+    /// </summary>
+    static Vector3 Resisted(VehicleDefinition d, float mass, Vector3 velocity, Vector3 forward, float dt)
+    {
+        if (d.Medium != VehicleMedium.Ground || d.Walker is not null) return Vector3.Zero;
+
+        float extra = TopSpeeds.Along(d) - d.Drag, along = Vector3.Dot(velocity, forward);
+        if (!(extra > 0)) return Vector3.Zero;
+
+        float force = MathF.Min(extra * along * along, MathF.Abs(along) * mass / dt);
+        return forward * (-MathF.Sign(along) * force);
     }
 
     /// <summary>
@@ -315,7 +338,7 @@ internal static class VehicleDynamics
     /// </summary>
     readonly struct Tyre(VehicleDefinition definition, float mass, DriveInput input, float watts, float dt)
     {
-        readonly float pullSpeed = TopSpeeds.PullSpeed(definition);
+        readonly float pullSpeed = TopSpeeds.PullSpeed(definition), limit = TopSpeeds.DriveLimit(definition);
 
         /// <summary>
         /// The sum of the wheels' shares of the weight (<see cref="WheelDefinition.Share"/>).
@@ -404,12 +427,17 @@ internal static class VehicleDynamics
             state.SpinRate = (forward + slip) / wheel.Radius;
             state.Spin = (state.Spin + state.SpinRate * dt) % MathF.Tau;
 
-            return along * lengthwise + across * crosswise;
+            // The spring pushes along the body, but the ground holds the wheel only along its normal and its grip: the part of the spring's
+            // push along the wheel's way is the ground's to take, not the body's. Left in, a body pitched up by its own drive was held back by
+            // its weight times its pitch, and fell a few per cent short of the speed its power makes.
+            float strut = Vector3.Dot(frame.Up, along) * contact.Load;
+            return along * (lengthwise - strut) + across * crosswise;
         }
 
         /// <summary>
-        /// A driven wheel's pull: its share of the power over the speed, in the throttle's direction (none past the top speed), and a
-        /// skid-steered one's share of the turn.
+        /// A driven wheel's pull: its share of the power over the speed, in the throttle's direction (none past its drive's limit,
+        /// <see cref="TopSpeeds.DriveLimit"/>: the top gear's redline, a puller's pace; never the figure shown), and a skid-steered one's
+        /// share of the turn.
         /// </summary>
         float Drive(WheelDefinition wheel, float forward)
         {
@@ -417,16 +445,16 @@ internal static class VehicleDynamics
 
             // Under the gearing's pull speed the pull is first gear's, the power over it (TopSpeeds.PullSpeed).
             float most = watts * wheel.Share / MathF.Max(MathF.Abs(forward), pullSpeed);
-            float drive = input.Throttle == 0 || forward * MathF.Sign(input.Throttle) > definition.TopSpeed ? 0 : input.Throttle * most;
+            float drive = input.Throttle == 0 || forward * MathF.Sign(input.Throttle) > limit ? 0 : input.Throttle * most;
             if (YawForce == 0) return drive;
 
-            // A skid-steered side: its drive with the turn's share, within the engine's power the way it rolls (none past the top speed) and
+            // A skid-steered side: its drive with the turn's share, within the engine's power the way it rolls (none past its limit) and
             // within that or its brake against it (the inner side of a turn at speed is braked).
             float turning = wheel.Mount.X < definition.CentreOfMass.X ? YawForce : -YawForce, asked = drive + turning;
             // The side that pushes the turn gets the power the other side gives up (both sides' shares at most: all of the engine's).
             if (turning * asked > 0) most *= 2;
             if (asked * forward < 0) most = MathF.Max(most, definition.Braking * Braked(wheel));
-            else if (MathF.Abs(forward) > definition.TopSpeed) most = 0;
+            else if (MathF.Abs(forward) > limit) most = 0;
 
             return Math.Clamp(asked, -most, most);
         }

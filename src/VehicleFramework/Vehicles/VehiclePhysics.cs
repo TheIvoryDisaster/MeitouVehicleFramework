@@ -369,11 +369,14 @@ internal sealed class VehiclePhysics : IDisposable
 
     /// <summary>
     /// A body's inertia for <paramref name="definition"/>: its main box's (or the box its mass is spread over,
-    /// <see cref="VehicleDefinition.MassSize"/>), of its mass (<paramref name="mass"/>: with a load; none, the definition's).
+    /// <see cref="VehicleDefinition.MassSize"/>), of its mass (<paramref name="mass"/>: with a load; none, the definition's); a hull's by the
+    /// radii of gyration ships have (<see cref="HullInertia.Of"/>).
     /// </summary>
     public static BodyInertia InertiaOf(VehicleDefinition definition, float? mass = null)
     {
         var size = definition.MassSize ?? definition.Size;
+        if (definition.Medium == VehicleMedium.Water) return HullInertia.Of(size, mass ?? definition.Mass);
+
         return new Box(size.X, size.Y, size.Z).ComputeInertia(mass ?? definition.Mass);
     }
 

@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using System.Numerics;
 using Meitou.Data.World;
 using VehicleFramework.Vehicles;
@@ -47,10 +48,18 @@ public class HullTests
     /// <summary>
     /// A world with <see cref="Slow"/> crewed on the lake, at <paramref name="z"/> off its middle, its engine started.
     /// </summary>
-    static (SimWorld Sim, Vehicle Boat) Crewed(float z)
+    /// <summary>
+    /// A heavy boat on a weak screw: it keeps its way for a long while, a ship's way, and its screw stops it slowly.
+    /// </summary>
+    static readonly VehicleDefinition Drifting = TestVehicles.BoatDefinition with
+    {
+        Mass = 1500, Braking = 0.5f, Power = VehiclePower.Engine(8000), Hull = new WaterHull { Draft = 4, Drag = 0.5f },
+    };
+
+    static (SimWorld Sim, Vehicle Boat) Crewed(float z, VehicleDefinition? boat = null)
     {
         var definitions = TestVehicles.All.ToDictionary();
-        definitions[TestVehicles.Boat] = Slow;
+        definitions[TestVehicles.Boat] = boat ?? Slow;
         var sim = new SimWorld(definitions: definitions, lakeBed: LakeBed);
         var (x, at) = (FlatGround.LakeCentre.X, FlatGround.LakeCentre.Y + z);
         var id = sim.Spawn(TestVehicles.Boat, x, at);
@@ -68,36 +77,82 @@ public class HullTests
         (boat.Route.Steering, boat.Route.SinceOrder) = (true, 0);
     });
 
+    /// <summary>
+    /// Asked astern at speed, the driver turns the screw astern at once, but the screw comes back to idle at its response's rate, is shifted
+    /// there and only then pushes astern: slower every tick from half ahead on, then its full push astern on top of the resistance, and on
+    /// astern.
+    /// </summary>
     [Fact]
-    public void ABoatAtSpeedAskedAsternBrakesAtOnceWithItsScrewAndGoesOnAstern()
+    public void ABoatAtSpeedAskedAsternShiftsItsScrewAtIdleAndGoesOnAstern()
     {
         var (sim, boat) = Crewed(-1000);
         using var _ = sim;
-        float dt = sim.World.TickSeconds;
-        var ahead = boat.Position + Vector3.UnitZ * 1500;
-        for (int tick = 0; tick < 3 / dt; tick++) Steer(sim, boat, ahead);
+        float dt = sim.World.TickSeconds, response = HullDynamics.ResponseOf(boat.Definition);
+        var ahead = boat.Position + Vector3.UnitZ * 2000;
+        for (int tick = 0; tick < 10 / dt && boat.Speed < 0.8f * boat.Definition.TopSpeed; tick++) Steer(sim, boat, ahead);
         float fast = boat.Speed;
         Assert.True(fast > 0.8f * boat.Definition.TopSpeed, $"only {fast} of {boat.Definition.TopSpeed}");
+        Assert.Equal(1, boat.ScrewShare);
 
-        // A point held just astern: the driver backs to it, the screw turned astern at once.
+        // A point held just astern: the driver asks astern at once, the screw comes round through idle.
         var heading = boat.Forward;
         Vector3 Astern() => boat.Position - heading * (boat.Definition.Size.Z / 2 + 50);
-        Steer(sim, boat, Astern());
-        float slowed = (fast - boat.Speed) / dt;
-        float expected = (Slow.Hull!.Drag * fast * fast + Slow.Hull.Astern * Slow.Power.Watts * 100 / fast) / boat.Mass;
-        Assert.Equal(expected, slowed, expected * 0.15f);
-        Assert.True(boat.Input.Throttle < 0 && boat.Input.Brake == 0, $"throttle {boat.Input.Throttle} brake {boat.Input.Brake}");
-
-        // On through a stop with no coasting: slower every tick until it makes way astern.
-        float last = boat.Speed;
-        for (int tick = 0; tick < 2 / dt && boat.Speed > -20; tick++)
+        float last = boat.Speed, idle = -1, full = -1;
+        for (int tick = 0; tick < 10 / dt && boat.Speed > -20; tick++)
         {
+            float before = boat.ScrewShare;
             Steer(sim, boat, Astern());
-            Assert.True(boat.Speed < last - 1, $"tick {tick}: {last} then {boat.Speed}");
+            Assert.True(boat.Input.Throttle < 0 && boat.Input.Brake == 0, $"throttle {boat.Input.Throttle} brake {boat.Input.Brake}");
+            Assert.True(before - boat.ScrewShare <= 2 * dt / response * 1.01f, $"tick {tick}: the screw went from {before} to {boat.ScrewShare}");
+            if (boat.Speed > 0 && boat.ScrewShare < 0.5f) Assert.True(boat.Speed < last, $"tick {tick}: {last} then {boat.Speed}");
+            if (idle < 0 && boat.ScrewShare <= 0) idle = tick * dt;
+            if (full < 0 && boat.ScrewShare <= -1)
+            {
+                full = tick * dt;
+                // Full astern: its push from rest and the resistance.
+                float slowed = (last - boat.Speed) / dt;
+                float expected = (HullDynamics.Resistance(boat.Definition, last, boat.Mass) + Slow.Hull!.Astern * HullScrew.Thrust(boat.Definition, boat.Watts, 0))
+                    / HullInertia.Along(boat.Mass);
+                if (boat.Speed > 0) Assert.Equal(expected, slowed, expected * 0.25f);
+            }
+
             last = boat.Speed;
         }
 
+        Assert.InRange(idle, 0.9f * response - dt, 1.1f * response + dt);
+        Assert.InRange(full, 1.9f * response - dt, 2.1f * response + dt);
         Assert.True(boat.Speed <= -20, $"only {boat.Speed} astern");
+    }
+
+    /// <summary>
+    /// The screw as it turns is saved and hashed: a world loaded mid-shift has it as it was, one with the screw turned otherwise hashes
+    /// otherwise, and a save without it (an older one) loads with the screw idle.
+    /// </summary>
+    [Fact]
+    public void TheScrewAsItTurnsIsSavedAndHashed()
+    {
+        var (sim, boat) = Crewed(-1000);
+        using var _ = sim;
+        var ahead = boat.Position + Vector3.UnitZ * 1500;
+        for (int tick = 0; tick < 10; tick++) Steer(sim, boat, ahead);
+        float screw = boat.ScrewShare;
+        Assert.InRange(screw, 0.01f, 0.99f);
+
+        ulong hash = sim.Hash();
+        boat.ScrewShare = screw / 2;
+        Assert.NotEqual(hash, sim.Hash());
+        boat.ScrewShare = screw;
+
+        var definitions = TestVehicles.All.ToDictionary();
+        definitions[TestVehicles.Boat] = Slow;
+        byte[] save = sim.Save();
+        using (var loaded = new SimWorld(definitions: definitions, lakeBed: LakeBed, save: save))
+            Assert.Equal(screw, loaded.Get(boat.Id).ScrewShare);
+
+        var file = JsonNode.Parse(save)!;
+        file["Vehicles"]!.AsArray().First(v => v!["Definition"]!.GetValue<string>() == TestVehicles.Boat)!.AsObject().Remove("Screw");
+        using var older = new SimWorld(definitions: definitions, lakeBed: LakeBed, save: System.Text.Encoding.UTF8.GetBytes(file.ToJsonString()));
+        Assert.Equal(0, older.Get(boat.Id).ScrewShare);
     }
 
     [Fact]
@@ -124,5 +179,28 @@ public class HullTests
         Assert.True(farthest < boat.Definition.Size.Z / 2, $"its bow went {farthest} past its goal");
         sim.RunSeconds(3);
         Assert.True(MathF.Abs(boat.Speed) < 3, $"still at {boat.Speed}");
+    }
+
+    [Fact]
+    public void AHullThatKeepsItsWayStopsAtItsGoalNotPastIt()
+    {
+        var (sim, boat) = Crewed(-1200, Drifting);
+        using var _ = sim;
+        float stopping = HullDynamics.Stopping(boat.Definition, boat.Mass, boat.Watts, 1);
+        var goal = boat.Position + Vector3.UnitZ * 2000;
+        sim.Vehicles.DriveTo(boat.Id, goal);
+        float fastest = 0, farthest = float.MinValue;
+        for (int tick = 0; tick < 90 / sim.World.TickSeconds && (boat.Route.Goal is not null || MathF.Abs(boat.Speed) > 1); tick++)
+        {
+            sim.Run(1);
+            (fastest, farthest) = (MathF.Max(fastest, boat.Speed), MathF.Max(farthest, boat.Position.Z + boat.Definition.Size.Z / 2 - goal.Z));
+        }
+
+        // Its way takes it some lengths to lose on its screw: a stop planned by its middle had it reach the goal at speed and go on.
+        Assert.True(fastest * fastest / (2 * stopping) > 2 * boat.Definition.Size.Z, $"stops in {fastest * fastest / (2 * stopping)}: no drift to test");
+        Assert.Null(boat.Route.Goal);
+        Assert.True(MathF.Abs(boat.Speed) <= 1, $"still at {boat.Speed}");
+        Assert.True(farthest < boat.Definition.Size.Z / 2, $"its bow went {farthest} past its goal");
+        Assert.True(MathF.Abs(boat.Position.Z - goal.Z) < 1.5f * boat.Definition.Size.Z, $"stopped {boat.Position.Z - goal.Z} from its goal");
     }
 }

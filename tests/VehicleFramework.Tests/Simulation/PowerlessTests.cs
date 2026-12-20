@@ -116,13 +116,15 @@ public class PowerlessTests
     }
 
     /// <summary>
-    /// On a long flat run a driver reaches the top speed its vehicle is given, within a km/h, and never passes it.
+    /// On a long flat run with its design load a driver reaches the top speed its vehicle is given, within a km/h, and does not pass it:
+    /// its power against what resists it, not a cut, holds it there. A figure given without a resistance (0) is reached the same way.
     /// </summary>
     [Theory]
     [InlineData(false, 0.18f)]
     [InlineData(true, 0.18f)]
     [InlineData(false, 0.6f)]
     [InlineData(true, 0.05f)]
+    [InlineData(false, 0f)]
     public void OnALongFlatRunItReachesItsTopSpeed(bool strong, float resistance)
     {
         const float tolerance = 1 / 0.36f;

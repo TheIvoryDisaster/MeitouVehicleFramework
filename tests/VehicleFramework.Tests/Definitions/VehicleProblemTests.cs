@@ -167,6 +167,15 @@ public class VehicleProblemTests
         { "a draft deeper than the body", d => d with { Hull = new WaterHull { Draft = 20 } } },
         { "no drag", d => d with { Hull = new WaterHull { Drag = 0 } } },
         { "no turn rate", d => d with { Hull = new WaterHull { TurnRate = 0 } } },
+        { "no response", d => d with { Hull = new WaterHull { Response = 0 } } },
+        { "a screw pitched for no speed", d => d with { Hull = new WaterHull { ScrewPitch = 0 } } },
+        { "an endless response", d => d with { Hull = new WaterHull { Response = float.PositiveInfinity } } },
+        { "no screw", d => d with { Hull = new WaterHull { ScrewDiameter = 0 } } },
+        { "a screw at no point", d => d with { Hull = new WaterHull { Screw = new(0, float.NaN, 0) } } },
+        { "a bottom rising past upright", d => d with { Hull = new WaterHull { Form = new HullForm { Deadrise = 1.2f } } } },
+        { "no transom", d => d with { Hull = new WaterHull { Form = new HullForm { Transom = 0 } } } },
+        { "vertices without triangles", d => d with { Hull = new WaterHull { Form = new HullForm { Vertices = [Vector3.Zero, Vector3.UnitX, Vector3.UnitY] } } } },
+        { "an open mesh", d => d with { Hull = new WaterHull { Form = new HullForm { Vertices = [Vector3.Zero, Vector3.UnitX, Vector3.UnitY], Triangles = [0, 1, 2] } } } },
     };
 
     [Theory]

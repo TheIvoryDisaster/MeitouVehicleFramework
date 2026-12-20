@@ -30,11 +30,14 @@ sealed class SimWorld : IDisposable
 
     /// <summary>
     /// A new world, or one loaded from <paramref name="save"/> (what <see cref="Save"/> wrote). Its water is flat unless a test gives it
-    /// <paramref name="waves"/> (<see cref="IHullWaves"/>; the game's come from the drawn water).
+    /// <paramref name="waves"/> (<see cref="IHullWaves"/>; the game's come from the drawn water). <paramref name="components"/> are registered
+    /// besides <see cref="TestVehicles.Components"/>.
     /// </summary>
     public SimWorld(IReadOnlyList<IVehicleListener>? listeners = null, IReadOnlyDictionary<string, VehicleDefinition>? definitions = null, float? lakeBed = null,
-        byte[]? save = null, bool carrying = false, bool combat = false, Func<float, float, float>? shape = null, IHullWaves? waves = null)
+        byte[]? save = null, bool carrying = false, bool combat = false, Func<float, float, float>? shape = null, IHullWaves? waves = null,
+        IEnumerable<ComponentDefinition>? components = null)
     {
+        var registered = TestVehicles.Components.Values.Concat(components ?? []).ToDictionary(c => c.Id);
         definitions ??= TestVehicles.All;
         foreach (var d in definitions.Values) Assert.Null(d.Problem());
 
@@ -42,8 +45,8 @@ sealed class SimWorld : IDisposable
         Environment = new TerrainEnvironment(Walk);
         // The crash rolls' purpose is the mod's own in the game: any one does here.
         Vehicles = new VehicleSystem(definitions, Environment, null, synchronousPaths: true, data: null, RngPurpose.Spawn, listeners,
-            TestVehicles.Components, items: Records(definitions.Values.SelectMany(d => d.Slots).Select(s => s.Stock).OfType<ComponentDefinition>()
-                .Concat(TestVehicles.Components.Values)))
+            registered, items: Records(definitions.Values.SelectMany(d => d.Slots).Select(s => s.Stock).OfType<ComponentDefinition>()
+                .Concat(registered.Values)))
         {
             Waves = waves,
         };

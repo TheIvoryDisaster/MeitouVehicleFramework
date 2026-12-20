@@ -99,8 +99,8 @@ msgstr "Машина повреждена."
 msgid "The vehicle is in good condition."
 msgstr "Машина в хорошем состоянии."
 
-msgid "Top speed"
-msgstr "Макс. скорость"
+msgid "Top speed (ideal)"
+msgstr "Макс. скорость (идеал.)"
 
 msgid "Max speed"
 msgstr "Предел скорости"

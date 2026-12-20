@@ -99,8 +99,8 @@ msgstr "车辆已受损。"
 msgid "The vehicle is in good condition."
 msgstr "车辆状况良好。"
 
-msgid "Top speed"
-msgstr "最高速度"
+msgid "Top speed (ideal)"
+msgstr "最高速度（理想）"
 
 msgid "Max speed"
 msgstr "极限速度"

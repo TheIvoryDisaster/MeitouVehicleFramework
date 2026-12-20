@@ -79,8 +79,21 @@ internal static class FlightDynamics
         var velocity = body.Velocity.Linear;
         var flat = new Vector2(velocity.X, velocity.Z);
 
+        // Its way through the air is resisted beyond the body's drag (its Resistance: the rotor's and the airframe's), and only the power
+        // hovering leaves drives it on against that, so its speed is where the two meet (TopSpeeds.Rotor), not a figure.
+        var d = v.Definition;
+        float extra = d.Resistance > 0 ? TopSpeeds.Along(d) - d.Drag : 0, going = flat.Length();
+        if (extra > 0) body.ApplyImpulse(new Vector3(flat.X, 0, flat.Y) * (-MathF.Min(extra * going, mass / dt) * dt), Vector3.Zero);
+
         // The lean: toward the speed it lacks, and against the drag that holds it back at the speed it has.
-        var push = (f.Velocity - flat) * VelocityGain + flat * (v.Definition.Drag * velocity.Length() / mass);
+        var push = (f.Velocity - flat) * VelocityGain + flat * ((d.Drag * velocity.Length() + extra * going) / mass);
+        if (d.Resistance > 0 && going > 1e-3f)
+        {
+            var ahead = flat / going;
+            float on = Vector2.Dot(push, ahead), spare = Spare(v, flight, f, mass) / (MathF.Max(going, SpareSpeed) * mass);
+            if (on > spare) push += ahead * (spare - on);
+        }
+
         float reach = VehiclePhysics.Gravity * MathF.Tan(flight.MaxTilt);
         if (push.Length() > reach) push *= reach / push.Length();
 
@@ -97,6 +110,19 @@ internal static class FlightDynamics
         float authority = Math.Clamp((lift / weight - AuthorityFrom) / AuthoritySpan, 0, 1);
         if (authority > 0) Turn(body, flight, new Vector3(push.X, VehiclePhysics.Gravity, push.Y), f.Yaw, authority, steady, dt);
     }
+
+    /// <summary>
+    /// The speed (units per second) under which a rotor's push along its way is taken as at this speed: slower, its spare power over
+    /// the speed would be endless and its tilt is the limit.
+    /// </summary>
+    const float SpareSpeed = 10;
+
+    /// <summary>
+    /// The power (world units) a rotor craft's engine has for its way: what it has now (<see cref="Vehicle.Watts"/>, a broken one's
+    /// fading share) less what hovering with <paramref name="mass"/> takes, by the rotor's efficiency (as <see cref="TopSpeeds.Rotor"/>).
+    /// </summary>
+    static float Spare(Vehicle v, FlightDefinition flight, FlightState f, float mass) =>
+        MathF.Max(0, flight.Efficiency * (v.Watts * f.Power - flight.HoverPower(mass)) * VehicleDynamics.UnitsPerWatt);
 
     /// <summary>
     /// One lifted by gas: the gas carries its weight and gives the rise asked, within what it lifts; the body is held level and its

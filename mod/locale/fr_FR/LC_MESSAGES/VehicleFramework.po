@@ -99,8 +99,8 @@ msgstr "Le véhicule est endommagé."
 msgid "The vehicle is in good condition."
 msgstr "Le véhicule est en bon état."
 
-msgid "Top speed"
-msgstr "Vitesse max."
+msgid "Top speed (ideal)"
+msgstr "Vitesse max. (idéale)"
 
 msgid "Max speed"
 msgstr "Vitesse maximale"

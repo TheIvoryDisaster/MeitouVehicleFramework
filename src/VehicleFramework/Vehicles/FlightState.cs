@@ -128,10 +128,6 @@ internal sealed class FlightState
     /// </summary>
     public float Far = float.MinValue;
     /// <summary>
-    /// How far off the straight line to its goal its leg heads at first, and to which side (radians).
-    /// </summary>
-    public float Bend;
-    /// <summary>
     /// Whether it is to land where it is as soon as it can (its pilot has an order that takes it out, or a fight).
     /// </summary>
     public bool LandAsked;

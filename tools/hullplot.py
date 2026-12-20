@@ -3,10 +3,14 @@
 
   hullplot.py <trace> <out dir> [--bumps [n]] [--at HH:MM:SS ...] [--every s] [--trail s]
   hullplot.py <trace> <out dir> --sea [hull]
+  hullplot.py --model <out dir> <csv...>
 
 --sea: each hull's ride on the simulated sea over time (its "hull-sea" lines), one picture a hull (or the one named): its bottom's height
-and the sea's under its middle over the water's level, its pitch and roll, its screw's immersion and its share of the waves, its speed and
-its jolt, and whether it has waves to read.
+and the sea's under its middle over the water's level and the sea's roughness, its pitch and roll, its screw's immersion and its share of
+the waves, its speed, the speed its driver takes it at in that sea (SeaFeel) and its jolt, and whether it has waves to read.
+
+--model: the hull model tests' rides (the CSV files they write into HULL_TRACE_DIR): the bottom's height and the sea's, pitch and roll,
+speed along, heading with the driver's throttle and steering, vertical speed and jolt over time.
 
 --bumps: one picture per bump (the first n, default 12); --at: the picture nearest each time; --every: one each s seconds.
 Each hull is its rectangle (bow marked), its name, speed and cap; a line to the point it steers for; a dashed line to its place in
@@ -113,41 +117,64 @@ def sea(path, out, only):
         if rest.startswith("hull-sea "):
             f = rest.split()
             if len(f) >= 12 and (only is None or f[1] == only):
-                rides.setdefault(f[1], []).append([float(x) for x in f[2:12]])
+                # Older traces end at the waves to read: no roughness or sea speed.
+                rides.setdefault(f[1], []).append([float(x) for x in f[2:14]] + [math.nan] * (14 - max(len(f), 12)))
     if not rides:
         sys.exit("no hull-sea lines in the trace")
     for name, rows in rides.items():
         t0 = rows[0][0]
         ts = [(r[0] - t0) / 30 for r in rows]
-        panels = [("height over the water level (units): bottom, sea", [(1, "#1f6fd0"), (2, "#1f9f6f")]),
-                  ("pitch, roll (degrees)", [(3, "#d01f1f"), (4, "#e08a00")]),
-                  ("screw immersion, share of the waves, waves to read", [(5, "#1f6fd0"), (6, "#8a4fd0"), (9, "#999999")]),
-                  ("speed (units/s), jolt (g x 10)", [(7, "#111111"), (8, "#d01f1f")])]
-        w, ph, pad = 1400, 220, 40
-        o = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{len(panels) * ph + 30}" font-family="Helvetica" font-size="13">',
-             f'<rect width="{w}" height="{len(panels) * ph + 30}" fill="#ffffff"/>', f'<text x="8" y="18">{name}: {ts[-1]:.0f} s</text>']
-        for k, (title, series) in enumerate(panels):
-            top = 30 + k * ph
-            vals = [r[i] * (10 if i == 8 else 1) for r in rows for i, _ in series]
-            lo, hi = min(vals), max(vals)
-            if hi - lo < 1e-6:
-                lo, hi = lo - 1, hi + 1
+        rows = [r[:8] + [r[8] * 10] + r[9:] for r in rows]
+        chart(name, ts, rows, [("height over the water level (units): bottom, sea, the sea's roughness", [(1, "#1f6fd0"), (2, "#1f9f6f"), (10, "#e08a00")]),
+                               ("pitch, roll (degrees)", [(3, "#d01f1f"), (4, "#e08a00")]),
+                               ("screw immersion, share of the waves, waves to read", [(5, "#1f6fd0"), (6, "#8a4fd0"), (9, "#999999")]),
+                               ("speed (units/s), the sea's speed for it, jolt (g x 10)", [(7, "#111111"), (11, "#1f9f6f"), (8, "#d01f1f")])], out, name.replace("#", "_") + "-sea")
 
-            def y(v):
-                return top + ph - pad / 2 - (v - lo) / (hi - lo) * (ph - pad)
 
-            def x(t):
-                return 60 + t / max(ts[-1], 1e-6) * (w - 80)
-            o.append(f'<rect x="60" y="{top + pad / 2 - 10}" width="{w - 80}" height="{ph - pad + 10}" fill="#f4f7fa"/>')
-            o.append(f'<text x="64" y="{top + 14}">{title}</text>')
-            o.append(f'<text x="4" y="{y(hi) + 4:.0f}">{hi:.1f}</text><text x="4" y="{y(lo) + 4:.0f}">{lo:.1f}</text>')
-            if lo < 0 < hi:
-                o.append(f'<line x1="60" x2="{w - 20}" y1="{y(0):.1f}" y2="{y(0):.1f}" stroke="#ccc"/>')
-            for i, colour in series:
-                pts = " ".join(f"{x(t):.1f},{y(r[i] * (10 if i == 8 else 1)):.1f}" for t, r in zip(ts, rows))
-                o.append(f'<polyline points="{pts}" fill="none" stroke="{colour}" stroke-width="1.2"/>')
-        o.append("</svg>")
-        save(out, name.replace("#", "_") + "-sea", o, w)
+def model(paths, out):
+    for path in paths:
+        lines = open(path).read().split()
+        rows = [[float(x) for x in line.split(",")] for line in lines[1:]]
+        if not rows:
+            continue
+        ts = [r[0] - rows[0][0] for r in rows]
+        rows = [r[:7] + [r[7] * 10] + r[8:9] + [x * 100 for x in r[9:11]] for r in rows]
+        name = os.path.splitext(os.path.basename(path))[0]
+        chart(name, ts, rows, [("height over the water level (units): bottom, sea under its middle", [(1, "#1f6fd0"), (2, "#1f9f6f")]),
+                               ("pitch, roll (degrees)", [(3, "#d01f1f"), (4, "#e08a00")]),
+                               ("speed along (units/s)", [(5, "#111111")]),
+                               ("heading (degrees), throttle and steering (x 100)", [(8, "#111111"), (9, "#1f9f6f"), (10, "#8a4fd0")]),
+                               ("vertical speed (units/s), jolt (g x 10)", [(6, "#1f6fd0"), (7, "#d01f1f")])], out, name)
+
+
+def chart(name, ts, rows, panels, out, stem):
+    w, ph, pad = 1400, 220, 40
+    o = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{len(panels) * ph + 30}" font-family="Helvetica" font-size="13">',
+         f'<rect width="{w}" height="{len(panels) * ph + 30}" fill="#ffffff"/>', f'<text x="8" y="18">{name}: {ts[-1]:.0f} s</text>']
+    for k, (title, series) in enumerate(panels):
+        top = 30 + k * ph
+        vals = [r[i] for r in rows for i, _ in series if not math.isnan(r[i])] or [0]
+        lo, hi = min(vals), max(vals)
+        if hi - lo < 1e-6:
+            lo, hi = lo - 1, hi + 1
+
+        def y(v):
+            return top + ph - pad / 2 - (v - lo) / (hi - lo) * (ph - pad)
+
+        def x(t):
+            return 60 + t / max(ts[-1], 1e-6) * (w - 80)
+        o.append(f'<rect x="60" y="{top + pad / 2 - 10}" width="{w - 80}" height="{ph - pad + 10}" fill="#f4f7fa"/>')
+        o.append(f'<text x="64" y="{top + 14}">{title}</text>')
+        o.append(f'<text x="4" y="{y(hi) + 4:.0f}">{hi:.1f}</text><text x="4" y="{y(lo) + 4:.0f}">{lo:.1f}</text>')
+        if lo < 0 < hi:
+            o.append(f'<line x1="60" x2="{w - 20}" y1="{y(0):.1f}" y2="{y(0):.1f}" stroke="#ccc"/>')
+        for i, colour in series:
+            pts = " ".join(f"{x(t):.1f},{y(r[i]):.1f}" for t, r in zip(ts, rows) if not math.isnan(r[i]))
+            if not pts:
+                continue
+            o.append(f'<polyline points="{pts}" fill="none" stroke="{colour}" stroke-width="1.2"/>')
+    o.append("</svg>")
+    save(out, stem, o, w)
 
 
 def save(out, stem, o, size):
@@ -168,6 +195,10 @@ def main():
     args = sys.argv[1:]
     if len(args) < 2:
         sys.exit(__doc__)
+    if args[0] == "--model":
+        os.makedirs(args[1], exist_ok=True)
+        model(args[2:], args[1])
+        return
     if "--sea" in args:
         i = args.index("--sea")
         os.makedirs(args[1], exist_ok=True)

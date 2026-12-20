@@ -116,19 +116,24 @@ public class HullSeaTests
         Assert.InRange(boat.SeaShare, 1, 1);
     }
 
+    /// <summary>
+    /// On waves shorter than its length a ship barely pitches where a boat takes every one (across its beam, narrow beside the waves, it
+    /// rolls as a boat does).
+    /// </summary>
     [Fact]
     public void AShipBridgesTheShortWavesALightBoatTakes()
     {
-        var sea = new Swell(1);
-        using var small = Sea(sea);
-        using var big = Sea(sea, Ship);
+        var sea = new HullRide.Waves((2, 300, -0.6f), (1, 120, 2.0f), (0.6f, 60, -1.7f));
+        using var small = HullRide.Sea(TestVehicles.BoatDefinition, sea);
+        using var big = HullRide.Sea(Ship, sea);
         var boat = small.Get(small.Spawn(TestVehicles.Boat));
         var ship = big.Get(big.Spawn(TestVehicles.Boat));
         small.RunSeconds(10);
         big.RunSeconds(10);
-        var (rocked, steady) = (Watch(small, sea, boat, 20), Watch(big, sea, ship, 20));
+        var (rocked, steady) = (HullRide.Run(small, boat, 20, sea), HullRide.Run(big, ship, 20, sea));
+        static float Pitch(HullRide.Sample s) => MathF.Abs(s.Pitch);
 
-        Assert.True(steady.Max(r => r.Tilt) < 0.5f * rocked.Max(r => r.Tilt), $"the ship tilts {steady.Max(r => r.Tilt)}°, the boat {rocked.Max(r => r.Tilt)}°");
+        Assert.True(steady.Max(Pitch) < 0.3f * rocked.Max(Pitch), $"the ship pitches {steady.Max(Pitch)}°, the boat {rocked.Max(Pitch)}°");
     }
 
     [Fact]
@@ -337,6 +342,45 @@ public class HullSeaTests
         Assert.Equal(TestVehicles.BoatDraft, WorldWater.Height - (boat.Position.Y - boat.Definition.Size.Y / 2), 0.3f);
     }
 
+    /// <summary>
+    /// A hull nothing drives holds the place it came to rest at on a rough sea (left to the waves, a parked one drifted hundreds of metres in
+    /// minutes), keeps it through a save, lets go of it for an order and holds where it comes to rest after it.
+    /// </summary>
+    [Fact]
+    public void AHullNothingDrivesHoldsItsPlaceAndLetsGoForAnOrder()
+    {
+        var sea = new Swell(3);
+        using var sim = Sea(sea, Ship);
+        var id = sim.Spawn(TestVehicles.Boat);
+        var boat = sim.Get(id);
+        sim.RunSeconds(2);
+        var place = Assert.NotNull(boat.Anchor);
+        float most = 0;
+        for (int second = 0; second < 180; second++)
+        {
+            sim.RunSeconds(1);
+            most = MathF.Max(most, Vector2.Distance(new(boat.Position.X, boat.Position.Z), place));
+        }
+
+        Assert.True(most < 100, $"it wandered {most / 10:0.0} m off its place");
+        using (var loaded = Sea(sea, Ship, sim.Save()))
+            Assert.Equal(place, loaded.Get(id).Anchor);
+
+        Assert.True(sim.Seat(id, sim.AddCharacter(boat.Position.X, boat.Position.Z)));
+        var goal = boat.Position + Vector3.UnitZ * 3000;
+        sim.Vehicles.DriveTo(id, goal);
+        sim.RunSeconds(1);
+        Assert.Null(boat.Anchor);
+        for (int second = 0; second < 150 && boat.Route.Goal is not null; second++) sim.RunSeconds(1);
+        Assert.Null(boat.Route.Goal);
+        sim.RunSeconds(10);
+        // Where it came to rest, near its goal (a hull is done within its arc's slack of it), not back at its old place.
+        var rest = Assert.NotNull(boat.Anchor);
+        Assert.True(Vector2.Distance(rest, place) > 2000, "it was pulled back to its old place");
+        Assert.True(Vector2.Distance(rest, new(goal.X, goal.Z)) < 2 * Ship.Size.Z, $"it came to rest {Vector2.Distance(rest, new(goal.X, goal.Z)) / 10:0} m off its goal");
+        Assert.True(Vector2.Distance(new(boat.Position.X, boat.Position.Z), rest) < 100, "it does not hold where it came to rest");
+    }
+
     [Fact]
     public void TheSameWavesGiveTheSameWorldAlsoFromASave()
     {
@@ -419,6 +463,10 @@ public class HullSeaTests
             var car = sim.Spawn(TestVehicles.Car);
             var heli = sim.Spawn(TestVehicles.Heli, -400, 0);
             sim.Spawn(TestVehicles.Boat, FlatGround.LakeCentre.X, FlatGround.LakeCentre.Y);
+            // The tiles round the boat built up front: the boat drifts on the waves and builds the tiles its drift reaches, and a static
+            // scene with other tiles anywhere changes a wheel's sweeps by a few hundred-thousandths (a side channel of the scene, not the sea's code).
+            sim.Vehicles.Scene!.Tiles.Cover(new Vector3(FlatGround.LakeCentre.X, WorldWater.Height, FlatGround.LakeCentre.Y), 600,
+                new Meitou.Simulation.Ragdolls.WalkabilityEnvironment(sim.World.Walkability), sim.World.Tick);
             Assert.True(sim.Seat(car, sim.AddCharacter(0, 0)));
             sim.Vehicles.DriveTo(car, new Vector3(0, SimWorld.Ground, 2000));
             sim.RunSeconds(10);

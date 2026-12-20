@@ -200,7 +200,7 @@ internal sealed class FlightWedges
         bool waiting = false;
         foreach (var v in wedge.Members)
         {
-            slowest = MathF.Min(slowest, MathF.Min(v.Definition.TopSpeed, v.SpeedCap));
+            slowest = MathF.Min(slowest, MathF.Min(v.Makes, v.SpeedCap));
             if (v == leader) continue;
 
             var slot = leader.Position + wedge.Places[v] - wedge.Places[leader];

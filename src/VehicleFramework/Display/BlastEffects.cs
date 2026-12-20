@@ -42,9 +42,9 @@ public readonly record struct BlastEffect(
 sealed class BlastEffects(ModContext mod, IReadOnlyList<Func<BlastEffect, bool>> handlers)
 {
     /// <summary>
-    /// How near the water's level (units) a shell bursts on the water, and how far over it a blast's water is read.
+    /// How far over the water's level a blast's water is read (units).
     /// </summary>
-    const float OnWater = 1, WaterReach = 200;
+    const float WaterReach = 200;
     /// <summary>
     /// The sample rate the sounds are made at, and the real seconds a sound's object is kept after its end.
     /// </summary>
@@ -174,9 +174,9 @@ sealed class BlastEffects(ModContext mod, IReadOnlyList<Func<BlastEffect, bool>>
 
             var shell = b.Definition;
             int seed = unchecked(b.Id * 7919 + (int)b.Tick);
-            // A burst on the water is on the water as drawn.
+            // A burst on the water is on the water as drawn now (the simulation read it a frame or two before, or flat).
             float surface = SurfaceAt(b.Point);
-            var point = MathF.Abs(b.Point.Y - WorldWater.Height) <= OnWater ? b.Point with { Y = surface } : b.Point;
+            var point = b.Water ? b.Point with { Y = surface } : b.Point;
             var effect = new BlastEffect(point, shell.FireSize, seed, shell.Blast, First: true, Shell: shell) { Surface = surface };
             Explode(effect, shell.SoundSize, shell.Blast.VolumeDb, $"the burst sound of {shell.Id}");
         }

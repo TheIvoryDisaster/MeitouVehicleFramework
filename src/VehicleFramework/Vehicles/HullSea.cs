@@ -66,6 +66,7 @@ internal static class HullSea
         float wanted = !covered || Calm(v, vehicles, boarded) ? 0 : Openness(v.Room, HullRoom.Open(v.Definition));
         v.SeaShare += Math.Clamp(wanted - v.SeaShare, -ShareRate * dt, ShareRate * dt);
         v.TiltedTicks = VehicleRecovery.Tilted(v.Rotation, VehicleRecovery.GroundTilt) ? v.TiltedTicks + 1 : 0;
+        SeaFeel.Watch(v, dt);
     }
 
     /// <summary>

@@ -919,7 +919,7 @@ internal sealed class VehicleColumns
             }
         }
 
-        float cruise = MathF.Min(leader.Definition.TopSpeed * LeadShare, column.Members.Skip(1).Min(v => v.Definition.TopSpeed) * FollowShare);
+        float cruise = MathF.Min(leader.Makes * LeadShare, column.Members.Skip(1).Min(v => v.Makes) * FollowShare);
         float cap;
         if (column.Forming)
         {

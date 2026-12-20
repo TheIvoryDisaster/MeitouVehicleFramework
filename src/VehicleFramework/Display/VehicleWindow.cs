@@ -648,7 +648,7 @@ sealed class VehicleWindow(ModContext mod, VehicleDisplay display, EngineRevs re
             [
                 (Texts.Tr("Power"), d.Power.Source != PowerSource.Engine ? d.Seats.Any(s => s.Walks) ? Power(v.Watts) : Texts.Tr("Pedalled")
                     : d.Power.Watts > 0 ? Power(d.Power.Watts) : Texts.Tr("N/A")),
-                (Texts.Tr("Top speed"), walks ? "-" : d.Operable ? bind.SpeedText(d.TopSpeed) : Texts.Tr("N/A")),
+                (Texts.Tr("Top speed (ideal)"), walks ? "-" : d.Operable ? bind.SpeedText(d.TopSpeed) : Texts.Tr("N/A")),
                 .. !walks && d.Operable && TopSpeeds.Limits(d) is { } limits ? Limited(limits, bind) : [],
             ]),
         ];

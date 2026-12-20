@@ -333,7 +333,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     {
         Hold(v, false);
         var body = _physics!.Simulation.Bodies[v.Body];
-        if (at is { } point && !body.Kinematic) body.ApplyImpulse(velocity * v.Mass, point - body.Pose.Position);
+        if (at is { } point && !body.Kinematic) HullInertia.Strike(v, body, velocity * v.Mass, point - body.Pose.Position);
         else body.Velocity.Linear += velocity;
         body.Awake = true;
         v.StillTicks = 0;
@@ -788,8 +788,12 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         }
     }
 
-    void StepShells(World world) =>
-        Shells.Step(world, ShellCover, (shell, point, shooter) => Burst(world, shell.Definition.Blast, point, shooter, VehicleShells.Key(shell.Id)));
+    void StepShells(World world)
+    {
+        VehicleId[] hulls = Waves is null || Shells.Count == 0 ? [] : [.. _vehicles.Where(v => v.Definition.Medium == VehicleMedium.Water && !v.Destroyed).Select(v => v.Id)];
+        var water = new ShellWater(world.Walkability, Waves, hulls, world.Tick);
+        Shells.Step(world, ShellCover, water, (shell, point, shooter) => Burst(world, shell.Definition.Blast, point, shooter, VehicleShells.Key(shell.Id)));
+    }
 
     /// <summary>
     /// One physics step of <paramref name="v"/> at the world's <paramref name="ticks"/>; a hull floats on the waves as they are then.
@@ -885,7 +889,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         else if (v.Dry && sent) Refuse(world, v, DryText(v.Definition, FuelTanks.Of(v).Any(t => FuelTanks.Litres(v, t) > 0)));
         bool runs = VehicleEngines.Step(world, v);
         VehicleElectrics.Step(world, v, runs, Night(world));
-        if (v.Definition.Medium == VehicleMedium.Water) v.Attainable = HullDynamics.Attainable(v.Definition, v.Watts);
+        v.Attainable = v.Definition.Medium == VehicleMedium.Water ? HullDynamics.Attainable(v.Definition, v.Watts, v.Mass) : TopSpeeds.Attainable(v.Definition, v.Mass, v.Watts);
         v.Input = v.Flight is not null ? FlightPilot.Fly(world, this, _physics, v, world.TickSeconds)
             : v.Driver.IsNone || v.Broken || !v.Definition.Operable || !runs || !VehicleRamps.Up(v) ? DriveInput.Hold : VehicleDriver.Drive(v, world.TickSeconds, map);
         VehicleFuel.Step(world, v);
@@ -1761,8 +1765,9 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
 
     /// <summary>
     /// A hull's ride on the waves for <c>tools/hullplot.py --sea</c>: its bottom's height and the waves' under its middle over the water's level
-    /// (as it reads them, its share in), its pitch and roll (degrees), its screw's immersion, its share of the waves, its speed, its jolt (g)
-    /// and whether it has waves to read.
+    /// (as it reads them, its share in), its pitch and roll (degrees), its screw's immersion, its share of the waves, its speed, its jolt (g),
+    /// whether it has waves to read, the sea's roughness (units) and the speed its driver takes it at in that sea (<see cref="SeaFeel.Safe"/>,
+    /// what it makes when that does not hold it).
     /// </summary>
     void TraceSea(World world, Vehicle v)
     {
@@ -1771,7 +1776,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         float bottom = v.Position.Y - v.Definition.Size.Y / 2 - WorldWater.Height;
         float surface = HullSea.For(v, Waves, world.Tick, world.TickSeconds).At(v.Position.X, v.Position.Z).Height - WorldWater.Height;
         RouteTrace.Write(string.Create(System.Globalization.CultureInfo.InvariantCulture,
-            $"hull-sea {v.Definition.Id}#{v.Id.Value} {world.Tick} {bottom:0.00} {surface:0.00} {MathF.Asin(Math.Clamp(forward.Y, -1, 1)) * 180 / MathF.PI:0.0} {MathF.Asin(Math.Clamp(right.Y, -1, 1)) * 180 / MathF.PI:0.0} {v.Immersion:0.00} {v.SeaShare:0.00} {v.Speed:0.0} {v.Crash.Last:0.00} {(v.WavesCovered ? 1 : 0)}"));
+            $"hull-sea {v.Definition.Id}#{v.Id.Value} {world.Tick} {bottom:0.00} {surface:0.00} {MathF.Asin(Math.Clamp(forward.Y, -1, 1)) * 180 / MathF.PI:0.0} {MathF.Asin(Math.Clamp(right.Y, -1, 1)) * 180 / MathF.PI:0.0} {v.Immersion:0.00} {v.SeaShare:0.00} {v.Speed:0.0} {v.Crash.Last:0.00} {(v.WavesCovered ? 1 : 0)} {HullSea.Roughness(v):0.00} {MathF.Min(SeaFeel.Safe(v), v.Makes):0.0}"));
     }
 
     /// <summary>
@@ -1780,6 +1785,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     /// </summary>
     void Calm(World world, Vehicle v)
     {
+        HullDynamics.Moor(v);
         if (v.Destroyed) v.Room = float.PositiveInfinity;
         else if ((world.Tick + v.Id.Value) % HullRoom.Every == 0) v.Room = HullRoom.Of(_physics!, v);
         HullSea.Step(v, _vehicles, Orders.Boards(v.Id), world.TickSeconds, Waves, world.Tick);
@@ -1967,6 +1973,8 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
                 Down = v.Down,
                 Walk = v.Walk is { } walk ? WalkerSave.Write(walk) : null,
                 Tilted = v.TiltedTicks > 0 ? v.TiltedTicks : null,
+                Screw = v.ScrewShare != 0 ? v.ScrewShare : null,
+                Anchor = v.Anchor,
                 OwnFuel = v.OwnFuel < FuelTanks.Own(v.Definition, FuelPool.Tanks) ? v.OwnFuel : null,
                 OwnCargo = v.OwnCargo > 0 ? v.OwnCargo : null,
                 Uses = v.Definition.FuelSlots.Count > 0 ? [.. v.Definition.FuelSlots.Where((_, i) => v.Taps[i].Use).Select(s => s.Slot)] : null,
@@ -2109,7 +2117,12 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
 
         v.StillTicks = Math.Max(0, saved.Still);
         if (v.Definition.Walker is { } walker && saved.Walk is { } walk) v.Walk = WalkerSave.Read(walk, walker.Legs.Count);
-        if (v.Definition.Medium == VehicleMedium.Water) v.TiltedTicks = Math.Max(0, saved.Tilted ?? 0);
+        if (v.Definition.Medium == VehicleMedium.Water)
+        {
+            v.TiltedTicks = Math.Max(0, saved.Tilted ?? 0);
+            v.ScrewShare = saved.Screw is { } screw && float.IsFinite(screw) ? Math.Clamp(screw, -1, 1) : 0;
+            v.Anchor = saved.Anchor;
+        }
         if (saved.Held) Hold(v, true);
         else if (saved.Motion is { Length: 6 } m && m.All(float.IsFinite) && !v.Destroyed)
             _physics!.Simulation.Bodies[v.Body].Velocity = new BepuPhysics.BodyVelocity(new Vector3(m[0], m[1], m[2]), new Vector3(m[3], m[4], m[5]));
@@ -2198,7 +2211,17 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             VehicleCombat.Hash(ref hasher, v);
             VehicleWeapons.Hash(ref hasher, v);
             if (v.Definition.Balance is not null) hasher.Add(v.Down);
-            if (v.Definition.Medium == VehicleMedium.Water) hasher.Add(v.TiltedTicks);
+            if (v.Definition.Medium == VehicleMedium.Water)
+            {
+                hasher.Add(v.TiltedTicks);
+                hasher.Add(v.ScrewShare);
+                hasher.Add(v.Anchor.HasValue);
+                if (v.Anchor is { } anchor)
+                {
+                    hasher.Add(anchor.X);
+                    hasher.Add(anchor.Y);
+                }
+            }
             if (v.Walk is { } walk)
             {
                 hasher.Add(walk.Fallen);

@@ -307,6 +307,12 @@ internal sealed class Vehicle(VehicleId id, VehicleDefinition definition, BodyHa
     /// </summary>
     internal float SeaShare, Immersion = 1;
     /// <summary>
+    /// The water a hull moved with it at the last physics step (<see cref="HullInertia.Added"/>: kilograms along its axes, kg units² about
+    /// them; none out of the water): what a blow from outside is taken with (<see cref="HullInertia.Strike"/>). Worked out again every step,
+    /// so not saved.
+    /// </summary>
+    internal (Vector3 Linear, Vector3 Angular) Added;
+    /// <summary>
     /// Whether waves were there to read for the hull at the last tick, and the ticks left of its settling onto waves that just came under it
     /// (<see cref="HullSea"/>; not saved).
     /// </summary>
@@ -319,9 +325,24 @@ internal sealed class Vehicle(VehicleId id, VehicleDefinition definition, BodyHa
     internal float SeaRough;
     internal int RoughTicks;
     /// <summary>
+    /// The speed a hull's driver eased off to after being thrown about by the waves (<see cref="SeaFeel.Watch"/>; units per second, max: free),
+    /// the seconds since it was last thrown and those it has been clear of the water now. Not saved, as the sea it was measured in is not:
+    /// after a load it starts free.
+    /// </summary>
+    internal float SeaEased = float.MaxValue, SeaSteady, SeaAir;
+    /// <summary>
     /// The ticks a hull has lain tilted past the recovery tilt (<see cref="HullSea.Capsized"/>; saved and hashed).
     /// </summary>
     internal int TiltedTicks;
+    /// <summary>
+    /// A hull's screw as it turns now, a signed share of full ahead (-1 full astern to 1), following the throttle at its response
+    /// (<see cref="HullDynamics.ResponseOf"/>) and through idle to reverse; saved and hashed.
+    /// </summary>
+    internal float ScrewShare;
+    /// <summary>
+    /// Where a hull that nothing drives holds its place (<see cref="HullDynamics.Moor"/>; null: under way, or not come to rest); saved and hashed.
+    /// </summary>
+    internal Vector2? Anchor;
     /// <summary>
     /// Its ramp's plate in the physics scene and the size it was made for (null: not made yet).
     /// </summary>
@@ -453,9 +474,14 @@ internal sealed class Vehicle(VehicleId id, VehicleDefinition definition, BodyHa
     /// </summary>
     internal readonly GroundAvoidance.State Avoid = new();
     /// <summary>
-    /// The speed a hull makes at full throttle with its driver now (<see cref="HullDynamics.Attainable"/>; 0: not counted yet).
+    /// The speed it makes at full throttle now, on level ground, calm water or still air, with its load and power as they are (a hull's
+    /// <see cref="HullDynamics.Attainable"/>, any other's <see cref="TopSpeeds.Attainable"/>; 0: not counted yet). Worked out every tick, not saved.
     /// </summary>
     internal float Attainable;
+    /// <summary>
+    /// What it makes at full throttle now (<see cref="Attainable"/>), its figure until that is counted.
+    /// </summary>
+    internal float Makes => Attainable > 0 ? Attainable : Definition.TopSpeed;
     /// <summary>
     /// The last tick its driver had a task (<see cref="VehicleExits.Committed"/>; min: none since the load). Not saved: after a load a parked
     /// vehicle's riders are free.

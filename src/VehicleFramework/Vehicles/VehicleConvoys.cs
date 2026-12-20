@@ -7,8 +7,8 @@ namespace VehicleFramework.Vehicles;
 /// Vehicles driven together (engine choice): the vehicles one move order sends make a convoy of their own
 /// (<see cref="Vehicle.Convoy"/>), several of them each to its own place of a grid round the target, and those in group speed far from it a
 /// column (<see cref="VehicleColumns"/>); each tick a player's driver keeps to its column's cap, else to the speed mode the HUD gives it (walk:
-/// its walk speed, run: half its top speed by the ground's grip (<see cref="RunCap"/>), free: none, group: its convoy's, the slowest vehicle's
-/// top speed, and for one ahead of the convoy's hindmost that one's speed, less the farther ahead it is), and keeps behind another vehicle of
+/// its walk speed, run: half its top speed by the ground's grip (<see cref="RunCap"/>), free: none, group: its convoy's, what the slowest vehicle
+/// makes now (<see cref="Vehicle.Makes"/>), and for one ahead of the convoy's hindmost that one's speed, less the farther ahead it is), and keeps behind another vehicle of
 /// its convoy on its way, at that one's speed along the way. Serial phases.
 /// </summary>
 internal static class VehicleConvoys
@@ -18,7 +18,7 @@ internal static class VehicleConvoys
     /// </summary>
     const float SideGap = 40, RowGap = 50;
     /// <summary>
-    /// The share of its top speed a vehicle keeps to in run mode on the best ground (engine choice).
+    /// The share of what it makes now a vehicle keeps to in run mode on the best ground (engine choice).
     /// </summary>
     const float RunShare = 0.5f;
     /// <summary>
@@ -237,7 +237,7 @@ internal static class VehicleConvoys
     }
 
     /// <summary>
-    /// The cap of a player's driver's speed mode: its walk speed, <see cref="RunCap"/>, none, or in group speed its convoy's slowest top speed, and past
+    /// The cap of a player's driver's speed mode: its walk speed, <see cref="RunCap"/>, none, or in group speed what its convoy's slowest makes now, and past
     /// <see cref="LeadSlack"/> ahead of the convoy's hindmost that one's ground speed less <see cref="FallBack"/> of the rest (at least
     /// <see cref="LeadCreep"/>; none of that within <see cref="ParkReach"/> of its place, nor for one the hindmost keeps behind).
     /// </summary>
@@ -261,23 +261,23 @@ internal static class VehicleConvoys
     }
 
     /// <summary>
-    /// The run mode's cap: <see cref="RunShare"/> of the top speed times the grip of the ground under the wheels (their mean, by the ground each
+    /// The run mode's cap: <see cref="RunShare"/> of what it makes now (<see cref="Vehicle.Makes"/>) times the grip of the ground under the wheels (their mean, by the ground each
     /// met last; concrete's 1, sand's 0.55), so a buggy keeps to half its top speed on a road and slows down on sand; a boat's is the share alone.
     /// </summary>
     static float RunCap(Vehicle v)
     {
         var d = v.Definition;
-        if (v.Wheels.Length == 0 || v.Flight is not null) return d.TopSpeed * RunShare;
+        if (v.Wheels.Length == 0 || v.Flight is not null) return v.Makes * RunShare;
 
         var response = d.Ground ?? GroundResponse.Default;
         float grip = 0;
         foreach (var wheel in v.Wheels) grip += response[wheel.Ground].Grip;
 
-        return d.TopSpeed * RunShare * grip / v.Wheels.Length;
+        return v.Makes * RunShare * grip / v.Wheels.Length;
     }
 
     /// <summary>
-    /// A convoy this tick: its slowest top speed, the most way any of it has left (its hindmost's) and the hindmost's ground speed.
+    /// A convoy this tick: what its slowest makes now, the most way any of it has left (its hindmost's) and the hindmost's ground speed.
     /// </summary>
     readonly record struct Convoy(float Top, float Left, float HindSpeed, Vehicle? Hind);
 
@@ -293,8 +293,8 @@ internal static class VehicleConvoys
 
             float left = VehicleDriver.Remaining(v);
             var had = groups.GetValueOrDefault(v.Convoy, new Convoy(float.MaxValue, -1, 0, null));
-            groups[v.Convoy] = left > had.Left ? new Convoy(MathF.Min(had.Top, v.Definition.TopSpeed), left, v.GroundSpeed, v)
-                : had with { Top = MathF.Min(had.Top, v.Definition.TopSpeed) };
+            groups[v.Convoy] = left > had.Left ? new Convoy(MathF.Min(had.Top, v.Makes), left, v.GroundSpeed, v)
+                : had with { Top = MathF.Min(had.Top, v.Makes) };
         }
 
         return groups;

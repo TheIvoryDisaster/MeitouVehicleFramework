@@ -18,7 +18,8 @@ internal sealed class Shell(int id, ShellDefinition definition)
 /// <summary>
 /// The shells in the world (<see cref="ShellDefinition"/>), stepped once a tick after the weapons: each flies under its gravity, moved exactly
 /// along its parabola, and bursts where that first meets a building (a roof, a wall: <see cref="BuildingCover"/>, a little short of it) or the
-/// ground as the walkability has it (the terrain, a water's surface), or where it is when its lifetime is over. A burst is a small blast at its
+/// ground as the walkability has it (the terrain, a floor; on open water the waves as drawn where they are read, else the level:
+/// <see cref="ShellWater"/>), or where it is when its lifetime is over. A burst is a small blast at its
 /// point in its shooter's name (<see cref="VehicleBlasts.Burst"/>), which a building between shelters from; buildings themselves take nothing. They belong to the world, not to the vehicle that
 /// launched them: one destroyed meanwhile leaves its shells flying. Serial phases.
 /// </summary>
@@ -56,10 +57,11 @@ internal sealed class VehicleShells(IReadOnlyDictionary<string, ShellDefinition>
     }
 
     /// <summary>
-    /// One tick: every shell moves on, and those that met a building of <paramref name="cover"/> (null: none) or the ground or ran out of time
-    /// burst (<paramref name="burst"/>, at the point, with the shooter's slot or -1 and the shell's number for its rolls).
+    /// One tick: every shell moves on, and those that met a building of <paramref name="cover"/> (null: none) or the ground (the water as
+    /// <paramref name="water"/> has it) or ran out of time burst (<paramref name="burst"/>, at the point, with the shooter's slot or -1 and the
+    /// shell's number for its rolls).
     /// </summary>
-    public void Step(World world, BuildingCover? cover, Action<Shell, Vector3, int> burst)
+    public void Step(World world, BuildingCover? cover, ShellWater water, Action<Shell, Vector3, int> burst)
     {
         Func<Vector3, Vector3, Vector3?>? buildings = cover is null ? null : (from, seg) => cover.Struck(world, from, seg);
         float dt = world.TickSeconds;
@@ -67,12 +69,13 @@ internal sealed class VehicleShells(IReadOnlyDictionary<string, ShellDefinition>
         for (int k = 0; k < _flying.Count; k++)
         {
             var shell = _flying[k];
-            if (Fly(shell, dt, world.Walkability.GroundHeight, buildings) is not { } point) continue;
+            int id = shell.Id;
+            if (Fly(shell, dt, (x, z, t) => water.Height(id, x, z, t / dt), buildings, out bool landed) is not { } point) continue;
 
             _flying.RemoveAt(k--);
             int shooter = world.Characters.TryResolveNext(world.LastingIds.Find(shell.Shooter), out int slot) ? slot : -1;
             burst(shell, point, shooter);
-            _bursts.Add(new BurstView(shell.Id, shell.Definition, point, world.Tick));
+            _bursts.Add(new BurstView(shell.Id, shell.Definition, point, world.Tick) { Water = landed && water.Wet(point.X, point.Z) });
         }
     }
 
@@ -81,38 +84,50 @@ internal sealed class VehicleShells(IReadOnlyDictionary<string, ShellDefinition>
     /// <paramref name="buildings"/> (where a straight flight from a point along a way bursts on one; null: none); where it bursts, or null while it
     /// flies on. Within a tick the arc is taken for its chord when it is looked at for buildings (it sags a hundredth of a unit).
     /// </summary>
-    internal static Vector3? Fly(Shell shell, float dt, Func<float, float, float> ground, Func<Vector3, Vector3, Vector3?>? buildings = null)
+    internal static Vector3? Fly(Shell shell, float dt, Func<float, float, float> ground, Func<Vector3, Vector3, Vector3?>? buildings = null) =>
+        Fly(shell, dt, (x, z, _) => ground(x, z), buildings, out _);
+
+    /// <summary>
+    /// As <see cref="Fly(Shell, float, Func{float, float, float}, Func{Vector3, Vector3, Vector3?}?)"/> over a <paramref name="ground"/> that
+    /// changes within the tick (its third argument the seconds into it: the waves); whether it burst on the ground (<paramref name="landed"/>),
+    /// not on a building or at its time's end.
+    /// </summary>
+    internal static Vector3? Fly(Shell shell, float dt, Func<float, float, float, float> ground, Func<Vector3, Vector3, Vector3?>? buildings,
+        out bool landed)
     {
         var start = shell.Position;
         var startVelocity = shell.Velocity;
         var pull = new Vector3(0, -shell.Definition.Gravity, 0);
         Vector3 At(float t) => start + startVelocity * t + pull * (0.5f * t * t);
-        bool Under(Vector3 p) => p.Y <= ground(p.X, p.Z);
+        bool Under(float t) => At(t) is var p && p.Y <= ground(p.X, p.Z, t);
 
         shell.Age += dt;
         shell.Position = At(dt);
         shell.Velocity = startVelocity + pull * dt;
-        Vector3? landed = Under(shell.Position) ? Crossing(At, Under, dt) : null;
-        if (buildings?.Invoke(start, (landed ?? shell.Position) - start) is { } struck) return struck;
-        if (landed is not null) return landed;
+        Vector3? down = Under(dt) ? At(Crossing(Under, dt)) : null;
+        landed = false;
+        if (buildings?.Invoke(start, (down ?? shell.Position) - start) is { } struck) return struck;
+
+        landed = down is not null;
+        if (down is not null) return down;
 
         return shell.Age >= shell.Definition.Lifetime ? shell.Position : null;
     }
 
     /// <summary>
-    /// Where the arc <paramref name="at"/> goes under the ground within the tick's <paramref name="dt"/> seconds, found by halving.
+    /// When within the tick's <paramref name="dt"/> seconds the arc goes <paramref name="under"/> the ground, found by halving.
     /// </summary>
-    static Vector3 Crossing(Func<float, Vector3> at, Func<Vector3, bool> under, float dt)
+    static float Crossing(Func<float, bool> under, float dt)
     {
         float above = 0, below = dt;
         for (int i = 0; i < Halvings; i++)
         {
             float mid = (above + below) / 2;
-            if (under(at(mid))) below = mid;
+            if (under(mid)) below = mid;
             else above = mid;
         }
 
-        return at(below);
+        return below;
     }
 
     #region Display, save and hash
@@ -190,4 +205,10 @@ public sealed record ShellView(int Id, ShellDefinition Definition, Vector3 Posit
 /// A shell's burst as the display gets it (<see cref="VehicleViews.Bursts"/>, for a second after it): the shell's number, what it was, where
 /// and the tick.
 /// </summary>
-public sealed record BurstView(int Id, ShellDefinition Definition, Vector3 Point, long Tick);
+public sealed record BurstView(int Id, ShellDefinition Definition, Vector3 Point, long Tick)
+{
+    /// <summary>
+    /// Whether it burst on the water (at the waves' surface as the simulation read it, or the level where it read none).
+    /// </summary>
+    public bool Water { get; init; }
+}
