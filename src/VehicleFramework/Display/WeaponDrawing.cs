@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using Meitou.Data.Gameplay.Combat;
 using Meitou.Modding;
 using VehicleFramework.Vehicles;
 
@@ -11,11 +12,19 @@ namespace VehicleFramework.Display;
 /// say, on its carriage turned and tilted as the station's angles have it (in its joints' order, <see cref="WeaponAiming"/>), between the
 /// last tick's and this one's; its spinning parts turned about its barrel's axis by the angle its spin has run up
 /// (<see cref="WeaponDefinition.Spinning"/>, <see cref="WeaponLook.Spin"/>); one with a pose of its own as that says (<see cref="IWeaponPose"/>).
+/// A station drawn off its simulated frame (a hull on the waves, a game's turret on a slope) is drawn aimed along the simulated line of fire
+/// (<see cref="WeaponStabiliser"/>); a weapon fixed to the body tilts with it. Each weapon's drawn muzzle goes to <see cref="DrawnPoses"/>.
 /// </summary>
 sealed class WeaponDrawing(ModContext mod)
 {
     readonly List<ModMesh> _meshes = [];
     readonly float[] _two = new float[2];
+    /// <summary>
+    /// The game's turrets by building, read once.
+    /// </summary>
+    TurretCatalog Guns => field ??= new TurretCatalog(mod.Data);
+    DrawnPoses? _poses;
+    HullMotion _motion;
     /// <summary>
     /// The angle each weapon's spinning parts have turned to (radians), by vehicle, station and weapon.
     /// </summary>
@@ -31,26 +40,29 @@ sealed class WeaponDrawing(ModContext mod)
     /// <summary>
     /// Draws <paramref name="v"/>'s stations at its pose, <paramref name="seconds"/> of game time after the last frame.
     /// </summary>
-    internal void Draw(VehicleSnapshot v, VehicleSnapshot? before, float alpha, Vector3 position, Quaternion rotation, float seconds,
-        WeaponRecoil? recoil = null)
+    internal void Draw(VehicleSnapshot v, VehicleSnapshot? before, float alpha, Vector3 position, Quaternion rotation,
+        (Vector3 Position, Quaternion Rotation) simulated, float seconds, WeaponRecoil? recoil = null, DrawnPoses? poses = null)
     {
         var stations = v.Definition.Stations;
         if (stations.Count == 0 || v.Stations.Length != stations.Count) return;
 
         var vehicle = Matrix4x4.CreateFromQuaternion(rotation) * Matrix4x4.CreateTranslation(position);
-        (_now, _then, _alpha, _seconds, _recoil) = (v, before, alpha, seconds, recoil);
+        var simulatedVehicle = Matrix4x4.CreateFromQuaternion(simulated.Rotation) * Matrix4x4.CreateTranslation(simulated.Position);
+        (_now, _then, _alpha, _seconds, _recoil, _poses) = (v, before, alpha, seconds, recoil, poses);
+        _motion = poses?.Motion(v.Id) ?? HullMotion.None;
         _meshes.Clear();
         for (int i = 0; i < stations.Count; i++)
         {
             var station = stations[i];
             var angles = Between(v.Stations[i].Angles, before is not null && i < before.Stations.Length ? before.Stations[i].Angles : null, alpha);
             var frame = WeaponAiming.Station(station.Definition) * vehicle;
+            var simulatedFrame = WeaponAiming.Station(station.Definition) * simulatedVehicle;
             if (station.Building is { } building)
             {
                 string key = "weapon " + v.Id.Value.ToString(CultureInfo.InvariantCulture) + " " + i.ToString(CultureInfo.InvariantCulture);
-                mod.Meshes.DrawTurret(key, building, frame, angles);
+                mod.Meshes.DrawTurret(key, building, frame, Upright(building, station, angles, simulated.Rotation, simulatedFrame, frame));
             }
-            else Parts(i, station, angles, frame);
+            else Parts(i, station, angles, frame, simulatedFrame);
         }
 
         if (_meshes.Count > 0) mod.Meshes.Draw("weapons " + v.Id.Value.ToString(CultureInfo.InvariantCulture), _meshes);
@@ -60,18 +72,20 @@ sealed class WeaponDrawing(ModContext mod)
     /// The meshes of a station that is not one of the game's turrets: its carriage's fixed, turning and tilting parts, and each weapon's
     /// own in its place.
     /// </summary>
-    void Parts(int index, WeaponStation station, float[] angles, in Matrix4x4 frame)
+    void Parts(int index, WeaponStation station, float[] angles, in Matrix4x4 frame, in Matrix4x4 simulated)
     {
         var (kickYaw, kickPitch) = _recoil?.Aim(_now.Id, index) ?? (0, 0);
         if (station.Carriage is not { } carriage)
         {
             var kicked = Matrix4x4.CreateRotationX(-kickPitch) * Matrix4x4.CreateRotationY(kickYaw);
             for (int k = 0; k < station.Weapons.Count; k++)
-                Weapon(station.Weapons[k].Weapon, kicked * WeaponAiming.Placed(station.Weapons[k].Place, frame), Spun(index, k));
+                Weapon(index, k, station.Weapons[k].Weapon, kicked * WeaponAiming.Placed(station.Weapons[k].Place, frame), Spun(index, k));
             return;
         }
 
-        float yaw = (angles.Length > 1 ? angles[0] : 0) + kickYaw, pitch = (angles.Length > 1 ? angles[1] : 0) + kickPitch;
+        float yaw = angles.Length > 1 ? angles[0] : 0, pitch = angles.Length > 1 ? angles[1] : 0;
+        if (_motion.Moves && angles.Length > 1) (yaw, pitch) = WeaponStabiliser.Carriage(carriage, yaw, pitch, simulated, frame);
+        (yaw, pitch) = (yaw + kickYaw, pitch + kickPitch);
         Add(carriage.Fixed, frame);
         var moving = Posed(index, station, ref yaw, ref pitch, frame);
         var riding = WeaponAiming.Riding(carriage, yaw, pitch) * moving;
@@ -80,7 +94,7 @@ sealed class WeaponDrawing(ModContext mod)
         for (int k = 0; k < station.Weapons.Count; k++)
         {
             var weapon = station.Weapons[k];
-            Weapon(weapon.Weapon, station.Definition.Carriage is null ? riding : WeaponAiming.Placed(weapon.Place, riding), Spun(index, k));
+            Weapon(index, k, weapon.Weapon, station.Definition.Carriage is null ? riding : WeaponAiming.Placed(weapon.Place, riding), Spun(index, k));
         }
     }
 
@@ -110,8 +124,9 @@ sealed class WeaponDrawing(ModContext mod)
     /// <summary>
     /// A weapon's parts in its <paramref name="frame"/>, its spinning ones turned by <paramref name="angle"/> about its barrel's axis.
     /// </summary>
-    void Weapon(WeaponDefinition weapon, in Matrix4x4 frame, float angle)
+    void Weapon(int index, int k, WeaponDefinition weapon, in Matrix4x4 frame, float angle)
     {
+        _poses?.SetMuzzle(_now.Id, index, k, Vector3.Transform(weapon.Muzzle, frame));
         Add(weapon.Parts, frame);
         if (weapon.Spinning.Count == 0) return;
 
@@ -143,6 +158,24 @@ sealed class WeaponDrawing(ModContext mod)
             var own = Matrix4x4.CreateScale(part.Scale) * Matrix4x4.CreateFromQuaternion(part.Rotation) * Matrix4x4.CreateTranslation(part.Offset);
             _meshes.Add(new ModMesh(part.Mesh, own * frame));
         }
+    }
+
+    /// <summary>
+    /// A game's turret's angles as drawn in <paramref name="drawn"/>: the simulated ones, or, drawn tilted (the simulation turns it about the
+    /// world's up only, at the vehicle's heading), those that lay its barrel along the simulated one.
+    /// </summary>
+    IReadOnlyList<float> Upright(string building, WeaponStation station, float[] angles, Quaternion simulated, in Matrix4x4 simulatedFrame,
+        in Matrix4x4 drawn)
+    {
+        if (!_motion.Moves && !WeaponStabiliser.Tilted(drawn) || Guns.Get(building) is not { Parts.Count: > 0 } gun || angles.Length < gun.Parts.Count)
+            return angles;
+
+        var forward = Vector3.Transform(Vector3.UnitZ, simulated);
+        float yaw = MathF.Atan2(forward.X, forward.Z) + station.Definition.Yaw;
+        var (muzzle, way) = TurretRig.Barrel(gun, angles, simulatedFrame.Translation, yaw);
+        var drawnAngles = new float[angles.Length];
+        WeaponStabiliser.Turret(gun.Parts, gun.Scale, angles, muzzle, way, drawn, drawnAngles);
+        return drawnAngles;
     }
 
     /// <summary>

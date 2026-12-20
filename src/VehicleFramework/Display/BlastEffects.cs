@@ -9,7 +9,8 @@ namespace VehicleFramework.Display;
 
 /// <summary>
 /// A blast the display is about to show (<see cref="VehicleFrameworkMod.AddBlastEffect"/>): either a vehicle's explosion (primary or
-/// secondary, <see cref="Vehicle"/> set) or a shell's burst (<see cref="Shell"/> set). Display only, host thread.
+/// secondary, <see cref="Vehicle"/> set) or a shell's burst (<see cref="Shell"/> set). Its <see cref="Point"/> is where it is drawn: a hull's
+/// carried with its drawn motion on the waves, a burst on the water on the drawn surface. Display only, host thread.
 /// </summary>
 public readonly record struct BlastEffect(
     Vector3 Point,
@@ -21,9 +22,14 @@ public readonly record struct BlastEffect(
     ShellDefinition? Shell = null)
 {
     /// <summary>
+    /// The height of the drawn water's surface over the blast (the water's level where it is flat).
+    /// </summary>
+    public float Surface { get; init; } = WorldWater.Height;
+
+    /// <summary>
     /// Whether the blast's point lies below the water surface (the stock particles skip underwater blasts).
     /// </summary>
-    public bool Underwater => Point.Y < WorldWater.Height;
+    public bool Underwater => Point.Y < Surface;
 }
 
 /// <summary>
@@ -33,8 +39,12 @@ public readonly record struct BlastEffect(
 /// by the vehicle (mod/vehicle_blast.pu); and when a shell bursts (<see cref="VehicleSnapshots"/>' <c>Bursts</c>), the same at its point, sized
 /// by its definition (<see cref="ShellDefinition.FireSize"/>, <see cref="ShellDefinition.SoundSize"/>). Display only, by the frame.
 /// </summary>
-sealed class BlastEffects(ModContext mod, IReadOnlyList<Func<BlastEffect, bool>> handlers)
+sealed class BlastEffects(ModContext mod, IReadOnlyList<Func<BlastEffect, bool>> handlers, DrawnPoses poses)
 {
+    /// <summary>
+    /// How near the water's level (units) a shell bursts on the water, and how far over it a blast's water is read.
+    /// </summary>
+    const float OnWater = 1, WaterReach = 200;
     /// <summary>
     /// The sample rate the sounds are made at, and the real seconds a sound's object is kept after its end.
     /// </summary>
@@ -105,7 +115,7 @@ sealed class BlastEffects(ModContext mod, IReadOnlyList<Func<BlastEffect, bool>>
             _seen[v.Id] = (v.BrokeTick, v.BlastTick);
             if (v.BlastTick > last.Item2) Blast(v);
             else if (v.BrokeTick > last.Item1)
-                Play(v.Definition.BreakVoice, () => new BreakSynth(Rate, Seed(v, v.BrokeTick)), BreakSynth.Seconds, v.Position, BreakDb, BreakReach,
+                Play(v.Definition.BreakVoice, () => new BreakSynth(Rate, Seed(v, v.BrokeTick)), BreakSynth.Seconds, poses.Moved(v.Id, v.Position), BreakDb, BreakReach,
                     $"the break sound of {v.Definition.Id}");
         }
 
@@ -147,7 +157,8 @@ sealed class BlastEffects(ModContext mod, IReadOnlyList<Func<BlastEffect, bool>>
 
         // By the body's width: a car's fireball swallows it, a big hull's is a part of it (it has several).
         float size = Math.Clamp(MathF.Min(d.Size.X, d.Size.Z) / UnitsPerFireSize, SmallestFire, BiggestFire);
-        var effect = new BlastEffect(v.BlastPoint, size, seed, blast, First: v.BlastTick == v.WreckedTick, Vehicle: v);
+        var point = poses.Moved(v.Id, v.BlastPoint);
+        var effect = new BlastEffect(point, size, seed, blast, First: v.BlastTick == v.WreckedTick, Vehicle: v) { Surface = SurfaceAt(point) };
         Explode(effect, sound, db, $"the explosion sound of {d.Id}");
     }
 
@@ -163,7 +174,10 @@ sealed class BlastEffects(ModContext mod, IReadOnlyList<Func<BlastEffect, bool>>
 
             var shell = b.Definition;
             int seed = unchecked(b.Id * 7919 + (int)b.Tick);
-            var effect = new BlastEffect(b.Point, shell.FireSize, seed, shell.Blast, First: true, Shell: shell);
+            // A burst on the water is on the water as drawn.
+            float surface = SurfaceAt(b.Point);
+            var point = MathF.Abs(b.Point.Y - WorldWater.Height) <= OnWater ? b.Point with { Y = surface } : b.Point;
+            var effect = new BlastEffect(point, shell.FireSize, seed, shell.Blast, First: true, Shell: shell) { Surface = surface };
             Explode(effect, shell.SoundSize, shell.Blast.VolumeDb, $"the burst sound of {shell.Id}");
         }
     }
@@ -224,6 +238,11 @@ sealed class BlastEffects(ModContext mod, IReadOnlyList<Func<BlastEffect, bool>>
         var guard = new GuardedStream<ISampleStream>(() => voice is not null ? voice(Rate) : new SynthStream(synth()), what);
         if (mod.Streams.Play(guard, Rate, at, volumeDb, reach) is { } stream) _sounding.Add((stream, guard.Seconds(seconds) + Tail, guard));
     }
+
+    /// <summary>
+    /// The drawn water's height over <paramref name="point"/> (the level for a point far over it).
+    /// </summary>
+    float SurfaceAt(Vector3 point) => point.Y < WorldWater.Height + WaterReach ? mod.WaterSurface(point) : WorldWater.Height;
 
     /// <summary>
     /// The seed of <paramref name="v"/>'s sound at <paramref name="tick"/>: each one its own.

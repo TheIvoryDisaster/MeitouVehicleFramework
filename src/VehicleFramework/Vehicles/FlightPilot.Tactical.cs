@@ -24,7 +24,7 @@ internal static partial class FlightPilot
         var to = Flat(v.Route.Goal!.Value - v.Position);
         float far = to.Length();
         var way = far > 1 ? to / far : Heading(v);
-        float speed = MathF.Min(MathF.Min(steer.Speed, d.TopSpeed), MathF.Sqrt(2 * BrakeLean * FullBrake(v) * far));
+        float speed = MathF.Min(MathF.Min(steer.Speed, d.TopSpeed), StopSpeed(v, far));
 
         if (speed > TacticNose) f.Yaw = MathF.Atan2(way.X, way.Y);
         float facing = MathF.Cos(f.Yaw - v.Yaw);

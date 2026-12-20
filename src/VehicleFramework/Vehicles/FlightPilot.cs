@@ -162,13 +162,11 @@ internal static partial class FlightPilot
     /// </summary>
     const float RotorIdleLift = 0.3f, SpoolDown = 2;
     /// <summary>
-    /// The seconds of its velocity it drifts on to where it hovers when its leg or orders end.
+    /// The share of its full brake it plans its stops with (<see cref="FullBrake"/> is the whole): a rotor craft pitches back nearly to its
+    /// tilt, an airship turns its propeller astern nearly to its push; the rest is for its controls' answer. At half its lean it bled its
+    /// speed off long before its goal.
     /// </summary>
-    const float StopSeconds = 0.8f;
-    /// <summary>
-    /// The share of its full lean it brakes with (<see cref="FullBrake"/> is the whole).
-    /// </summary>
-    const float BrakeLean = 0.5f;
+    const float BrakeLean = 0.85f;
     /// <summary>
     /// How it turns its nose toward the way before it sets off: the cosine of the turn from which it starts to move, the span of cosines
     /// over which its speed comes up to full, and the share of its speed it keeps at the least.
@@ -393,7 +391,7 @@ internal static partial class FlightPilot
     /// </summary>
     static void Stay(Vehicle v, FlightState f)
     {
-        (f.Phase, f.Station, f.Yaw) = (FlightPhase.Hover, v.Position + new Vector3(v.Velocity.X, 0, v.Velocity.Z) * StopSeconds, v.Yaw);
+        (f.Phase, f.Station, f.Yaw) = (FlightPhase.Hover, Stops(v), v.Yaw);
     }
 
     /// <summary>
@@ -404,7 +402,7 @@ internal static partial class FlightPilot
     {
         (f.DirectSteer, f.DirectYaw, f.DirectLeft) = (Vector3.Zero, null, 0);
         if (f.Phase is FlightPhase.Hover or FlightPhase.Cruise or FlightPhase.Descend)
-            Arrive(v, f, v.Position + new Vector3(v.Velocity.X, 0, v.Velocity.Z) * StopSeconds);
+            Arrive(v, f, Stops(v));
     }
 
     /// <summary>
@@ -526,7 +524,7 @@ internal static partial class FlightPilot
             route.Steering = false;
             if (route.Steered >= ManualSeconds)
             {
-                Arrive(v, f, v.Position + new Vector3(v.Velocity.X, 0, v.Velocity.Z) * StopSeconds);
+                Arrive(v, f, Stops(v));
                 return;
             }
         }
@@ -543,7 +541,6 @@ internal static partial class FlightPilot
         var to = Flat(goal - v.Position);
         float far = to.Length();
         var way = far > 1 ? to / far : Heading(v);
-        float brake = BrakeLean * FullBrake(v);
         float speed;
         if (route.Steering)
         {
@@ -558,7 +555,7 @@ internal static partial class FlightPilot
                 return;
             }
 
-            speed = MathF.Min(d.TopSpeed, MathF.Sqrt(2 * brake * MathF.Max(0, far - ArriveRadius / 2)));
+            speed = MathF.Min(d.TopSpeed, StopSpeed(v, MathF.Max(0, far - ArriveRadius / 2)));
         }
 
         // No pilot flies a ruler's line: it heads off to one side of its goal and comes round to it as it nears.
@@ -821,12 +818,9 @@ internal static partial class FlightPilot
         var flight = v.Definition.Flight!;
         if (f.Phase != FlightPhase.Emergency)
         {
-            var flat = Flat(v.Velocity);
-            float brake = BrakeLean * FullBrake(v);
-            var stop = flat * (flat.Length() / (2 * brake));
             (f.Phase, f.Landing, f.Spot, f.LandAsked, f.Target, f.Down) = (FlightPhase.Emergency, false, null, false, null, 0);
             (f.DirectSteer, f.DirectYaw, f.DirectLeft) = (Vector3.Zero, null, 0);
-            f.Station = v.Position + new Vector3(stop.X, 0, stop.Y);
+            f.Station = Stops(v);
         }
 
         Hold(v, f, f.Station, Vector3.Zero);
@@ -868,8 +862,7 @@ internal static partial class FlightPilot
         if (v.Definition.Flight!.Gas is not null) off = Vector3.Zero;
         var to = Flat(over + off - v.Position);
         float far = to.Length();
-        float brake = BrakeLean * FullBrake(v);
-        float speed = MathF.Min(MathF.Min(far * HoldGain, HoldSpeed), MathF.Sqrt(2 * brake * far));
+        float speed = MathF.Min(MathF.Min(far * HoldGain, HoldSpeed), MathF.Sqrt(2 * Braking(v) * far));
         f.Velocity = far > 1e-3f ? to / far * speed : Vector2.Zero;
 
         // An airship gets there along its nose only: off the point, it turns its nose to it, or its tail when that is the nearer turn.
@@ -1196,9 +1189,59 @@ internal static partial class FlightPilot
     /// How hard it brakes at its full lean (units per second squared), and how far ahead the scene must be built for it to fly at
     /// <paramref name="speed"/>: the way it takes to stop, its rotor and <see cref="SightRoom"/>.
     /// </summary>
-    static float FullBrake(Vehicle v) => v.Definition.Flight is { Gas: not null } flight
-        ? FlightDynamics.Astern * flight.Push(v.Definition.Power.Watts, 0) / v.Mass
+    static float FullBrake(Vehicle v) => v.Definition.Flight is { Gas: { } gas } flight
+        ? GasBrake(v, flight, gas)
         : VehiclePhysics.Gravity * MathF.Tan(v.Definition.Flight!.MaxTilt);
+
+    /// <summary>
+    /// The speeds (from standing to its top speed) an airship's brake is looked at, for the least of it.
+    /// </summary>
+    const int GasBrakeSpeeds = 16;
+
+    /// <summary>
+    /// An airship's full brake from way ahead: its propeller astern (<see cref="GasLift.Astern"/> of its push, which falls with the speed
+    /// as its power runs out) and the air's drag, at the speed where the two give the least.
+    /// </summary>
+    static float GasBrake(Vehicle v, FlightDefinition flight, GasLift gas)
+    {
+        var d = v.Definition;
+        float least = float.MaxValue;
+        for (int k = 0; k <= GasBrakeSpeeds; k++)
+        {
+            float speed = d.TopSpeed * k / GasBrakeSpeeds;
+            least = MathF.Min(least, gas.Astern * flight.Push(d.Power.Watts, speed) + d.Drag * speed * speed);
+        }
+
+        return least / v.Mass;
+    }
+
+    /// <summary>
+    /// The deceleration its pilot plans its stops with (units per second squared): <see cref="BrakeLean"/> of its full brake.
+    /// </summary>
+    static float Braking(Vehicle v) => BrakeLean * FullBrake(v);
+
+    /// <summary>
+    /// The fastest it may fly with <paramref name="far"/> units left to stop in on its <see cref="Braking"/>, less what its controls lag
+    /// behind a steady brake (<see cref="FlightDynamics.VelocityGain"/>): asked for the bare speed of the stop, it overshot by that lag's way.
+    /// </summary>
+    static float StopSpeed(Vehicle v, float far)
+    {
+        float brake = Braking(v);
+        return MathF.Max(0, MathF.Sqrt(2 * brake * far) - brake / FlightDynamics.VelocityGain);
+    }
+
+    /// <summary>
+    /// Where it comes to a stop from its way now on its <see cref="Braking"/>.
+    /// </summary>
+    static Vector3 Stops(Vehicle v)
+    {
+        float brake = Braking(v);
+        if (!(brake > 0)) return v.Position;
+
+        var flat = Flat(v.Velocity);
+        var stop = flat * (flat.Length() / (2 * brake));
+        return v.Position + new Vector3(stop.X, 0, stop.Y);
+    }
 
     internal static float SightFor(Vehicle v, float speed) =>
         speed * speed / (2 * FullBrake(v)) + v.Definition.Flight!.Sweep + SightRoom;

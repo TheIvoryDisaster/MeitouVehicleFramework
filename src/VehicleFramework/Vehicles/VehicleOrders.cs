@@ -41,6 +41,11 @@ internal sealed class VehicleOrders(VehicleSystem vehicles)
     public int BoardingCount => _boarding.Count;
 
     /// <summary>
+    /// Whether somebody is on the way to a seat of <paramref name="vehicle"/>.
+    /// </summary>
+    public bool Boards(VehicleId vehicle) => _boarding.Exists(b => b.Vehicle == vehicle);
+
+    /// <summary>
     /// The commands with the riders' orders taken out where the vehicle carries them (serial, with the table in its inputs phase): a driver's move
     /// becomes its vehicle's goal, a stop stops it, a board order starts its walks; every other order to a rider gets it out of its seat first. An
     /// order naming nobody (the selection) is only looked into while no selection or squad command came before it in the batch.

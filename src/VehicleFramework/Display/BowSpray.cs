@@ -49,9 +49,9 @@ sealed class BowSpray(ModContext mod)
     readonly Dictionary<(VehicleId Vehicle, int Side), string> _kept = [];
     readonly HashSet<(VehicleId, int)> _wanted = [];
 
-    internal void Offer(VehicleSnapshot v, Vector3 position, Quaternion rotation, Vector3 camera)
+    internal void Offer(VehicleSnapshot v, Vector3 position, Quaternion rotation, Vector3 camera, float wet)
     {
-        if (v.Speed <= 0 || v.RampLowered > 0 || !WakeEffects.Afloat(v, position)) return;
+        if (v.Speed <= 0 || v.RampLowered > 0 || wet <= 0) return;
 
         float froude = v.Speed / MathF.Sqrt(VehiclePhysics.Gravity * MathF.Max(v.Definition.Size.Z, 1));
         float d2 = Vector3.DistanceSquared(position, camera);

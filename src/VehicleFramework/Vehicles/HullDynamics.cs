@@ -7,8 +7,10 @@ namespace VehicleFramework.Vehicles;
 /// The forces on a water vehicle's hull, one physics step at a time. Nine points of the body box's bottom (its corners,
 /// edge middles and middle) each push up in proportion to how deep they lie below the water level, so the hull floats at its draft and rights
 /// itself, with a damper on their vertical motion. Afloat, the drive pushes along the hull (the power over the speed), the water drags along it
-/// (quadratic) and many times harder across it (its keel), the brake slows it (the screw astern) and the steering turns it as it moves. Aground,
-/// only the body's collision holds it.
+/// (quadratic) and many times harder across it (its keel), the brake slows it (the screw against its way) and the steering turns it as it moves.
+/// In the water the screw pushes either way at once: a throttle or a brake against the way it goes is the drive's push against it (on top of
+/// the drag; astern <see cref="WaterHull.Astern"/> of it), so a hull stops under power and goes on the other way with no coasting first.
+/// Aground, only the body's collision holds it.
 /// </summary>
 internal static class HullDynamics
 {
@@ -75,11 +77,11 @@ internal static class HullDynamics
         float way = MathF.Abs(along) > MovingSpeed ? MathF.Sign(along) : MathF.Sign(input.Throttle);
         var pivot = forward * (PivotShare * d.Size.Z * Math.Clamp(MathF.Abs(along) / LowSpeed, MathF.Abs(input.Throttle), 1) * way);
         float side = Vector3.Dot(velocity + Vector3.Cross(body.Velocity.Angular, pivot), across);
-        float push = Drive(d, input, along, watts) - hull.Drag * along * MathF.Abs(along);
+        float push = Drive(d, hull, input, along, watts, v.Mass) - hull.Drag * along * MathF.Abs(along);
 
-        // The driver's brake is the screw astern: the definition's braking against the way it goes, never past a stop.
+        // The driver's brake is the screw turned against the way it goes (with its engine stopped, the definition's braking), never past a stop.
         if (input.Brake > 0)
-            push -= MathF.Sign(along) * MathF.Min(input.Brake * d.Braking, MathF.Abs(along) / dt) * v.Mass;
+            push -= MathF.Sign(along) * MathF.Min(input.Brake * Against(d, hull, along, v.EngineRuns ? watts : 0, v.Mass), MathF.Abs(along) / dt * v.Mass);
 
         float hold = -hull.Drag * hull.SideDrag * side * MathF.Abs(side) - side * v.Mass * SideHold;
         body.ApplyImpulse((forward * push + across * hold) * dt, Vector3.Zero);
@@ -117,13 +119,60 @@ internal static class HullDynamics
     }
 
     /// <summary>
-    /// The drive: the power over the speed, in the throttle's direction, none past the top speed.
+    /// The drive: the power over the speed, in the throttle's direction (astern <see cref="WaterHull.Astern"/> of it), whichever way the
+    /// hull goes (against its way, as its brake: <see cref="Against"/>); none past the top speed that way (<see cref="TopSpeeds.Astern"/> astern).
     /// </summary>
-    static float Drive(VehicleDefinition d, DriveInput input, float along, float watts)
+    static float Drive(VehicleDefinition d, WaterHull hull, DriveInput input, float along, float watts, float mass)
     {
-        if (input.Throttle == 0 || along * MathF.Sign(input.Throttle) > d.TopSpeed) return 0;
+        if (input.Throttle == 0) return 0;
+        if (along * input.Throttle < 0) return input.Throttle * Against(d, hull, along, watts, mass);
+        bool astern = input.Throttle < 0;
+        if (MathF.Abs(along) > (astern ? TopSpeeds.Astern(d) : d.TopSpeed)) return 0;
 
-        return input.Throttle * watts * UnitsPerWatt / MathF.Max(MathF.Abs(along), LowSpeed);
+        return input.Throttle * Push(watts, along) * (astern ? hull.Astern : 1);
+    }
+
+    /// <summary>
+    /// What the screw pushes with on <paramref name="watts"/> at <paramref name="along"/> (units per second), either way: the power over
+    /// the speed, constant under <see cref="LowSpeed"/> (a force in world units).
+    /// </summary>
+    static float Push(float watts, float along) => watts * UnitsPerWatt / MathF.Max(MathF.Abs(along), LowSpeed);
+
+    /// <summary>
+    /// The screw's push on <paramref name="watts"/> turned against the way <paramref name="along"/> goes, in full (a force): astern
+    /// (<see cref="WaterHull.Astern"/>) against way ahead, ahead against way astern; never less than the definition's
+    /// <see cref="VehicleDefinition.Braking"/>.
+    /// </summary>
+    static float Against(VehicleDefinition d, WaterHull hull, float along, float watts, float mass) =>
+        MathF.Max(d.Braking * mass, Push(watts, along) * (along > 0 ? hull.Astern : 1));
+
+    /// <summary>
+    /// The least deceleration (units per second squared) a hull of <paramref name="mass"/> kilograms on <paramref name="watts"/> stops
+    /// from any speed up to its top speed going <paramref name="way"/> (1 ahead, -1 astern) with its brake full on: its screw against
+    /// that way and the water's drag, no less than its <see cref="VehicleDefinition.Braking"/>. What the drivers plan its stops by.
+    /// </summary>
+    public static float Stopping(VehicleDefinition d, float mass, float watts, float way)
+    {
+        var hull = d.Hull ?? new WaterHull();
+        if (!(watts > 0 && mass > 0)) return d.Braking;
+
+        // The screw's power over the speed falls as the drag grows: the sum is least where the drag's rise meets the push's fall.
+        float push = watts * UnitsPerWatt * (way > 0 ? hull.Astern : 1);
+        float top = way > 0 ? d.TopSpeed : TopSpeeds.Astern(d);
+        float speed = Math.Clamp(MathF.Cbrt(push / (2 * hull.Drag)), LowSpeed, MathF.Max(top, LowSpeed));
+        return MathF.Max(d.Braking, (push / speed + hull.Drag * speed * speed) / mass);
+    }
+
+    /// <summary>
+    /// The screw's share of the drive <paramref name="v"/> asks for now, signed by the way it pushes the hull (1: full ahead, -1: full
+    /// astern): the throttle, else a brake against its way while the engine runs. What its engine's work and sound go by.
+    /// </summary>
+    public static float Screw(Vehicle v)
+    {
+        var input = v.Input;
+        if (input.Throttle != 0) return input.Throttle;
+
+        return input.Brake > 0 && v.EngineRuns && MathF.Abs(v.Speed) > MovingSpeed ? -MathF.Sign(v.Speed) * input.Brake : 0;
     }
 
     /// <summary>

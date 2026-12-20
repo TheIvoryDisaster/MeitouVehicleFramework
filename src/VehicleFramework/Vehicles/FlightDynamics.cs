@@ -16,7 +16,8 @@ internal static class FlightDynamics
     /// How hard the lean answers the speed it lacks over the ground (per second), and the rise it lacks (per second), and the most of
     /// gravity the rise may ask for or give up.
     /// </summary>
-    const float VelocityGain = 1.2f, RiseGain = 3, RiseShare = 0.5f;
+    internal const float VelocityGain = 1.2f;
+    const float RiseGain = 3, RiseShare = 0.5f;
     /// <summary>
     /// How fast the body turns toward the attitude it wants (per second of the angle off), the fastest it leans over (radians per
     /// second), and how fast its spin follows (per second).
@@ -98,14 +99,9 @@ internal static class FlightDynamics
     }
 
     /// <summary>
-    /// The share of its propeller's push an airship has backwards.
-    /// </summary>
-    internal const float Astern = 0.7f;
-
-    /// <summary>
     /// One lifted by gas: the gas carries its weight and gives the rise asked, within what it lifts; the body is held level and its
-    /// nose turned to its heading; a propeller pushes it along its nose toward the speed asked that way, forward or back, and the
-    /// air stops what it drifts across. Adrift (nobody at its controls) the propellers stand. A falling one (destroyed) only has
+    /// nose turned to its heading; a propeller pushes it along its nose toward the speed asked that way, forward or back (turned
+    /// the other way at once against its way, backwards <see cref="GasLift.Astern"/> of its push), and the air stops what it drifts across. Adrift (nobody at its controls) the propellers stand. A falling one (destroyed) only has
     /// the air it sinks through.
     /// </summary>
     static void Float(Vehicle v, BepuPhysics.BodyReference body, FlightState f, FlightDefinition flight, GasLift gas, float dt, float time)
@@ -138,7 +134,7 @@ internal static class FlightDynamics
             // Toward the speed asked along its nose, and against the drag that holds it back at the speed it has.
             float wanted = Vector2.Dot(f.Velocity, new Vector2(nose.X, nose.Z));
             float push = flight.Push(v.Watts, MathF.Abs(along));
-            float force = Math.Clamp(mass * (wanted - along) * VelocityGain + v.Definition.Drag * MathF.Abs(along) * along, -Astern * push, push);
+            float force = Math.Clamp(mass * (wanted - along) * VelocityGain + v.Definition.Drag * MathF.Abs(along) * along, -gas.Astern * push, push);
             body.ApplyImpulse(nose * (force * dt), Vector3.Zero);
             f.Thrust = force / push;
         }

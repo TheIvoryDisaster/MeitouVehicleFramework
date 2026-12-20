@@ -9,7 +9,8 @@ namespace VehicleFramework.Display;
 /// vehicle has an engine sound and the simulation has it on (<see cref="VehicleSnapshot.EngineOn"/>). A start turns it over slowly and then catches up to idle
 /// (<see cref="Start"/>; no starter's noise). Its speed heads for <see cref="TargetRpm"/> at its kind's pace, a ground
 /// vehicle's through a gearbox heard only (<see cref="Shift"/>); its load is the throttle; its surge is how far the load is above its
-/// recent average (a throttle just opened). Display only, by the frame.
+/// recent average (a throttle just opened). A hull whose drawn screw is out of the drawn water (<see cref="DrawnPoses.Screw"/>, thrown off a
+/// crest) runs unloaded: its load goes, its speed runs up with its throttle, and the load comes back as a surge as it lands. Display only, by the frame.
 /// </summary>
 sealed class EngineRevs
 {
@@ -33,6 +34,12 @@ sealed class EngineRevs
     /// cranked for, the share of the idle speed it turns at then, and the load and the surge (a puff of smoke) as it catches.
     /// </summary>
     const float CrankShare = 0.55f, CrankRpm = 0.3f, CatchLoad = 0.35f, CatchSurge = 0.5f;
+
+    /// <summary>
+    /// How far over its top speed an engine with its screw out of the water runs at full throttle (a share of its span), and how many times
+    /// faster it runs up then.
+    /// </summary>
+    const float OverRev = 0.12f, FreeRevPace = 2;
 
     /// <summary>
     /// The speed's share of the span a throttle asks for at least, and the share it adds on top.
@@ -97,7 +104,7 @@ sealed class EngineRevs
     /// <summary>
     /// Once a frame: the engines that run start (at idle) or follow their vehicle by the frame's game time; the others stop.
     /// </summary>
-    internal void Update(ModFrame frame)
+    internal void Update(ModFrame frame, DrawnPoses poses)
     {
         if (_world != frame.WorldNumber)
         {
@@ -113,7 +120,7 @@ sealed class EngineRevs
 
             if (!_engines.TryGetValue(v.Id, out var e) || !SameEngine(e.Sound, sound)) _engines[v.Id] = e = new Engine(sound);
             e.Sound = sound;
-            Follow(e, v, seconds);
+            Follow(e, v, seconds, v.Definition.Medium == VehicleMedium.Water && v.Flight is null ? poses.Screw(v.Id) : 1);
             _seen.Add(v.Id);
         }
 
@@ -127,7 +134,7 @@ sealed class EngineRevs
     internal static bool SameEngine(EngineSoundDefinition a, EngineSoundDefinition b) =>
         a.Kind == b.Kind && a.Turbo == b.Turbo && a.IdleRpm == b.IdleRpm && a.MaxRpm == b.MaxRpm && Equals(a.Tone, b.Tone) && a.Voice == b.Voice;
 
-    void Follow(Engine e, VehicleSnapshot v, float seconds)
+    void Follow(Engine e, VehicleSnapshot v, float seconds, float screw)
     {
         var sound = e.Sound;
         if (!_pace.TryGetValue(sound.Kind, out var pace)) _pace[sound.Kind] = pace = EngineTone.For(sound.Kind).RevSeconds;
@@ -141,13 +148,16 @@ sealed class EngineRevs
 
         float span = sound.MaxRpm - sound.IdleRpm;
         float target = TargetRpm(e, v, sound, seconds);
+        if (screw < 1) target = sound.IdleRpm + (sound.MaxRpm - sound.IdleRpm) * Unloaded((target - sound.IdleRpm) / (sound.MaxRpm - sound.IdleRpm), v.Throttle, screw);
         e.Shifting = MathF.Max(0, e.Shifting - seconds);
         float step = span * seconds / (target > e.Rpm ? pace.Up : pace.Down / (e.Shifting > 0 ? ShiftFall : 1));
+        if (screw < 1 && target > e.Rpm) step *= 1 + FreeRevPace * (1 - screw);
         e.Rpm = target > e.Rpm ? MathF.Min(target, e.Rpm + step) : MathF.Max(target, e.Rpm - step);
 
         // A pilot moves the lift lever smoothly, and the engine's load follows it: heard as it was asked, tick by tick, the engine
         // dropped and picked up in jumps. The throttle is shut for a shift.
         float load = e.Shifting > 0 ? 0 : Math.Clamp(MathF.Abs(v.Throttle), 0, 1);
+        if (screw < 1) load *= screw;
         e.Load = v.Flight is null ? load : e.Load + (load - e.Load) * MathF.Min(1, seconds / FlightLoadSeconds);
         e.AverageLoad += (e.Load - e.AverageLoad) * MathF.Min(1, seconds / SurgeSeconds);
         e.Surge = MathF.Max(0, e.Load - e.AverageLoad);
@@ -177,6 +187,16 @@ sealed class EngineRevs
         }
 
         return engine.IdleRpm + (engine.MaxRpm - engine.IdleRpm) * share;
+    }
+
+    /// <summary>
+    /// The share of its span an engine runs at whose screw is only <paramref name="screw"/> in the water, from the <paramref name="share"/> it
+    /// runs at loaded: out of the water nothing holds it back, and it runs up to what its <paramref name="throttle"/> asks.
+    /// </summary>
+    internal static float Unloaded(float share, float throttle, float screw)
+    {
+        float free = Math.Clamp(MathF.Abs(throttle), 0, 1) * (1 + OverRev);
+        return Math.Clamp(free + (share - free) * Math.Clamp(screw, 0, 1), 0, 1 + OverRev);
     }
 
     /// <summary>

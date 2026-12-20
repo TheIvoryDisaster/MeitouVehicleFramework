@@ -374,8 +374,8 @@ internal static class VehicleDriver
 
         float wanted = MathF.Min(MathF.Min(d.TopSpeed * share, full), Cap(v));
 
-        // Rolling the other way than it wants: the brakes stop it first.
-        if (speed < -StuckSpeed) return new DriveInput(0, 1, steer);
+        // Rolling the other way than it wants: the brakes stop it first. A hull's screw pushes the way it wants at once (HullDynamics).
+        if (speed < -StuckSpeed && !hull) return new DriveInput(0, 1, steer);
 
         // The top's band only with room to stop for the point from there: nearer, it eases off as it does for any other speed.
         float hold = wanted > StuckSpeed ? Climbing(v, speed, way) : 0;
@@ -449,7 +449,7 @@ internal static class VehicleDriver
             wanted = 0;
         }
 
-        if (speed < -StuckSpeed) return new DriveInput(0, 1, steer);
+        if (speed < -StuckSpeed && d.Medium != VehicleMedium.Water) return new DriveInput(0, 1, steer);
 
         float hold = wanted > StuckSpeed ? Climbing(v, speed, way) : 0;
         float throttle = Math.Clamp(hold + (wanted - speed) * Gain(false, wanted >= d.TopSpeed), 0, 1);
@@ -855,7 +855,8 @@ internal static class VehicleDriver
         wanted = MathF.Min(wanted, cap);
 
         // Rolling back while it wants ahead (down a slope it lost): the brakes stop it first; the engine's pull, power over speed, is weak at speed.
-        if (v.Speed < -StuckSpeed) return new DriveInput(0, 1, steer);
+        // A hull's screw pushes ahead at once instead: in the water it has nothing better to stop with.
+        if (v.Speed < -StuckSpeed && !hull) return new DriveInput(0, 1, steer);
 
         // A hull's drive is the power over the speed against the water's drag: on a car's gain it held a third of its throttle a
         // quarter under the speed it wanted and never made its own speed.
@@ -889,7 +890,7 @@ internal static class VehicleDriver
         if (definition.Turning is { } skid) steer = SkidSteer(skid, rear);
         float wanted = MathF.Min(MathF.Min(BackingSpeed, StopSpeed(v, left, -1)), Cap(v));
 
-        if (v.Speed > StuckSpeed) return new DriveInput(0, 1, steer);
+        if (v.Speed > StuckSpeed && definition.Medium != VehicleMedium.Water) return new DriveInput(0, 1, steer);
 
         float throttle = -Math.Clamp((wanted + v.Speed) * SpeedGain, 0, 1);
         float brake = Brake(v, -v.Speed, wanted, -1);
@@ -1175,11 +1176,15 @@ internal static class VehicleDriver
 
     /// <summary>
     /// The fastest the vehicle may go <paramref name="way"/> (1 ahead, -1 backing) with <paramref name="left"/> units to the goal and stop there on
-    /// half its brakes, less what the slope pulls it on downhill (at least a fifth of its brakes).
+    /// half its brakes, less what the slope pulls it on downhill (at least a fifth of its brakes); a hull on half what its screw against its
+    /// way and the water's drag stop it with (<see cref="HullDynamics.Stopping"/>).
     /// </summary>
     static float StopSpeed(Vehicle v, float left, float way)
     {
-        float braking = MathF.Max(v.Definition.Braking * BrakeShare - Downhill(v, way), v.Definition.Braking * MinBrakeShare);
+        var d = v.Definition;
+        float braking = d.Medium == VehicleMedium.Water
+            ? HullDynamics.Stopping(d, v.Mass, v.Watts, way) * BrakeShare
+            : MathF.Max(d.Braking * BrakeShare - Downhill(v, way), d.Braking * MinBrakeShare);
         return MathF.Sqrt(2 * braking * left) + StopLead;
     }
 

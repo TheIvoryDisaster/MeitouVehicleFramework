@@ -7,11 +7,18 @@ namespace VehicleFramework.Vehicles;
 /// One of the game's turrets as a vehicle's weapon (<see cref="Of"/>): the game's own turret rules worked by the framework's station.
 /// Its gun's data is the BUILDING's (range, aim speed, reload, shots, deviation, the harpoon's mesh and the shot's sound); it reloads by
 /// its operator's Turrets and dexterity, holds its aim steady before a shot and fires the game's harpoon. It stands on a vehicle, not on a
-/// wall: no mount bonus, and its electricity is the vehicle's.
+/// wall: no mount bonus, and its electricity is the vehicle's. It needs no ammunition unless a mod gives it some with <c>with</c>
+/// (<see cref="WeaponDefinition.Ammo"/>; the game's bolts: <see cref="RegularBolts"/>, <see cref="HeavyBolts"/>): then each harpoon it fires
+/// is one of them from the vehicle's ammo store, and without them it does not fire.
 /// </summary>
 public sealed class TurretWeapon : IVehicleWeapon
 {
     const int Loaded = 0, ReloadLeft = 1, Reloading = 2, Steady = 3, Made = 4, Numbers = 5;
+
+    /// <summary>
+    /// The game's own bolts, by ITEM record id: Bolts [Regulars] and Bolts [Heavies].
+    /// </summary>
+    public const string RegularBolts = "95781-rebirth.mod", HeavyBolts = "95872-Newwworld.mod";
 
     static readonly TurretWeapon s_shared = new();
 
@@ -27,10 +34,16 @@ public sealed class TurretWeapon : IVehicleWeapon
 
         return new WeaponFacts(gun.Gun.Range, gun.Gun.ShotSpeed)
         {
+            Ready = Fed(tick),
             TurnRate = TurretFormulas.TurnRate(1, gun.Gun.AimSpeed, gun.Damage),
             Tolerance = TurretFormulas.AimedDegrees,
         };
     }
+
+    /// <summary>
+    /// Whether it has ammunition, or needs none.
+    /// </summary>
+    static bool Fed(WeaponTick tick) => tick.Weapon.Weapon.Ammo.Count == 0 || tick.Ammo() > 0;
 
     public void Work(WeaponTick tick)
     {
@@ -41,9 +54,10 @@ public sealed class TurretWeapon : IVehicleWeapon
         if (!Reload(tick, gun, m) || !tick.Bears) return;
 
         m[Steady] -= tick.Seconds;
-        if (m[Steady] > 0 || !tick.LineClear()) return;
+        if (m[Steady] > 0 || !Fed(tick) || !tick.LineClear()) return;
 
-        Fire(tick, gun);
+        // Taken once the shot is fired: one the game refuses costs nothing.
+        if (Fire(tick, gun) && tick.Weapon.Weapon.Ammo.Count > 0) tick.TakeAmmo();
         m[Loaded]--;
         m[Steady] = RangedFormulas.SteadyAim;
     }
@@ -71,16 +85,16 @@ public sealed class TurretWeapon : IVehicleWeapon
 
     /// <summary>
     /// The game's harpoon: off the barrel by the gun's deviation for the operator's Turrets and perception, its damage, range and speed
-    /// by the gun's and the height it is shot from.
+    /// by the gun's and the height it is shot from. False when the game refused it.
     /// </summary>
-    static void Fire(WeaponTick tick, Meitou.Data.Gameplay.Combat.TurretGun gun)
+    static bool Fire(WeaponTick tick, Meitou.Data.Gameplay.Combat.TurretGun gun)
     {
         var muzzle = tick.Muzzle;
         float deviation = RangedFormulas.Deviation(gun.Gun.AccuracyDeviationAtZeroSkill, tick.Skill(StatsEnumerated.Turrets), tick.Skill(StatsEnumerated.Perception));
         float height = RangedFormulas.HeightFactor(muzzle.Y, tick.World.Characters.Previous[tick.Target].Position.Y);
         var (lo, hi) = TurretFormulas.PierceEnds(gun.Damage);
         var (damage, range, speed) = TurretFormulas.Harpoon(lo, hi, gun.Gun.Range, gun.Gun.ShotSpeed, TurretFormulas.PowerFactor(1), height, tick.Roll(2));
-        tick.Shoot(speed, range, damage, gun.Gun.LiveAmmoMesh, tick.Roll(0) * deviation, gun.Gun.ShootSound);
+        return tick.Shoot(speed, range, damage, gun.Gun.LiveAmmoMesh, tick.Roll(0) * deviation, gun.Gun.ShootSound);
     }
 }
 

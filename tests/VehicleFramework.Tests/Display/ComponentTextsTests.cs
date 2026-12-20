@@ -50,4 +50,31 @@ public class ComponentTextsTests
         Assert.Equal(("Ammo store", "8 x 6"), ComponentTexts.Figures(gun with { AmmoStore = new AmmoStoreDefinition(8, 6) }).Last());
         Assert.Empty(ComponentTexts.Figures(new ComponentDefinition("plain") { Kind = "cover" }));
     }
+
+    [Fact]
+    public void AWeaponsAmmunitionIsItsOwnAndItsStationsBuiltInWeaponsEachOnceAndNoneForBareMounts()
+    {
+        var turret = new ComponentDefinition("t") { Kind = "turret", Weapon = TurretWeapon.Of("harpoon") with { Ammo = [TurretWeapon.HeavyBolts] } };
+        Assert.Equal([TurretWeapon.HeavyBolts], ComponentTexts.Ammo(turret));
+        Assert.Empty(ComponentTexts.Ammo(new ComponentDefinition("plain") { Kind = "turret", Weapon = TurretWeapon.Of("harpoon") }));
+
+        var gun = GunWeapon.Of(new GunDefinition { Ammo = ["can", "crate"] });
+        var launcher = new ComponentDefinition("l")
+        {
+            Kind = "pod",
+            Weapons =
+            [
+                new WeaponStationDefinition("a", default, 0) { Places = [new WeaponPlace(default) { Weapon = gun }] },
+                new WeaponStationDefinition("b", default, 0) { Places = [new WeaponPlace(default) { Weapon = gun with { Ammo = ["crate", "belt"] } }] },
+            ],
+        };
+        Assert.Equal(["can", "crate", "belt"], ComponentTexts.Ammo(launcher));
+
+        var mount = new ComponentDefinition("m")
+        {
+            Kind = "bay", Slots = [new SlotDefinition("gun") { Kind = "turret" }],
+            Weapons = [WeaponStationDefinition.Mount("mount", "gun", default, 0, WeaponOperator.Driver)],
+        };
+        Assert.Empty(ComponentTexts.Ammo(mount));
+    }
 }

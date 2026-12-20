@@ -86,6 +86,11 @@ public sealed class VehicleFrameworkMod : IMod, IModDataPhase
     internal float ChargesOf(string record) =>
         _data?.Find(record) is { } found ? Meitou.Simulation.Items.ItemInfo.FunctionOf(found).Charges : 1;
 
+    /// <summary>
+    /// The name of the item record <paramref name="record"/> as the game shows it (the id where the data lacks it). Display only.
+    /// </summary>
+    internal string ItemName(string record) => _data?.Find(record) is { } found ? found.ShownName() : record;
+
     readonly List<IVehicleListener> _listeners = [];
 
     /// <summary>

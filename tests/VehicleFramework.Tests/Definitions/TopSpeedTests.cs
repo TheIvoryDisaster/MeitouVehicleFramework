@@ -72,6 +72,48 @@ public class TopSpeedTests
     }
 
     /// <summary>
+    /// A hull's speed astern is where its screw's push astern meets the same drag, under its speed ahead; any other's is its top speed.
+    /// </summary>
+    [Fact]
+    public void AHullsSpeedAsternIsItsPushAsternAgainstItsDrag()
+    {
+        var boat = TestVehicles.Boat().Stocked;
+        var hull = boat.Hull!;
+
+        Assert.Equal(TopSpeeds.Hull(hull.Drag, hull.Astern * boat.Power.Watts), TopSpeeds.Astern(boat), 0.01f);
+        Assert.True(TopSpeeds.Astern(boat) < boat.TopSpeed);
+        Assert.Equal(boat.TopSpeed, TopSpeeds.Astern(boat with { Hull = hull with { Astern = 1 } }), 0.01f);
+        Assert.Equal(Car().TopSpeed, TopSpeeds.Astern(Car()));
+    }
+
+    /// <summary>
+    /// What a hull's driver plans its stops by is no more than its brake gives at any speed it goes: its screw against its way
+    /// (astern a share of its push) and the drag, and never less than its own braking.
+    /// </summary>
+    [Fact]
+    public void AHullsPlannedStopIsNoMoreThanItsBrakeGivesAtAnySpeed()
+    {
+        var boat = (TestVehicles.Boat() with { Braking = 10 }).Stocked;
+        var hull = boat.Hull!;
+        float watts = boat.Power.Watts, mass = boat.Mass;
+        foreach (float way in new[] { 1f, -1f })
+        {
+            float planned = HullDynamics.Stopping(boat, mass, watts, way), share = way > 0 ? hull.Astern : 1;
+            float top = way > 0 ? boat.TopSpeed : TopSpeeds.Astern(boat);
+            for (float speed = 1; speed <= top; speed++)
+            {
+                float gives = (MathF.Max(boat.Braking * mass, share * watts * 100 / MathF.Max(speed, 5)) + hull.Drag * speed * speed) / mass;
+                Assert.True(planned <= gives * 1.001f, $"way {way} at {speed}: planned {planned}, gives {gives}");
+            }
+
+            Assert.True(planned > boat.Braking, $"way {way}: only its own braking");
+        }
+
+        Assert.True(HullDynamics.Stopping(boat, mass, watts, -1) > HullDynamics.Stopping(boat, mass, watts, 1));
+        Assert.Equal(boat.Braking, HullDynamics.Stopping(boat, mass, 0, 1));
+    }
+
+    /// <summary>
     /// The figure and the pilot's check are one rule: a helicopter makes way exactly when it takes off with what it is fitted for.
     /// </summary>
     [Fact]

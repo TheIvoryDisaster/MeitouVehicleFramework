@@ -259,6 +259,35 @@ internal struct BodySweep : ISweepHitHandler
 }
 
 /// <summary>
+/// A box swept against the statics and the other vehicles' bodies (<see cref="VehiclePhysics.Room"/>): the nearest hit, 0 for one it is in already.
+/// </summary>
+internal struct RoomSweep : ISweepHitHandler
+{
+    public CollidableProperty<VehicleTag> Tags;
+    public int Own;
+    public float T;
+
+    public readonly bool AllowTest(CollidableReference collidable) =>
+        collidable.Mobility == CollidableMobility.Static || Tags[collidable.BodyHandle].Owner != Own;
+
+    public readonly bool AllowTest(CollidableReference collidable, int childIndex) => true;
+
+    public void OnHit(ref float maximumT, float t, in Vector3 hitLocation, in Vector3 hitNormal, CollidableReference collidable)
+    {
+        if (t >= T) return;
+
+        T = t;
+        maximumT = t;
+    }
+
+    public void OnHitAtZeroT(ref float maximumT, CollidableReference collidable)
+    {
+        T = 0;
+        maximumT = 0;
+    }
+}
+
+/// <summary>
 /// What a ray straight down meets first (<see cref="VehiclePhysics.Top"/>): its height, and whether it is another vehicle's body
 /// (<see cref="Vehicle"/> its id's value) or a static, a building's or the foliage's (<see cref="Building"/>) or the ground's.
 /// </summary>
@@ -503,6 +532,18 @@ internal sealed class VehiclePhysics : IDisposable
         var sweep = new BodySweep { T = float.MaxValue, Tags = _tags, Only = other };
         Simulation.Sweep(new Box(half.X * 2, half.Y * 2, half.Z * 2), pose, new BodyVelocity(way), length, Pool, ref sweep);
         return sweep.T <= length ? (sweep.T, sweep.Point, sweep.Normal) : null;
+    }
+
+    /// <summary>
+    /// How far a box of half size <paramref name="half"/> at <paramref name="pose"/> moves along <paramref name="way"/> (a unit vector), within
+    /// <paramref name="length"/>, before it meets a static or a body of a vehicle other than <paramref name="owner"/> (0: in one already);
+    /// null when it meets nothing.
+    /// </summary>
+    public float? Room(Vector3 half, RigidPose pose, Vector3 way, float length, int owner)
+    {
+        var sweep = new RoomSweep { T = float.MaxValue, Tags = _tags, Own = owner };
+        Simulation.Sweep(new Box(half.X * 2, half.Y * 2, half.Z * 2), pose, new BodyVelocity(way), length, Pool, ref sweep);
+        return sweep.T <= length ? sweep.T : null;
     }
 
     /// <summary>

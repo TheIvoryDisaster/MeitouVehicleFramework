@@ -187,6 +187,14 @@ public sealed record VehicleSnapshot(VehicleId Id, VehicleDefinition Definition,
     /// </summary>
     public bool Stranded { get; init; }
     /// <summary>
+    /// A hull's room round it (<see cref="HullRoom"/>, units; infinite: as much as its waves need), looked at every few ticks.
+    /// </summary>
+    public float Room { get; init; } = float.PositiveInfinity;
+    /// <summary>
+    /// Whether somebody is on the way to one of its seats.
+    /// </summary>
+    public bool Boarding { get; init; }
+    /// <summary>
     /// Whether it is destroyed: a wreck that cannot be repaired.
     /// </summary>
     public bool Destroyed { get; init; }
@@ -195,7 +203,8 @@ public sealed record VehicleSnapshot(VehicleId Id, VehicleDefinition Definition,
     /// </summary>
     public bool Burning { get; init; }
     /// <summary>
-    /// What its driver asks of the throttle this tick (-1 full reverse .. 1 full ahead; 0 without a driver or held).
+    /// What its driver asks of the throttle this tick (-1 full reverse .. 1 full ahead; 0 without a driver or held); a hull's screw, its
+    /// brake turning it against its way included (<see cref="HullDynamics.Screw"/>).
     /// </summary>
     public float Throttle { get; init; }
     /// <summary>

@@ -154,4 +154,24 @@ public class AirshipTests
         Assert.Equal(FlightPhase.Falling, ship.Flight!.Phase);
         Assert.True(ship.Velocity.Y < -ship.Definition.Flight!.Gas!.LeakSink, $"only sinks at {-ship.Velocity.Y}");
     }
+
+    [Fact]
+    public void AnAirshipUnderWaySentBackTurnsItsPropellerAsternAtOnce()
+    {
+        var (sim, ship, _) = UnderWay(25);
+        using var _1 = sim;
+        var d = ship.Definition;
+        var gas = d.Flight!.Gas!;
+        var nose = Vector3.Transform(Vector3.UnitZ, ship.Rotation) with { Y = 0 };
+        float fast = Vector3.Dot(ship.Velocity, Vector3.Normalize(nose));
+        Assert.True(fast > 0.4f * d.TopSpeed, $"only {fast} of {d.TopSpeed}");
+
+        sim.Vehicles.DriveTo(ship.Id, ship.Position with { Y = SimWorld.Ground } - Vector3.UnitZ * Far);
+        sim.Run(2);
+        float now = Vector3.Dot(ship.Velocity, Vector3.Normalize(nose));
+        float slowed = (fast - now) / (2 * sim.World.TickSeconds);
+        float expected = (gas.Astern * d.Flight.Push(d.Power.Watts, fast) + d.Drag * fast * fast) / ship.Mass;
+        Assert.True(ship.Flight!.Thrust < -0.99f * gas.Astern, $"its propeller at {ship.Flight.Thrust}");
+        Assert.Equal(expected, slowed, expected * 0.2f);
+    }
 }

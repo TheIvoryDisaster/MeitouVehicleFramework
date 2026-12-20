@@ -26,15 +26,19 @@ sealed class VehicleDisplay(ModContext mod, IReadOnlyList<Func<BlastEffect, bool
     /// The running engines' speed and load, which the drawing's exhaust and the engine sounds follow.
     /// </summary>
     readonly EngineRevs _revs = new();
-    VehicleDrawing Drawing => field ??= new VehicleDrawing(mod, _revs);
-    VehicleEngineAudio Engines => field ??= new VehicleEngineAudio(mod, _revs);
+    /// <summary>
+    /// The vehicles as last drawn, which what is shown, heard and picked at them goes by.
+    /// </summary>
+    readonly DrawnPoses _poses = new();
+    VehicleDrawing Drawing => field ??= new VehicleDrawing(mod, _revs, _poses);
+    VehicleEngineAudio Engines => field ??= new VehicleEngineAudio(mod, _revs, _poses);
     VehicleRotorAudio Rotors => field ??= new VehicleRotorAudio(mod);
-    VehicleHornAudio Horns => field ??= new VehicleHornAudio(mod);
-    BlastEffects Blasts => field ??= new BlastEffects(mod, blastEffects);
-    WeaponEffects Shots => field ??= new WeaponEffects(mod);
-    VehicleSpinAudio Spins => field ??= new VehicleSpinAudio(mod);
-    VehicleMechanismAudio Mechanisms => field ??= new VehicleMechanismAudio(mod);
-    ShellDrawing Shells => field ??= new ShellDrawing(mod);
+    VehicleHornAudio Horns => field ??= new VehicleHornAudio(mod, _poses);
+    BlastEffects Blasts => field ??= new BlastEffects(mod, blastEffects, _poses);
+    WeaponEffects Shots => field ??= new WeaponEffects(mod, _poses);
+    VehicleSpinAudio Spins => field ??= new VehicleSpinAudio(mod, _poses);
+    VehicleMechanismAudio Mechanisms => field ??= new VehicleMechanismAudio(mod, _poses);
+    ShellDrawing Shells => field ??= new ShellDrawing(mod, _poses);
     StepSounds Steps => field ??= new StepSounds(mod);
     TyreTracks Tracks { get; } = new();
     readonly VehicleNav _nav = new(mod);
@@ -48,8 +52,8 @@ sealed class VehicleDisplay(ModContext mod, IReadOnlyList<Func<BlastEffect, bool
     internal void Register()
     {
         mod.AddFrame(Frame);
-        mod.AddWorldObjects(VehiclePicks.Pick);
-        mod.AddWorldPress(context => VehiclePicks.DeckPress(context, mod.Interface));
+        mod.AddWorldObjects(context => VehiclePicks.Pick(context, _poses));
+        mod.AddWorldPress(context => VehiclePicks.DeckPress(context, mod.Interface, _poses));
         var menus = new VehicleMenus(mod, this, _revs);
         mod.AddObjectPanels(menus.Panel);
         mod.AddUi(menus);
@@ -126,7 +130,8 @@ sealed class VehicleDisplay(ModContext mod, IReadOnlyList<Func<BlastEffect, bool
     {
         Shown = frame.Snapshot;
         _frames++;
-        _revs.Update(frame);
+        // The revs follow the screws as drawn in the last frame.
+        _revs.Update(frame, _poses);
         Drawing.Draw(frame);
         Engines.Update(frame);
         Rotors.Update(frame);

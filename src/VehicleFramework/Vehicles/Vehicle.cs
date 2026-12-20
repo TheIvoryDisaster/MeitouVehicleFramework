@@ -298,6 +298,10 @@ internal sealed class Vehicle(VehicleId id, VehicleDefinition definition, BodyHa
     /// </summary>
     internal CrashState Crash { get; } = new();
     /// <summary>
+    /// A hull's room round it as last looked at (<see cref="HullRoom"/>): for the display only, not saved or hashed.
+    /// </summary>
+    internal float Room = float.PositiveInfinity;
+    /// <summary>
     /// Its ramp's plate in the physics scene and the size it was made for (null: not made yet).
     /// </summary>
     internal (BodyHandle Body, Vector3 Size)? Plate;

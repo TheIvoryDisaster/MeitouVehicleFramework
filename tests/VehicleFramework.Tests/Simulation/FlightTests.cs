@@ -48,4 +48,65 @@ public class FlightTests
         Assert.Null(heli.Route.Goal);
         Assert.Equal(FlightPhase.Parked, heli.Flight?.Phase);
     }
+
+    /// <summary>
+    /// How far <paramref name="heli"/>'s body leans back against the way it flies (radians; negative: forward).
+    /// </summary>
+    static float PitchedBack(Vehicle heli)
+    {
+        var flat = heli.Velocity with { Y = 0 };
+        if (flat.LengthSquared() < 1) return 0;
+
+        return -MathF.Asin(Math.Clamp(Vector3.Dot(Vector3.Transform(Vector3.UnitY, heli.Rotation), Vector3.Normalize(flat)), -1, 1));
+    }
+
+    /// <summary>
+    /// Its full lean's pull over the ground (units per second squared): what pitching back to its tilt brakes it with.
+    /// </summary>
+    static float FullLean(Vehicle heli) => VehiclePhysics.Gravity * MathF.Tan(heli.Definition.Flight!.MaxTilt);
+
+    [Fact]
+    public void AHelicopterBrakesForItsGoalPitchedBackNearItsTiltAndStopsThere()
+    {
+        var (sim, heli) = SentOff(TestVehicles.Heli);
+        using var _ = sim;
+        var goal = new Vector3(0, SimWorld.Ground, 2000);
+        float fastest = 0, past = float.MinValue, from = float.NaN, to = float.NaN;
+        for (int tick = 0; tick < 40 / sim.World.TickSeconds && heli.Flight!.Phase != FlightPhase.Hover; tick++)
+        {
+            sim.Run(1);
+            fastest = MathF.Max(fastest, heli.GroundSpeed);
+            past = MathF.Max(past, heli.Position.Z - goal.Z);
+            if (float.IsNaN(from) && fastest > 0.9f * heli.Definition.TopSpeed && heli.GroundSpeed < 0.9f * fastest) from = heli.Position.Z;
+            if (!float.IsNaN(from) && float.IsNaN(to) && heli.GroundSpeed < 40) to = heli.Position.Z;
+        }
+
+        Assert.Equal(FlightPhase.Hover, heli.Flight!.Phase);
+        Assert.False(float.IsNaN(to), $"never braked from {fastest}");
+        // Braked harder than at 70% of its lean on average: at half its lean it bled its speed off over half as far again.
+        float most = (MathF.Pow(0.9f * fastest, 2) - 40 * 40) / (2 * 0.7f * FullLean(heli));
+        Assert.True(to - from < most, $"braked from {0.9f * fastest} over {to - from}, more than {most}");
+        Assert.True(past < 30, $"went {past} past its goal");
+    }
+
+    [Fact]
+    public void AHelicopterAtSpeedSentBackPitchesBackToItsTiltAtOnceAndFliesBack()
+    {
+        var (sim, heli) = SentOff(TestVehicles.Heli);
+        using var _ = sim;
+        for (int second = 0; second < 30 && heli.GroundSpeed < 0.9f * heli.Definition.TopSpeed; second++) sim.RunSeconds(1);
+        Assert.True(heli.GroundSpeed >= 0.9f * heli.Definition.TopSpeed, $"only at {heli.GroundSpeed}");
+
+        sim.Vehicles.DriveTo(heli.Id, heli.Position with { Y = SimWorld.Ground } - Vector3.UnitZ * 2000);
+        float back = 0;
+        for (int tick = 0; tick < 1 / sim.World.TickSeconds; tick++)
+        {
+            sim.Run(1);
+            back = MathF.Max(back, PitchedBack(heli));
+        }
+
+        Assert.True(back > 0.85f * heli.Definition.Flight!.MaxTilt, $"pitched back only {back}");
+        sim.RunSeconds(8);
+        Assert.True(heli.Velocity.Z < -0.5f * heli.Definition.TopSpeed, $"flies at {heli.Velocity}");
+    }
 }

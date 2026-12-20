@@ -1728,9 +1728,22 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     {
         var list = new VehicleSnapshot[_vehicles.Count];
         bool night = Night(_world);
-        for (int i = 0; i < list.Length; i++) list[i] = SnapshotOf(_world, _vehicles[i]) with { Night = night };
+        for (int i = 0; i < list.Length; i++)
+        {
+            Look(_vehicles[i]);
+            list[i] = SnapshotOf(_world, _vehicles[i]) with { Night = night };
+        }
 
         return list;
+    }
+
+    /// <summary>
+    /// A hull's room round it, looked at again every <see cref="HullRoom.Every"/> ticks (display only).
+    /// </summary>
+    void Look(Vehicle v)
+    {
+        if (v.Definition.Medium != VehicleMedium.Water || v.Destroyed) v.Room = float.PositiveInfinity;
+        else if (_physics is { } physics && ((_world?.Tick ?? 0) + v.Id.Value) % HullRoom.Every == 0) v.Room = HullRoom.Of(physics, v);
     }
 
     /// <summary>
@@ -1786,6 +1799,8 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             Broken = v.Broken,
             Destroyed = v.Destroyed,
             Stranded = world is { } sea && Stranded(sea, v),
+            Room = v.Room,
+            Boarding = Orders.Boards(v.Id),
             Recoverable = world is { } here && Recoverable(here, v),
             Rises = v.Walk is { Fallen: true, Rises: true },
             Down = v.Down,
@@ -1814,7 +1829,8 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             FuelRate = v.FuelRate,
             Dry = v.Dry,
             Refuelable = VehicleRefuels.Refuelable(v),
-            Throttle = v.Input.Throttle,
+            // A hull's brake is its screw turned against its way: heard and drawn as its throttle.
+            Throttle = v.Definition.Medium == VehicleMedium.Water ? HullDynamics.Screw(v) : v.Input.Throttle,
             Brake = v.Input.Brake,
             Steer = Steered(v),
             HornTick = v.HornTick,

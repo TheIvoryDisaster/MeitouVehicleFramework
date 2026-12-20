@@ -8,7 +8,7 @@ namespace VehicleFramework.Display;
 /// <summary>
 /// What the game shows of a component's item: its name and description in the player's language (the engine doesn't translate a
 /// record a mod adds, so they go through the component's own <see cref="ComponentDefinition.Translate"/>), and in its tooltip what
-/// it is (<see cref="Figures"/>) and the vehicles whose slots take it (<see cref="SlotDefinition.Takes"/>), of every mod, in the order they were registered; in a fuel
+/// it is (<see cref="Figures"/>), the ammunition its weapons use (<see cref="Ammo"/>, by the items' names as shown) and the vehicles whose slots take it (<see cref="SlotDefinition.Takes"/>), of every mod, in the order they were registered; in a fuel
 /// item's and a tank's tooltip the litres a charge holds (the game's own Charges row and bar show how much is in it). Host thread; it only reads the registered definitions.
 /// </summary>
 sealed class ComponentTexts(VehicleFrameworkMod framework) : IUiExtension
@@ -44,9 +44,21 @@ sealed class ComponentTexts(VehicleFrameworkMod framework) : IUiExtension
         if (!_takers.TryGetValue(component.Id, out var takers)) _takers[component.Id] = takers = Takers(component);
         // Marked and closed like the game's own rows ("-Weight:").
         float holds = component.Fuel + component.FuelCargo;
+        string[] ammo = [.. Ammo(component).Select(framework.ItemName).Distinct()];
         return [.. Figures(component).Select(f => new UiItemTooltipLine($"-{f.Label}:", f.Value)), .. holds > 0 ? [FuelLine(holds, holds)] : Array.Empty<UiItemTooltipLine>(),
+            .. ammo.Length == 0 ? [] : Rows("-" + Texts.Tr("Ammo:"), ammo).Select(row => new UiItemTooltipLine(row)),
             .. takers.Length == 0 ? [] : Rows("-" + Texts.Tr("Fits:"), takers).Select(row => new UiItemTooltipLine(row))];
     }
+
+    /// <summary>
+    /// The items <paramref name="component"/>'s weapons use (<see cref="WeaponDefinition.Ammo"/>): its own weapon's and those built into its
+    /// stations, each once, in that order. None for a part that only has mounts: what it uses is the installed weapons'.
+    /// </summary>
+    internal static IReadOnlyList<string> Ammo(ComponentDefinition component) =>
+    [
+        .. new[] { component.Weapon }.Concat(component.Weapons.SelectMany(s => s.Places).Select(p => p.Weapon)).OfType<WeaponDefinition>()
+            .SelectMany(w => w.Ammo).Distinct(StringComparer.Ordinal),
+    ];
 
     /// <summary>
     /// A fuel item's row: the litres a charge holds, a full unit holding <paramref name="litres"/> in <paramref name="charges"/> (its record's);

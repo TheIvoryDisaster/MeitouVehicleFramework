@@ -11,7 +11,7 @@ namespace VehicleFramework.Audio;
 /// <see cref="MaxEngines"/> nearest to the ears within its reach, its speed and load the running engine's (<see cref="EngineRevs"/>). It
 /// starts and stops with a short fade. Display only, by the frame (<see cref="ModContext.Streams"/>).
 /// </summary>
-sealed class VehicleEngineAudio(ModContext mod, EngineRevs revs)
+sealed class VehicleEngineAudio(ModContext mod, EngineRevs revs, DrawnPoses poses)
 {
     const int Rate = 48000;
     const int MaxEngines = 6;
@@ -78,7 +78,7 @@ sealed class VehicleEngineAudio(ModContext mod, EngineRevs revs)
         {
             if (v.Definition.EngineSound is not { } engine || revs.Of(v.Id) is null) continue;
 
-            float d2 = mod.Streams.HeardDistanceSquared(v.Position);
+            float d2 = mod.Streams.HeardDistanceSquared(poses.Moved(v.Id, v.Position));
             float radius = engine.Reach * RadiusMargin;
             if (d2 <= radius * radius) _wanted.Add((v, d2 / (radius * radius)));
         }
@@ -116,12 +116,12 @@ sealed class VehicleEngineAudio(ModContext mod, EngineRevs revs)
                 ? make(Rate)
                 : new SynthVoice(new EngineSynth(Rate, engine.Tone ?? EngineTone.For(engine.Kind), engine.IdleRpm, engine.MaxRpm, engine.Turbo)),
                 $"the engine sound of {v.Definition.Id}");
-            if (mod.Streams.Play(voice, Rate, v.Position, engine.VolumeDb, engine.Reach) is not { } stream) return;
+            if (mod.Streams.Play(voice, Rate, poses.Moved(v.Id, v.Position), engine.VolumeDb, engine.Reach) is not { } stream) return;
 
             _running[v.Id] = r = new Running(stream, voice, engine);
         }
 
-        mod.Streams.Move(r.Stream, v.Position);
+        mod.Streams.Move(r.Stream, poses.Moved(v.Id, v.Position));
         r.Voice.Set(voice => (voice.Rpm, voice.Load) = (running.Rpm, running.Load));
         r.Voice.Report(mod);
     }

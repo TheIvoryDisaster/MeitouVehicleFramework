@@ -306,6 +306,9 @@ msgstr "{1} x ({2} x {3}), {4} objets"
 msgid "Fits:"
 msgstr "Va sur :"
 
+msgid "Ammo:"
+msgstr "Munitions :"
+
 msgid "That component doesn't fit this slot."
 msgstr "Ce composant ne va pas dans cet emplacement."
 

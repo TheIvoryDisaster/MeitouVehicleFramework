@@ -306,6 +306,9 @@ msgstr "{1} x ({2} x {3})，{4} 件物品"
 msgid "Fits:"
 msgstr "适用于："
 
+msgid "Ammo:"
+msgstr "弹药："
+
 msgid "That component doesn't fit this slot."
 msgstr "该部件不适合这个槽位。"
 

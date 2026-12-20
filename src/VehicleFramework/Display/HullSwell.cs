@@ -14,6 +14,9 @@ namespace VehicleFramework.Display;
 /// down harder than gravity, so a light hull leaves a crest it was thrown off and falls back. The water damps a heavy hull's motion
 /// and hardly a light one's (<see cref="LightDamping"/>), which bounces and rocks on after each wave. Whoever is on the hull is drawn moved
 /// with it (<see cref="ModContext.SetCarrierMotion"/>). A hull with its ramp down lies still: what stands on its open deck is in the world.
+/// It takes the waves only as far as it has room for them (<see cref="VehicleSnapshot.Room"/>: the shore, a pier, another hull) and not at all
+/// standing while it is boarded, eased in and out, so its drawn motion does not pass through what it lies against nor shake whoever steps on.
+/// How deep its drawn stern is in the drawn water tells how much of its screw pushes (<see cref="Immersed"/>; the sound and the wake go by it).
 /// </summary>
 sealed class HullSwell(ModContext mod)
 {
@@ -64,32 +67,104 @@ sealed class HullSwell(ModContext mod)
     readonly Dictionary<VehicleId, Ride> _rides = [];
 
     /// <summary>
-    /// The pose a vehicle is drawn at after <paramref name="seconds"/> of game time: a hull afloat rides the waves, any other is as it was.
+    /// How fast a hull's share of the waves follows where it lies (per second), and the speed (units/s) under which a hull being boarded lies
+    /// still.
     /// </summary>
-    internal (Vector3 Position, Quaternion Rotation) Pose(VehicleSnapshot v, Vector3 position, Quaternion rotation, float seconds)
+    const float ShareRate = 0.5f, BoardStill = VehicleExits.ExitSpeed;
+    /// <summary>
+    /// The room (<see cref="VehicleSnapshot.Room"/>) under which a hull lies still, as a share of the room it takes the waves fully in
+    /// (<see cref="HullRoom.Open"/>).
+    /// </summary>
+    const float CalmShare = 0.2f;
+    /// <summary>
+    /// How deep the drawn stern's bottom must be in the drawn water for its screw to push fully, as a share of its draft, and the least (units).
+    /// </summary>
+    const float ScrewShare = 0.5f, MinScrew = 0.5f;
+
+    /// <summary>
+    /// Each hull's share of the waves now (0: it lies still, 1: it takes them fully).
+    /// </summary>
+    readonly Dictionary<VehicleId, float> _shares = [];
+
+    /// <summary>
+    /// The pose a vehicle is drawn at after <paramref name="seconds"/> of game time: a hull afloat rides the waves, any other is as it was; its
+    /// motion off its simulated pose, and how much of its screw is in the water.
+    /// </summary>
+    internal (Vector3 Position, Quaternion Rotation, HullMotion Motion, float Screw) Pose(VehicleSnapshot v, Vector3 position, Quaternion rotation,
+        float seconds)
     {
         bool known = _rides.TryGetValue(v.Id, out var ride);
         bool afloat = !v.Destroyed && v.Definition.Medium == VehicleMedium.Water && position.Y - v.Definition.Size.Y / 2 < WorldWater.Height + Clear;
-        if (!afloat && !known) return (position, rotation);
+        if (!afloat && !known) return (position, rotation, HullMotion.None, 1);
 
-        // Out of the waves (lifted out, wrecked, its ramp down) it comes to rest rather than snapping back: flat water under it.
-        var (surface, pitch, roll) = afloat && v.RampLowered <= 0 ? Water(v.Definition, position, rotation) : default;
+        float share = afloat ? Share(v, seconds) : 0;
+        // Out of the waves (lifted out, wrecked, its ramp down, lying close to something) it comes to rest rather than snapping back: flat
+        // water under it.
+        var (surface, pitch, roll) = afloat && v.RampLowered <= 0 && share > 0 ? Water(v.Definition, position, rotation) : default;
+        if (share < 1) (surface, pitch, roll) = (surface * share, pitch * share, roll * share);
         bool flat = surface == 0 && pitch == 0 && roll == 0;
-        if (!known && flat) return (position, rotation);
+        if (!known && flat) return (position, rotation, HullMotion.None, 1);
 
         ride = known && seconds <= Gap ? Moved(ride, v.Definition, v.Load, v.Speed, surface, pitch, roll, seconds) : new Ride(surface, 0, pitch, 0, roll, 0, surface);
         if (flat && AtRest(ride))
         {
             _rides.Remove(v.Id);
-            return (position, rotation);
+            return (position, rotation, HullMotion.None, 1);
         }
 
         _rides[v.Id] = ride;
         var tilt = Quaternion.CreateFromAxisAngle(Vector3.UnitX, ride.Pitch) * Quaternion.CreateFromAxisAngle(Vector3.UnitZ, ride.Roll);
-        var lift = new Vector3(0, ride.Heave, 0);
-        mod.SetCarrierMotion(v.Id.Carrier, position, lift, rotation * tilt * Quaternion.Conjugate(rotation));
-        return (position + lift, rotation * tilt);
+        var motion = new HullMotion(position, new Vector3(0, ride.Heave, 0), rotation * tilt * Quaternion.Conjugate(rotation));
+        mod.SetCarrierMotion(v.Id.Carrier, motion.Pivot, motion.Offset, motion.Turn);
+        var drawn = rotation * tilt;
+        return (motion.Moved(position), drawn, motion, afloat ? Screw(v, motion.Moved(position), drawn) : 1);
     }
+
+    /// <summary>
+    /// The hull's share of the waves after <paramref name="seconds"/>: following where it lies at <see cref="ShareRate"/>, at once for one first seen.
+    /// </summary>
+    float Share(VehicleSnapshot v, float seconds)
+    {
+        float wanted = Openness(v.Room, HullRoom.Open(v.Definition), v.Boarding && MathF.Abs(v.Speed) < BoardStill);
+        float share = _shares.TryGetValue(v.Id, out float was) && seconds <= Gap ? was + Math.Clamp(wanted - was, -ShareRate * seconds, ShareRate * seconds) : wanted;
+        _shares[v.Id] = share;
+        return share;
+    }
+
+    /// <summary>
+    /// The share of the waves a hull with <paramref name="room"/> round it takes, of the <paramref name="open"/> room it takes them fully in:
+    /// none close to something (<see cref="CalmShare"/> of it or less) or <paramref name="boarded"/> standing, all in open water, eased between.
+    /// </summary>
+    internal static float Openness(float room, float open, bool boarded)
+    {
+        if (boarded) return 0;
+        if (!(room < open)) return 1;
+
+        float x = Math.Clamp((room / open - CalmShare) / (1 - CalmShare), 0, 1);
+        return x * x * (3 - 2 * x);
+    }
+
+    /// <summary>
+    /// How much of the hull's screw is in the drawn water, drawn at <paramref name="position"/> and <paramref name="rotation"/>: by how deep its
+    /// stern's bottom is in it (<see cref="Immersed"/>).
+    /// </summary>
+    float Screw(VehicleSnapshot v, Vector3 position, Quaternion rotation)
+    {
+        var d = v.Definition;
+        var stern = position + Vector3.Transform(new Vector3(0, -d.Size.Y / 2, -d.Size.Z / 2), rotation);
+        return Immersed(mod.WaterSurface(stern) - stern.Y, Draft(d, v.Load));
+    }
+
+    /// <summary>
+    /// How much of a screw under a stern <paramref name="depth"/> units deep in the water pushes, for a hull of <paramref name="draft"/>: all of it
+    /// from <see cref="ScrewShare"/> of the draft down, none out of the water, in a straight line between.
+    /// </summary>
+    internal static float Immersed(float depth, float draft) => Math.Clamp(depth / MathF.Max(MinScrew, ScrewShare * draft), 0, 1);
+
+    /// <summary>
+    /// How deep a hull of <paramref name="d"/> carrying <paramref name="load"/> kilograms floats (units).
+    /// </summary>
+    static float Draft(VehicleDefinition d, float load) => MathF.Max((d.Hull ?? new WaterHull()).Draft * (d.Mass + load) / MathF.Max(d.DesignMass, 1), MinDraft);
 
     /// <summary>
     /// The water under the hull: the mean lift of the surface over the water's level under nine points of its bottom, and the tilts
@@ -138,7 +213,7 @@ sealed class HullSwell(ModContext mod)
     {
         if (seconds <= 0) return r;
 
-        float draft = MathF.Max((d.Hull ?? new WaterHull()).Draft * (d.Mass + load) / MathF.Max(d.DesignMass, 1), MinDraft);
+        float draft = Draft(d, load);
         float froude = speed * speed / (VehiclePhysics.Gravity * MathF.Max(d.Size.Z, 1));
         float rate = MathF.Min(MathF.Sqrt(VehiclePhysics.Gravity / draft * (1 + Planing * froude)), MaxRate), rising = (surface - r.Surface) / seconds;
         float held = VehiclePhysics.Gravity / (rate * rate), tilting = MathF.Min(rate, MaxTiltRate);
@@ -182,8 +257,7 @@ sealed class HullSwell(ModContext mod)
 
     internal void Forget(IReadOnlyList<VehicleSnapshot> now)
     {
-        if (_rides.Count == 0) return;
-
         foreach (var id in _rides.Keys.Where(id => !now.Any(v => v.Id == id)).ToArray()) _rides.Remove(id);
+        foreach (var id in _shares.Keys.Where(id => !now.Any(v => v.Id == id)).ToArray()) _shares.Remove(id);
     }
 }

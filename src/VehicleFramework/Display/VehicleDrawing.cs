@@ -14,7 +14,7 @@ namespace VehicleFramework.Display;
 /// (<see cref="WreckEffects"/>); dust kicked where a driven wheel spins or pulls away (<see cref="ModContext.GroundEffect"/>); the lit vehicles'
 /// lamps (<see cref="ModMeshes.Lamps"/>), their glass glowing at night. Display only.
 /// </summary>
-sealed class VehicleDrawing(ModContext mod, EngineRevs revs)
+sealed class VehicleDrawing(ModContext mod, EngineRevs revs, DrawnPoses poses)
 {
     /// <summary>
     /// Half a turn about up: a mirrored wheel's mesh faces out.
@@ -114,22 +114,26 @@ sealed class VehicleDrawing(ModContext mod, EngineRevs revs)
         _seconds = (float)(frame.Seconds * frame.Speed);
         _lamps.Clear();
         _recoil.Step(now, _seconds);
+        poses.NewFrame();
         foreach (var v in now)
         {
             var (position, rotation) = Pose(v, _before.GetValueOrDefault(v.Id), frame.Alpha);
+            var drawn = poses.Of(v.Id)!.Value;
             Kick(frame, v, clock);
             Wash(frame, v, position, clock);
             Meshes(v);
             _cargo.Draw(frame.Snapshot, v, position, rotation);
-            _weapons.Draw(v, _before.GetValueOrDefault(v.Id), frame.Alpha, position, rotation, _seconds, _recoil);
+            _weapons.Draw(v, _before.GetValueOrDefault(v.Id), frame.Alpha, position, rotation, _simulated, _seconds, _recoil, poses);
             _wrecks.Burn(v, position, rotation);
             // A wreck only burns: no exhaust, wake, foam or lamps (a sinking hull's foam rows showed through the water).
             if (v.Destroyed) continue;
 
+            // Afloat as the simulation has it; in the drawn water as far as its stern is (a hull thrown off a crest leaves no wake).
+            bool afloat = WakeEffects.Afloat(v, _simulated.Position);
             _exhaust.Offer(v, position, rotation, frame.CameraEye);
-            _wakes.Offer(v, position, rotation, frame.CameraEye);
-            _surf.Offer(v, position, rotation, frame.CameraEye, _swell);
-            _bow.Offer(v, position, rotation, frame.CameraEye);
+            if (afloat) _wakes.Offer(v, position, rotation, frame.CameraEye, drawn.Screw);
+            if (afloat) _surf.Offer(v, position, rotation, frame.CameraEye, _swell);
+            if (afloat) _bow.Offer(v, position, rotation, frame.CameraEye, drawn.Screw);
             Lamps(v, position, rotation);
         }
         mod.Meshes.Lamps(_lamps);
@@ -140,6 +144,7 @@ sealed class VehicleDrawing(ModContext mod, EngineRevs revs)
 
         Forget(now);
         _swell.Forget(now);
+        poses.Forget(now);
         _wrecks.Forget(now);
     }
 
@@ -151,10 +156,13 @@ sealed class VehicleDrawing(ModContext mod, EngineRevs revs)
         _pieces.Clear();
         var position = before is null ? now.Position : Interp.Lerp(before.Position, now.Position, alpha);
         var rotation = before is null ? now.Rotation : Quaternion.Slerp(before.Rotation, now.Rotation, alpha);
+        _simulated = (position, rotation);
         // Its weapons' recoil moves the drawn body only: the legs' feet stay where they stand.
         var (pushed, tipped) = _recoil.Body(now.Id);
         (position, rotation) = (position + Vector3.Transform(pushed, rotation), rotation * tipped);
-        (position, rotation) = _swell.Pose(now, position, rotation, _seconds);
+        var swell = _swell.Pose(now, position, rotation, _seconds);
+        (position, rotation) = (swell.Position, swell.Rotation);
+        poses.Set(now.Id, new DrawnPose(position, rotation, swell.Motion, swell.Screw));
         var definition = now.Definition;
         // A wreck is bare: its components, rotors and wheels are gone (BlastDebris throws them). They stay in its list, shrunk to
         // nothing: the engine makes a key's meshes again when its list changes, and what is made again fades in, the whole hull with it.
@@ -299,6 +307,10 @@ sealed class VehicleDrawing(ModContext mod, EngineRevs revs)
     /// The game seconds of this frame.
     /// </summary>
     float _seconds;
+    /// <summary>
+    /// The vehicle being drawn as the simulation has it, between the last two snapshots.
+    /// </summary>
+    (Vector3 Position, Quaternion Rotation) _simulated;
     /// <summary>
     /// How far each drawn rotor has turned (radians), by vehicle and rotor.
     /// </summary>

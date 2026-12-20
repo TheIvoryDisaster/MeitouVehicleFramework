@@ -42,6 +42,13 @@ public static class TopSpeeds
         return speed >= Least ? speed : 0;
     }
 
+    /// <summary>
+    /// The top speed of a hull going astern (units per second): its push there is <see cref="WaterHull.Astern"/> of its push ahead,
+    /// against the same drag, so its top speed times the cube root of that share. Any other vehicle's is its <see cref="VehicleDefinition.TopSpeed"/>.
+    /// </summary>
+    public static float Astern(VehicleDefinition d) =>
+        d.Medium == VehicleMedium.Water ? d.TopSpeed * MathF.Cbrt((d.Hull ?? new WaterHull()).Astern) : d.TopSpeed;
+
     static float Engine(VehicleDefinition d)
     {
         float watts = d.Power.Watts, laden = d.DesignMass;

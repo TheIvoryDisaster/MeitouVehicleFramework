@@ -306,6 +306,9 @@ msgstr "{1} x ({2} x {3}), предметов: {4}"
 msgid "Fits:"
 msgstr "Подходит для:"
 
+msgid "Ammo:"
+msgstr "Боеприпасы:"
+
 msgid "That component doesn't fit this slot."
 msgstr "Этот компонент не подходит к этому слоту."
 

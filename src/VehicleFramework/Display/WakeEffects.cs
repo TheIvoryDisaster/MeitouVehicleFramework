@@ -47,7 +47,7 @@ sealed class WakeEffects(ModContext mod)
     /// </summary>
     const float BowInset = 0.3f;
 
-    readonly List<(VehicleSnapshot Vehicle, Vector3 Position, Quaternion Rotation, float Distance)> _offered = [];
+    readonly List<(VehicleSnapshot Vehicle, Vector3 Position, Quaternion Rotation, float Wet, float Distance)> _offered = [];
     /// <summary>
     /// The system each hull keeps at each end ("trail", "bow").
     /// </summary>
@@ -66,17 +66,21 @@ sealed class WakeEffects(ModContext mod)
 
     /// <summary>
     /// Whether <paramref name="v"/> is a hull in the water: a water vehicle whose body box's bottom is under the water level at
-    /// <paramref name="position"/>.
+    /// <paramref name="position"/> (its simulated one: drawn on the waves, a crest lifts it over the level).
     /// </summary>
     internal static bool Afloat(VehicleSnapshot v, Vector3 position) =>
         v.Definition.Medium == VehicleMedium.Water && position.Y - v.Definition.Size.Y / 2 < WorldWater.Height;
 
-    internal void Offer(VehicleSnapshot v, Vector3 position, Quaternion rotation, Vector3 camera)
+    /// <summary>
+    /// Offers a hull afloat whose stern is <paramref name="wet"/> in the drawn water (<see cref="HullSwell"/>): none leaves no foam, and its
+    /// laid foam is as thin as the share.
+    /// </summary>
+    internal void Offer(VehicleSnapshot v, Vector3 position, Quaternion rotation, Vector3 camera, float wet)
     {
-        if (MathF.Abs(v.Speed) < TrailFrom || !Afloat(v, position)) return;
+        if (MathF.Abs(v.Speed) < TrailFrom || wet <= 0) return;
 
         float d2 = Vector3.DistanceSquared(position, camera);
-        if (d2 <= Reach * Reach) _offered.Add((v, position, rotation, d2));
+        if (d2 <= Reach * Reach) _offered.Add((v, position, rotation, wet, d2));
     }
 
     /// <summary>
@@ -88,7 +92,7 @@ sealed class WakeEffects(ModContext mod)
         if (_offered.Count > 0 && Available())
         {
             _offered.Sort((a, b) => a.Distance.CompareTo(b.Distance));
-            for (int i = 0; i < _offered.Count && i < MaxVehicles; i++) Foam(_offered[i].Vehicle, _offered[i].Position, _offered[i].Rotation);
+            for (int i = 0; i < _offered.Count && i < MaxVehicles; i++) Foam(_offered[i].Vehicle, _offered[i].Position, _offered[i].Rotation, _offered[i].Wet);
         }
 
         _offered.Clear();
@@ -117,11 +121,11 @@ sealed class WakeEffects(ModContext mod)
         return false;
     }
 
-    void Foam(VehicleSnapshot v, Vector3 position, Quaternion rotation)
+    void Foam(VehicleSnapshot v, Vector3 position, Quaternion rotation, float wet)
     {
         var d = v.Definition;
         float speed = MathF.Abs(v.Speed), way = MathF.Sign(v.Speed), beam = d.Size.X, half = d.Size.Z / 2;
-        if (Laid(v.Id, position, rotation, beam, half, way, MathF.Min(1, speed / MathF.Max(d.TopSpeed, 1)), speed >= BowFrom)) return;
+        if (Laid(v.Id, position, rotation, beam, half, way, MathF.Min(1, speed / MathF.Max(d.TopSpeed, 1)), speed >= BowFrom, wet)) return;
 
         float size = beam / DrawnBeam * (RestSize + SpeedSize * MathF.Min(1, speed / MathF.Max(d.TopSpeed, 1)));
         int rate = Rate(speed / (Spacing * PatchWidth * beam));
@@ -136,18 +140,18 @@ sealed class WakeEffects(ModContext mod)
     /// patch across the bow, both thicker the nearer the hull is to its top speed (<paramref name="share"/>). False where the water
     /// takes none (the particles do it then).
     /// </summary>
-    bool Laid(VehicleId id, Vector3 position, Quaternion rotation, float beam, float half, float way, float share, bool bow)
+    bool Laid(VehicleId id, Vector3 position, Quaternion rotation, float beam, float half, float way, float share, bool bow, float wet)
     {
         var stern = Surface(position, rotation, -way * (half - SternInset * beam));
         var from = _sterns.TryGetValue(id, out var last) && Vector3.Distance(last, stern) < half ? last : stern;
         _sterns[id] = stern;
-        if (!mod.LayWaterFoam(from, stern, MathF.Max(TrailWidth * beam, MinFoamRadius), TrailFoam + (TopFoam - TrailFoam) * share)) return false;
+        if (!mod.LayWaterFoam(from, stern, MathF.Max(TrailWidth * beam, MinFoamRadius), wet * (TrailFoam + (TopFoam - TrailFoam) * share))) return false;
 
         if (!bow) return true;
 
         var nose = Surface(position, rotation, way * (half - BowInset * beam));
         var across = Vector3.Transform(new Vector3(BowWidth * beam, 0, 0), rotation);
-        mod.LayWaterFoam(nose - across, nose + across, MathF.Max(BowWidth * beam, MinFoamRadius), BowFoam * share);
+        mod.LayWaterFoam(nose - across, nose + across, MathF.Max(BowWidth * beam, MinFoamRadius), wet * BowFoam * share);
         return true;
     }
 

@@ -107,7 +107,7 @@ sealed class HullSurf(ModContext mod)
 
     internal void Offer(VehicleSnapshot v, Vector3 position, Quaternion rotation, Vector3 camera, HullSwell swell)
     {
-        if (v.RampLowered > 0 || !WakeEffects.Afloat(v, position) || !swell.Riding(v.Id)) return;
+        if (v.RampLowered > 0 || !swell.Riding(v.Id)) return;
 
         float d2 = Vector3.DistanceSquared(position, camera);
         if (d2 <= Reach * Reach) _offered.Add((v, position, rotation, swell.Line(v.Id, position), d2));

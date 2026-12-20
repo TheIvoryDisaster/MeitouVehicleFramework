@@ -306,6 +306,9 @@ msgstr "{1} x ({2} x {3}), 아이템 {4}개"
 msgid "Fits:"
 msgstr "장착 가능:"
 
+msgid "Ammo:"
+msgstr "탄약:"
+
 msgid "That component doesn't fit this slot."
 msgstr "그 부품은 이 슬롯에 맞지 않습니다."
 

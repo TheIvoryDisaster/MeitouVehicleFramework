@@ -61,7 +61,7 @@ internal static class VehicleFuel
     }
 
     /// <summary>
-    /// The power <paramref name="v"/>'s drive takes now (watts): the throttle's share of what it has (wheels, legs, a hull), an
+    /// The power <paramref name="v"/>'s drive takes now (watts): the throttle's share of what it has (wheels, legs; a hull's screw, braking too), an
     /// airship's push, a rotor's lift (its thrust grows as the power to the two thirds, so the power as the lift to the three halves;
     /// the lift is a share of what the rated power lifts).
     /// </summary>
@@ -69,6 +69,7 @@ internal static class VehicleFuel
     {
         ({ Gas: not null }, { } f) => MathF.Min(1, MathF.Abs(f.Thrust)) * v.Watts,
         (not null, { } f) => MathF.Pow(Math.Clamp(f.Lift, 0, 1), 1.5f) * v.Definition.Power.Watts,
+        _ when v.Definition.Medium == VehicleMedium.Water => MathF.Min(1, MathF.Abs(HullDynamics.Screw(v))) * v.Watts,
         _ => MathF.Min(1, MathF.Abs(v.Input.Throttle)) * v.Watts,
     };
 }

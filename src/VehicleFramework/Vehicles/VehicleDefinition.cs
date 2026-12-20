@@ -504,6 +504,11 @@ public sealed record WaterHull
     /// </summary>
     public float Wash { get; init; } = 0.5f;
     /// <summary>
+    /// The share of its drive's push the screw (or the paddles) gives astern: backing, and braking from way ahead, for which the screw
+    /// is turned astern at once (way astern is braked with the whole push). Its speed astern follows from it.
+    /// </summary>
+    public float Astern { get; init; } = 0.6f;
+    /// <summary>
     /// Its class, which gives it its place in a convoy.
     /// </summary>
     public HullClass Class { get; init; } = HullClass.Small;
@@ -1816,7 +1821,7 @@ public sealed record VehicleDefinition(string Id)
     public float TopSpeed { get; init; } = 160;
     /// <summary>
     /// The brakes' deceleration on firm ground (units per second squared, 0.8 g; the tyres' grip may hold less, as a car's brakes lock its wheels).
-    /// A water vehicle's: its screw astern, a boat's a tenth to a third of that.
+    /// A water vehicle's: the least its brake slows it (its engine stopped, nobody paddling); a screw turning astern brakes it harder by its power (<see cref="WaterHull.Astern"/>).
     /// </summary>
     public float Braking { get; init; } = 80;
     /// <summary>
@@ -2463,8 +2468,8 @@ public sealed record VehicleDefinition(string Id)
               && flight.MaxTilt is > 0 and < 1.2f && flight.TurnRate > 0 && flight.MaxClimb > 0 && flight.SinkRate > 0 && flight.TouchRate > 0
               && flight.SpoolSeconds > 0 && flight.SpotSlope > 0))
             return "A flight definition needs a positive rotor radius, efficiency (at most 1), heights, tilt (under 1.2 rad), turn rate, climb, sink and touch rates, spool time and spot slope.";
-        if (flight.Gas is { } gas && !(gas.Lift > 0 && gas.Spare > 0 && gas.Radius > 0 && gas.PropellerRadius > 0 && gas.LeakSink > 0 && gas.Keel > 0))
-            return "A gas lift needs a positive lift, spare lift, radius, propeller radius, leak sink and keel.";
+        if (flight.Gas is { } gas && !(gas.Lift > 0 && gas.Spare > 0 && gas.Radius > 0 && gas.PropellerRadius > 0 && gas.LeakSink > 0 && gas.Keel > 0 && gas.Astern is > 0 and <= 1))
+            return "A gas lift needs a positive lift, spare lift, radius, propeller radius, leak sink and keel, and a share astern over 0 and at most 1.";
         if (flight.Rotors.Any(r => string.IsNullOrWhiteSpace(r.Mesh) || !(r.Axis.LengthSquared() > 0) || !(r.Rpm > 0)))
             return "A drawn rotor needs a mesh, an axis and a positive speed.";
         if (flight.Sound is { } sound && !(sound.Blades >= 1 && sound.Rpm > 0 && sound.Reach > 0)) return "A rotor sound needs blades, a speed and a reach.";
@@ -2540,8 +2545,8 @@ public sealed record VehicleDefinition(string Id)
         if (Wheels.Count > 0) return "A water vehicle has no wheels.";
         if (Drivetrain is not null) return "A water vehicle has no drivetrain.";
         var hull = Hull ?? new WaterHull();
-        if (!(hull.Draft > 0 && hull.Draft < Size.Y) || !(hull.Drag > 0) || !(hull.SideDrag >= 1) || !(hull.TurnRate > 0))
-            return "The hull's draft must lie within the body's height, and its drag, side drag and turn rate must be positive.";
+        if (!(hull.Draft > 0 && hull.Draft < Size.Y) || !(hull.Drag > 0) || !(hull.SideDrag >= 1) || !(hull.TurnRate > 0) || hull.Astern is not (> 0 and <= 1))
+            return "The hull's draft must lie within the body's height, its drag, side drag and turn rate must be positive, and its share astern over 0 and at most 1.";
 
         return null;
     }
@@ -2731,6 +2736,11 @@ public sealed record GasLift(float Lift)
     /// The radius of the propeller that pushes it (units): a larger one pushes harder from rest with the same power.
     /// </summary>
     public float PropellerRadius { get; init; } = 12;
+    /// <summary>
+    /// The share of its propeller's push it has backwards: backing, and braking from way ahead, for which the propeller is turned
+    /// the other way at once (way backwards is braked with the whole push).
+    /// </summary>
+    public float Astern { get; init; } = 0.6f;
     /// <summary>
     /// How fast a broken one comes down as its gas leaks (units per second), all the way to the ground.
     /// </summary>
