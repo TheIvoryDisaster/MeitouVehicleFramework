@@ -6,8 +6,8 @@ using VehicleFramework.Vehicles;
 namespace VehicleFramework.Display;
 
 /// <summary>
-/// The open waves breaking on a hull (display only): for the hulls nearest the camera that ride the waves (<see cref="HullSwell"/>), the
-/// drawn water (<see cref="ModContext.WaterAt"/>) is read at points along the water line (<see cref="HullOutline"/>). A wave hits where the
+/// The open waves breaking on a hull (display only): for the hulls afloat nearest the camera, the drawn water (<see cref="ModContext.WaterAt"/>)
+/// is read at points along the water line (its draft's, <see cref="HullDynamics.Draft"/>; <see cref="HullOutline"/>). A wave hits where the
 /// water climbs the hull fast: a crest reaching it, the bow pitching down into the water. The climb is filtered over a fifth of a second (the
 /// surface's fine ripples, crossed at speed, made a frame's climb mostly noise); it weighs more where the hull drives into the water (the bow
 /// going ahead) and less on the side the waves come from behind (its lee: the hull's own rolling made the sheltered side throw as much).
@@ -105,12 +105,13 @@ sealed class HullSurf(ModContext mod)
     /// </summary>
     readonly List<(int Probe, float Share)> _thrown = [];
 
-    internal void Offer(VehicleSnapshot v, Vector3 position, Quaternion rotation, Vector3 camera, HullSwell swell)
+    internal void Offer(VehicleSnapshot v, Vector3 position, Quaternion rotation, Vector3 camera)
     {
-        if (v.RampLowered > 0 || !swell.Riding(v.Id)) return;
+        if (v.RampLowered > 0) return;
 
         float d2 = Vector3.DistanceSquared(position, camera);
-        if (d2 <= Reach * Reach) _offered.Add((v, position, rotation, swell.Line(v.Id, position), d2));
+        var d = v.Definition;
+        if (d2 <= Reach * Reach) _offered.Add((v, position, rotation, HullDynamics.Draft(d, d.Hull ?? new WaterHull(), d.Mass + v.Load) - d.Size.Y / 2, d2));
     }
 
     /// <summary>

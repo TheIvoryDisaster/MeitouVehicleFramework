@@ -81,6 +81,9 @@ msgstr "Багаж"
 msgid "The ramp can only be lowered when the vehicle stands still."
 msgstr "Трап можно опустить, только когда машина стоит."
 
+msgid "The sea is too rough to lower the ramp: find calmer water near the coast."
+msgstr "Море слишком бурное, чтобы опустить трап: найдите воду поспокойнее у берега."
+
 msgid "The ramp can't be raised until the vehicle is repaired."
 msgstr "Нельзя поднять трап, пока машина не отремонтирована."
 

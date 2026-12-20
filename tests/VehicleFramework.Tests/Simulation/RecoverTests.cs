@@ -60,13 +60,19 @@ public class RecoverTests
     }
 
     [Fact]
-    public void AWaterVehicleIsRecoverableWhenItTouchesTheGroundOrIsTiltedPastThirtyDegrees()
+    public void AWaterVehicleIsRecoverableWhenItTouchesTheGroundOrHasLainTiltedPastThirtyDegrees()
     {
         using var sim = new SimWorld(lakeBed: LakeBed);
         var boat = sim.Get(sim.Spawn(TestVehicles.Boat, FlatGround.LakeCentre.X, FlatGround.LakeCentre.Y));
         sim.RunSeconds(2);
         Assert.False(Recoverable(sim, boat));
 
+        // Rolling on the waves passes through such a tilt: only lying so for a while is capsized.
+        int capsized = (int)MathF.Ceiling(HullSea.CapsizeSeconds / sim.World.TickSeconds);
+        boat.Rotation = Rolled(31);
+        boat.TiltedTicks = capsized - 1;
+        Assert.False(Recoverable(sim, boat));
+        boat.TiltedTicks = capsized;
         boat.Rotation = Rolled(29);
         Assert.False(Recoverable(sim, boat));
         boat.Rotation = Rolled(31);
@@ -74,6 +80,7 @@ public class RecoverTests
         boat.Rotation = Rolled(180);
         Assert.True(Recoverable(sim, boat));
 
+        boat.TiltedTicks = 0;
         boat.Rotation = Quaternion.Identity;
         boat.Position = new Vector3(0, SimWorld.Ground + boat.Definition.Size.Y / 2, 0);
         Assert.True(Recoverable(sim, boat));

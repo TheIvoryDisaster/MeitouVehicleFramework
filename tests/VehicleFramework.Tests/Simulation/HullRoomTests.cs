@@ -4,8 +4,8 @@ using VehicleFramework.Vehicles;
 namespace VehicleFramework.Tests.Simulation;
 
 /// <summary>
-/// The room round a hull the display brings its drawn waves to rest by (<see cref="HullRoom"/>): little beside another hull, none to speak of
-/// in open water, and looked at without changing anything hashed.
+/// The room round a hull the waves are calmed by (<see cref="HullRoom"/>): little beside another hull, none to speak of in open water, and
+/// publishing the vehicles changes nothing hashed.
 /// </summary>
 public class HullRoomTests
 {
@@ -27,16 +27,13 @@ public class HullRoomTests
     /// <summary>
     /// Runs the world a while, publishing every tick as a game does.
     /// </summary>
-    static VehicleViews Published(SimWorld sim, int ticks)
+    static void Published(SimWorld sim, int ticks)
     {
-        var views = VehicleViews.None;
         for (int i = 0; i < ticks; i++)
         {
             sim.Run(1);
-            views = (VehicleViews)sim.Vehicles.Publish(sim.World)!;
+            sim.Vehicles.Publish(sim.World);
         }
-
-        return views;
     }
 
     [Fact]
@@ -44,15 +41,15 @@ public class HullRoomTests
     {
         var (sim, lone, moored) = Lake(20);
         using var _ = sim;
-        var views = Published(sim, 3 * HullRoom.Every);
+        sim.Run(3 * HullRoom.Every);
 
         var definition = TestVehicles.BoatDefinition;
-        Assert.True(views.All.Single(v => v.Id == moored).Room < 0.2f * HullRoom.Open(definition));
-        Assert.Equal(float.PositiveInfinity, views.All.Single(v => v.Id == lone).Room);
+        Assert.True(sim.Get(moored).Room < 0.2f * HullRoom.Open(definition));
+        Assert.Equal(float.PositiveInfinity, sim.Get(lone).Room);
     }
 
     [Fact]
-    public void LookingAtTheRoomChangesNothingHashed()
+    public void PublishingChangesNothingHashed()
     {
         var (looked, _, _) = Lake(20);
         var (plain, _, _) = Lake(20);

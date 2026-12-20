@@ -65,15 +65,15 @@ sealed class WakeEffects(ModContext mod)
     bool _missingLogged;
 
     /// <summary>
-    /// Whether <paramref name="v"/> is a hull in the water: a water vehicle whose body box's bottom is under the water level at
-    /// <paramref name="position"/> (its simulated one: drawn on the waves, a crest lifts it over the level).
+    /// Whether <paramref name="v"/> is a hull in the water: a water vehicle whose body box's bottom at <paramref name="position"/> is under
+    /// the drawn water's <paramref name="surface"/> there.
     /// </summary>
-    internal static bool Afloat(VehicleSnapshot v, Vector3 position) =>
-        v.Definition.Medium == VehicleMedium.Water && position.Y - v.Definition.Size.Y / 2 < WorldWater.Height;
+    internal static bool Afloat(VehicleSnapshot v, Vector3 position, float surface) =>
+        v.Definition.Medium == VehicleMedium.Water && position.Y - v.Definition.Size.Y / 2 < surface;
 
     /// <summary>
-    /// Offers a hull afloat whose stern is <paramref name="wet"/> in the drawn water (<see cref="HullSwell"/>): none leaves no foam, and its
-    /// laid foam is as thin as the share.
+    /// Offers a hull afloat whose screw is <paramref name="wet"/> in the water (<see cref="VehicleSnapshot.Immersion"/>): none leaves no foam,
+    /// and its laid foam is as thin as the share.
     /// </summary>
     internal void Offer(VehicleSnapshot v, Vector3 position, Quaternion rotation, Vector3 camera, float wet)
     {
@@ -161,10 +161,13 @@ sealed class WakeEffects(ModContext mod)
     static int Rate(float wanted) => Rates.MinBy(r => MathF.Abs(MathF.Log(MathF.Max(wanted, MinWanted) / r)));
 
     /// <summary>
-    /// The point on the water over the hull's centreline <paramref name="along"/> units ahead of its middle.
+    /// The point on the drawn water over the hull's centreline <paramref name="along"/> units ahead of its middle.
     /// </summary>
-    static Vector3 Surface(Vector3 position, Quaternion rotation, float along) =>
-        (position + Vector3.Transform(new Vector3(0, 0, along), rotation)) with { Y = WorldWater.Height + Lift };
+    Vector3 Surface(Vector3 position, Quaternion rotation, float along)
+    {
+        var at = position + Vector3.Transform(new Vector3(0, 0, along), rotation);
+        return at with { Y = mod.WaterSurface(at) + Lift };
+    }
 
     /// <summary>
     /// Keeps the system of <paramref name="rate"/> at a hull's end while <paramref name="on"/> (another rate's stopped first), or stops it.

@@ -8,7 +8,7 @@ namespace VehicleFramework.Display;
 /// The vehicles' display and interface: drawn, heard and put in the navmesh each frame, picked, selected and
 /// given their menus, their window and their build floors, through the engine's mod hooks. Host thread.
 /// </summary>
-sealed class VehicleDisplay(ModContext mod, IReadOnlyList<Func<BlastEffect, bool>> blastEffects)
+sealed class VehicleDisplay(ModContext mod, IReadOnlyList<Func<BlastEffect, bool>> blastEffects, DrawnWaves waves)
 {
     /// <summary>
     /// The snapshot of the last frame (immutable), what the menus, panels and window read between frames.
@@ -27,20 +27,24 @@ sealed class VehicleDisplay(ModContext mod, IReadOnlyList<Func<BlastEffect, bool
     /// </summary>
     readonly EngineRevs _revs = new();
     /// <summary>
-    /// The vehicles as last drawn, which what is shown, heard and picked at them goes by.
+    /// The weapons' muzzles as last drawn, where their flashes are shown.
     /// </summary>
-    readonly DrawnPoses _poses = new();
-    VehicleDrawing Drawing => field ??= new VehicleDrawing(mod, _revs, _poses);
-    VehicleEngineAudio Engines => field ??= new VehicleEngineAudio(mod, _revs, _poses);
+    readonly DrawnMuzzles _muzzles = new();
+    VehicleDrawing Drawing => field ??= new VehicleDrawing(mod, _revs, _muzzles);
+    VehicleEngineAudio Engines => field ??= new VehicleEngineAudio(mod, _revs);
     VehicleRotorAudio Rotors => field ??= new VehicleRotorAudio(mod);
-    VehicleHornAudio Horns => field ??= new VehicleHornAudio(mod, _poses);
-    BlastEffects Blasts => field ??= new BlastEffects(mod, blastEffects, _poses);
-    WeaponEffects Shots => field ??= new WeaponEffects(mod, _poses);
-    VehicleSpinAudio Spins => field ??= new VehicleSpinAudio(mod, _poses);
-    VehicleMechanismAudio Mechanisms => field ??= new VehicleMechanismAudio(mod, _poses);
-    ShellDrawing Shells => field ??= new ShellDrawing(mod, _poses);
+    VehicleHornAudio Horns => field ??= new VehicleHornAudio(mod);
+    BlastEffects Blasts => field ??= new BlastEffects(mod, blastEffects);
+    WeaponEffects Shots => field ??= new WeaponEffects(mod, _muzzles);
+    VehicleSpinAudio Spins => field ??= new VehicleSpinAudio(mod);
+    VehicleMechanismAudio Mechanisms => field ??= new VehicleMechanismAudio(mod);
+    ShellDrawing Shells => field ??= new ShellDrawing(mod);
     StepSounds Steps => field ??= new StepSounds(mod);
     TyreTracks Tracks { get; } = new();
+    /// <summary>
+    /// The drawn water handed to the simulation each frame, for the hulls to float on.
+    /// </summary>
+    internal WaveSampler Waves { get; } = new(mod, waves);
     readonly VehicleNav _nav = new(mod);
     /// <summary>
     /// The frames counted, and the vehicle whose panel the host last asked for and in which frame: the host asks for the selected object's panel
@@ -52,8 +56,8 @@ sealed class VehicleDisplay(ModContext mod, IReadOnlyList<Func<BlastEffect, bool
     internal void Register()
     {
         mod.AddFrame(Frame);
-        mod.AddWorldObjects(context => VehiclePicks.Pick(context, _poses));
-        mod.AddWorldPress(context => VehiclePicks.DeckPress(context, mod.Interface, _poses));
+        mod.AddWorldObjects(VehiclePicks.Pick);
+        mod.AddWorldPress(context => VehiclePicks.DeckPress(context, mod.Interface));
         var menus = new VehicleMenus(mod, this, _revs);
         mod.AddObjectPanels(menus.Panel);
         mod.AddUi(menus);
@@ -130,8 +134,8 @@ sealed class VehicleDisplay(ModContext mod, IReadOnlyList<Func<BlastEffect, bool
     {
         Shown = frame.Snapshot;
         _frames++;
-        // The revs follow the screws as drawn in the last frame.
-        _revs.Update(frame, _poses);
+        Waves.Update(frame);
+        _revs.Update(frame);
         Drawing.Draw(frame);
         Engines.Update(frame);
         Rotors.Update(frame);

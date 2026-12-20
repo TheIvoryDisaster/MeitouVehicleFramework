@@ -106,6 +106,8 @@ internal sealed class VehicleCrashes(PopulationData? data, RngPurpose rolls)
         float closing = (before - state.OtherBefore).Length();
         float peak = MathF.Min(state.Peak, BounceCap * closing / (G * window));
         if (peak < crash.MinG) return;
+        // A hull settling onto waves that just came under it (a load, coming into view) is no crash unless it hit something.
+        if (v.SeaSettle > 0 && !state.Contact) return;
 
         if (state.Contact)
         {

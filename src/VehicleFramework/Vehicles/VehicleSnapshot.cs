@@ -187,13 +187,16 @@ public sealed record VehicleSnapshot(VehicleId Id, VehicleDefinition Definition,
     /// </summary>
     public bool Stranded { get; init; }
     /// <summary>
-    /// A hull's room round it (<see cref="HullRoom"/>, units; infinite: as much as its waves need), looked at every few ticks.
+    /// A hull's share of the waves (<see cref="Vehicle.SeaShare"/>) and how much of its screw is in the water (<see cref="Vehicle.Immersion"/>:
+    /// 1 in it, 0 out of it).
     /// </summary>
-    public float Room { get; init; } = float.PositiveInfinity;
+    public float SeaShare { get; init; }
     /// <summary>
-    /// Whether somebody is on the way to one of its seats.
+    /// A hull's sea roughness (<see cref="HullSea.Roughness"/>, units) and whether it is too rough for its ramp (<see cref="HullSea.TooRough"/>).
     /// </summary>
-    public bool Boarding { get; init; }
+    public float Roughness { get; init; }
+    public bool TooRough { get; init; }
+    public float Immersion { get; init; } = 1;
     /// <summary>
     /// Whether it is destroyed: a wreck that cannot be repaired.
     /// </summary>
@@ -452,6 +455,10 @@ internal readonly record struct SavedVehicle(string Definition, Vector3 Position
     /// A walker's legs and gait (<see cref="WalkerSave"/>; null: none, or one from an older save: it stands on its feet where it is).
     /// </summary>
     public float[]? Walk { get; init; }
+    /// <summary>
+    /// The ticks a hull has lain tilted past the recovery tilt (<see cref="Vehicle.TiltedTicks"/>; null: none).
+    /// </summary>
+    public int? Tilted { get; init; }
     /// <summary>
     /// The litres in the chassis' own regular and transport tanks (null: full, and empty). A fuel slot's tank keeps its litres in its item.
     /// </summary>

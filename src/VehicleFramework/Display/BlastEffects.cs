@@ -9,8 +9,8 @@ namespace VehicleFramework.Display;
 
 /// <summary>
 /// A blast the display is about to show (<see cref="VehicleFrameworkMod.AddBlastEffect"/>): either a vehicle's explosion (primary or
-/// secondary, <see cref="Vehicle"/> set) or a shell's burst (<see cref="Shell"/> set). Its <see cref="Point"/> is where it is drawn: a hull's
-/// carried with its drawn motion on the waves, a burst on the water on the drawn surface. Display only, host thread.
+/// secondary, <see cref="Vehicle"/> set) or a shell's burst (<see cref="Shell"/> set). Its <see cref="Point"/> is where it is drawn: a burst on
+/// the water on the drawn surface. Display only, host thread.
 /// </summary>
 public readonly record struct BlastEffect(
     Vector3 Point,
@@ -39,7 +39,7 @@ public readonly record struct BlastEffect(
 /// by the vehicle (mod/vehicle_blast.pu); and when a shell bursts (<see cref="VehicleSnapshots"/>' <c>Bursts</c>), the same at its point, sized
 /// by its definition (<see cref="ShellDefinition.FireSize"/>, <see cref="ShellDefinition.SoundSize"/>). Display only, by the frame.
 /// </summary>
-sealed class BlastEffects(ModContext mod, IReadOnlyList<Func<BlastEffect, bool>> handlers, DrawnPoses poses)
+sealed class BlastEffects(ModContext mod, IReadOnlyList<Func<BlastEffect, bool>> handlers)
 {
     /// <summary>
     /// How near the water's level (units) a shell bursts on the water, and how far over it a blast's water is read.
@@ -115,7 +115,7 @@ sealed class BlastEffects(ModContext mod, IReadOnlyList<Func<BlastEffect, bool>>
             _seen[v.Id] = (v.BrokeTick, v.BlastTick);
             if (v.BlastTick > last.Item2) Blast(v);
             else if (v.BrokeTick > last.Item1)
-                Play(v.Definition.BreakVoice, () => new BreakSynth(Rate, Seed(v, v.BrokeTick)), BreakSynth.Seconds, poses.Moved(v.Id, v.Position), BreakDb, BreakReach,
+                Play(v.Definition.BreakVoice, () => new BreakSynth(Rate, Seed(v, v.BrokeTick)), BreakSynth.Seconds, v.Position, BreakDb, BreakReach,
                     $"the break sound of {v.Definition.Id}");
         }
 
@@ -157,7 +157,7 @@ sealed class BlastEffects(ModContext mod, IReadOnlyList<Func<BlastEffect, bool>>
 
         // By the body's width: a car's fireball swallows it, a big hull's is a part of it (it has several).
         float size = Math.Clamp(MathF.Min(d.Size.X, d.Size.Z) / UnitsPerFireSize, SmallestFire, BiggestFire);
-        var point = poses.Moved(v.Id, v.BlastPoint);
+        var point = v.BlastPoint;
         var effect = new BlastEffect(point, size, seed, blast, First: v.BlastTick == v.WreckedTick, Vehicle: v) { Surface = SurfaceAt(point) };
         Explode(effect, sound, db, $"the explosion sound of {d.Id}");
     }

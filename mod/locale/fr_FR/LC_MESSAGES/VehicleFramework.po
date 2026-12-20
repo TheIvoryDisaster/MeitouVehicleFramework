@@ -81,6 +81,9 @@ msgstr "Rangement"
 msgid "The ramp can only be lowered when the vehicle stands still."
 msgstr "La rampe ne peut être abaissée que lorsque le véhicule est à l'arrêt."
 
+msgid "The sea is too rough to lower the ramp: find calmer water near the coast."
+msgstr "La mer est trop agitée pour abaisser la rampe : cherchez des eaux plus calmes près de la côte."
+
 msgid "The ramp can't be raised until the vehicle is repaired."
 msgstr "Impossible de relever la rampe tant que le véhicule n'est pas réparé."
 

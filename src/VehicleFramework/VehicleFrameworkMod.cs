@@ -131,6 +131,11 @@ public sealed class VehicleFrameworkMod : IMod, IModDataPhase
     VehicleDisplay? _display;
 
     /// <summary>
+    /// The drawn water under the hulls, sampled by the display and read by the simulation (<see cref="DrawnWaves"/>).
+    /// </summary>
+    readonly DrawnWaves _waves = new();
+
+    /// <summary>
     /// The vehicle the player selected with a left click (its panel shown), null for none (host thread: a console command, a frame).
     /// </summary>
     public VehicleId? SelectedVehicle => _display?.Selected;
@@ -152,7 +157,7 @@ public sealed class VehicleFrameworkMod : IMod, IModDataPhase
             SystemAnchor.Before(StandardParts.Animation));
         if (CombatTrace.On) context.AddSystem("vehicle-combat-trace", _ => new CombatTrace(), SystemAnchor.End);
         FoliagePosts.Install(context);
-        _display = new VehicleDisplay(context, _blastEffects);
+        _display = new VehicleDisplay(context, _blastEffects, _waves);
         _display.Register();
         new VehicleTools(this, _display).Register(context);
         context.AddUi(new ComponentTexts(this));
@@ -197,7 +202,10 @@ public sealed class VehicleFrameworkMod : IMod, IModDataPhase
         if (build.Find<Movement.MovementSystem>() is null) return null;
 
         var o = build.Options;
-        return new VehicleSystem(_definitions, o.RagdollEnvironment, AshGround.Over(o.GroundTypes), o.SynchronousPaths, build.Data, crashRolls, _listeners, _components, _fuels);
+        return new VehicleSystem(_definitions, o.RagdollEnvironment, AshGround.Over(o.GroundTypes), o.SynchronousPaths, build.Data, crashRolls, _listeners, _components, _fuels)
+        {
+            Waves = _waves,
+        };
     }
 }
 

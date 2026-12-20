@@ -81,6 +81,9 @@ msgstr "Deposito"
 msgid "The ramp can only be lowered when the vehicle stands still."
 msgstr "La rampa si può abbassare solo a veicolo fermo."
 
+msgid "The sea is too rough to lower the ramp: find calmer water near the coast."
+msgstr "Il mare è troppo mosso per abbassare la rampa: cerca acque più calme vicino alla costa."
+
 msgid "The ramp can't be raised until the vehicle is repaired."
 msgstr "Non si può alzare la rampa finché il veicolo non è riparato."
 

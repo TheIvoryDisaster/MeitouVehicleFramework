@@ -5,8 +5,10 @@ namespace VehicleFramework.Vehicles;
 
 /// <summary>
 /// The forces on a water vehicle's hull, one physics step at a time. Nine points of the body box's bottom (its corners,
-/// edge middles and middle) each push up in proportion to how deep they lie below the water level, so the hull floats at its draft and rights
-/// itself, with a damper on their vertical motion. Afloat, the drive pushes along the hull (the power over the speed), the water drags along it
+/// edge middles and middle) each push up in proportion to how deep they lie below the water's surface there (the sea's waves at the step's time,
+/// <see cref="HullSea.Water"/>), so the hull floats at its draft, rides the waves, pitches and rolls with them and rights itself, with a damper on
+/// their motion against the water's (a light hull leaves a crest it is thrown off and falls back). The screw pushes and brakes by how deep the stern
+/// is in the water (<see cref="Immersed"/>): out of it, nothing but the air holds a hull. Afloat, the drive pushes along the hull (the power over the speed), the water drags along it
 /// (quadratic) and many times harder across it (its keel), the brake slows it (the screw against its way) and the steering turns it as it moves.
 /// In the water the screw pushes either way at once: a throttle or a brake against the way it goes is the drive's push against it (on top of
 /// the drag; astern <see cref="WaterHull.Astern"/> of it), so a hull stops under power and goes on the other way with no coasting first.
@@ -48,6 +50,18 @@ internal static class HullDynamics
     /// </summary>
     const float MinTurnLengths = 0.1f;
     /// <summary>
+    /// How deep the stern's bottom must be in the water for its screw to push fully, as a share of the draft, and the least (units).
+    /// </summary>
+    const float ScrewShare = 0.5f, MinScrew = 0.5f;
+    /// <summary>
+    /// The least draft reckoned with (units).
+    /// </summary>
+    const float MinDraft = 1;
+    /// <summary>
+    /// The bottom point under the stern's middle (<see cref="Bottom"/>), where the screw is.
+    /// </summary>
+    const int Stern = 1;
+    /// <summary>
     /// The points of the bottom, in half sizes of the body (x, z).
     /// </summary>
     static readonly Vector2[] Bottom =
@@ -56,16 +70,20 @@ internal static class HullDynamics
     ];
 
     /// <summary>
-    /// One step of <paramref name="dt"/> seconds: buoyancy at each point (<paramref name="afloat"/> of it: a wreck's hull fills); then, with any point under the water, the drive, the drag and the turn.
+    /// One step of <paramref name="dt"/> seconds in <paramref name="water"/>: buoyancy at each point (<paramref name="afloat"/> of it: a wreck's
+    /// hull fills); then, with any point under the water, the drive and the brake by the screw's immersion (<see cref="Vehicle.Immersion"/>), the
+    /// drag and the turn.
     /// </summary>
-    public static void Step(Vehicle v, VehiclePhysics physics, DriveInput input, float watts, float dt, float afloat = 1)
+    public static void Step(Vehicle v, VehiclePhysics physics, DriveInput input, float watts, float dt, float afloat = 1, HullSea.Water water = default)
     {
         var d = v.Definition;
         var hull = d.Hull ?? new WaterHull();
         var body = physics.Simulation.Bodies[v.Body];
         var pose = body.Pose;
         var origin = pose.Position - Vector3.Transform(d.CentreOfMass, pose.Orientation);
-        if (Float(body, d, v.Mass, hull, origin, dt, afloat) == 0) return;
+        var (wet, stern) = Float(body, d, v.Mass, hull, origin, dt, afloat, water);
+        v.Immersion = Immersed(stern, Draft(d, hull, v.Mass));
+        if (wet == 0) return;
 
         var forward = Vector3.Transform(Vector3.UnitZ, pose.Orientation);
         var across = Vector3.Transform(Vector3.UnitX, pose.Orientation);
@@ -77,11 +95,11 @@ internal static class HullDynamics
         float way = MathF.Abs(along) > MovingSpeed ? MathF.Sign(along) : MathF.Sign(input.Throttle);
         var pivot = forward * (PivotShare * d.Size.Z * Math.Clamp(MathF.Abs(along) / LowSpeed, MathF.Abs(input.Throttle), 1) * way);
         float side = Vector3.Dot(velocity + Vector3.Cross(body.Velocity.Angular, pivot), across);
-        float push = Drive(d, hull, input, along, watts, v.Mass) - hull.Drag * along * MathF.Abs(along);
+        float push = Drive(d, hull, input, along, watts, v.Mass) * v.Immersion - hull.Drag * along * MathF.Abs(along);
 
         // The driver's brake is the screw turned against the way it goes (with its engine stopped, the definition's braking), never past a stop.
         if (input.Brake > 0)
-            push -= MathF.Sign(along) * MathF.Min(input.Brake * Against(d, hull, along, v.EngineRuns ? watts : 0, v.Mass), MathF.Abs(along) / dt * v.Mass);
+            push -= MathF.Sign(along) * MathF.Min(input.Brake * Against(d, hull, along, v.EngineRuns ? watts : 0, v.Mass) * v.Immersion, MathF.Abs(along) / dt * v.Mass);
 
         float hold = -hull.Drag * hull.SideDrag * side * MathF.Abs(side) - side * v.Mass * SideHold;
         body.ApplyImpulse((forward * push + across * hold) * dt, Vector3.Zero);
@@ -93,29 +111,35 @@ internal static class HullDynamics
     /// (<see cref="VehicleDefinition.DesignMass"/>): a heavier load sits the hull deeper, a lighter one higher; its damping is the vehicle's
     /// <paramref name="mass"/> now. A hull that fills (<paramref name="afloat"/> under 1) keeps that share of its buoyancy and
     /// meets <see cref="SinkDamping"/> times the damping, the water's hold on a sinking body: it goes down at about 1 m/s, not as a stone falls.
+    /// Each point is damped against the water's own rise there. Also how deep the stern's point is in the water (units; below 0 out of it).
     /// </summary>
-    static int Float(BepuPhysics.BodyReference body, VehicleDefinition d, float mass, WaterHull hull, Vector3 origin, float dt, float afloat)
+    static (int Wet, float Stern) Float(BepuPhysics.BodyReference body, VehicleDefinition d, float mass, WaterHull hull, Vector3 origin, float dt, float afloat,
+        HullSea.Water water)
     {
         var pose = body.Pose;
         float stiffness = d.DesignMass * VehiclePhysics.Gravity / (Bottom.Length * hull.Draft);
         float omega = MathF.Sqrt(stiffness * Bottom.Length / mass);
         float damping = 2 * Damping * omega * mass / Bottom.Length * (afloat < 1 ? SinkDamping : 1);
         int wet = 0;
-        foreach (var b in Bottom)
+        float stern = 0;
+        for (int i = 0; i < Bottom.Length; i++)
         {
+            var b = Bottom[i];
             var local = new Vector3(b.X * d.Size.X / 2, -d.Size.Y / 2, b.Y * d.Size.Z / 2);
             var point = origin + Vector3.Transform(local, pose.Orientation);
-            float depth = MathF.Min(WorldWater.Height - point.Y, d.Size.Y);
+            var (surface, rate) = water.At(point.X, point.Z);
+            float depth = MathF.Min(surface - point.Y, d.Size.Y);
+            if (i == Stern) stern = depth;
             if (depth <= 0) continue;
 
             wet++;
             var offset = point - pose.Position;
-            float rising = body.Velocity.Linear.Y + Vector3.Cross(body.Velocity.Angular, offset).Y;
+            float rising = body.Velocity.Linear.Y + Vector3.Cross(body.Velocity.Angular, offset).Y - rate;
             float force = MathF.Max(0, stiffness * afloat * depth - damping * rising);
             body.ApplyImpulse(new Vector3(0, force * dt, 0), offset);
         }
 
-        return wet;
+        return (wet, stern);
     }
 
     /// <summary>
@@ -162,6 +186,17 @@ internal static class HullDynamics
         float speed = Math.Clamp(MathF.Cbrt(push / (2 * hull.Drag)), LowSpeed, MathF.Max(top, LowSpeed));
         return MathF.Max(d.Braking, (push / speed + hull.Drag * speed * speed) / mass);
     }
+
+    /// <summary>
+    /// How much of a screw under a stern <paramref name="depth"/> units deep in the water pushes, for a hull of <paramref name="draft"/>: all of it
+    /// from <see cref="ScrewShare"/> of the draft down, none out of the water, in a straight line between.
+    /// </summary>
+    internal static float Immersed(float depth, float draft) => Math.Clamp(depth / MathF.Max(MinScrew, ScrewShare * draft), 0, 1);
+
+    /// <summary>
+    /// How deep a hull of <paramref name="d"/> weighing <paramref name="mass"/> kilograms floats (units).
+    /// </summary>
+    internal static float Draft(VehicleDefinition d, WaterHull hull, float mass) => MathF.Max(hull.Draft * mass / MathF.Max(d.DesignMass, 1), MinDraft);
 
     /// <summary>
     /// The screw's share of the drive <paramref name="v"/> asks for now, signed by the way it pushes the hull (1: full ahead, -1: full

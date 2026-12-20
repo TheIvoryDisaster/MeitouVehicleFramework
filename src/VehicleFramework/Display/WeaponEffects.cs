@@ -10,10 +10,10 @@ namespace VehicleFramework.Display;
 /// The shots of the vehicles' weapons, as heard and seen: when a weapon's <see cref="StationView.Fired"/> tick moves on, its
 /// <see cref="WeaponDefinition.Sound"/> (a gun's report or a rocket's whoosh; none for a weapon with a continuous
 /// <see cref="WeaponDefinition.SpinSound"/>, <see cref="VehicleSpinAudio"/>) and its <see cref="WeaponDefinition.Flash"/> at its muzzle, at most
-/// one every <see cref="WeaponDefinition.FlashGap"/>, the flash at the muzzle as drawn (<see cref="DrawnPoses"/>). One of the game's turrets is the
+/// one every <see cref="WeaponDefinition.FlashGap"/>, the flash at the muzzle as drawn (<see cref="DrawnMuzzles"/>). One of the game's turrets is the
 /// game's to sound. Display only, by the frame.
 /// </summary>
-sealed class WeaponEffects(ModContext mod, DrawnPoses poses)
+sealed class WeaponEffects(ModContext mod, DrawnMuzzles muzzles)
 {
     /// <summary>
     /// The sample rate the sounds are made at, and the real seconds a sound's object is kept after its end.
@@ -94,18 +94,12 @@ sealed class WeaponEffects(ModContext mod, DrawnPoses poses)
         return Vector3.Transform(station.Weapons[which].Weapon.Muzzle, frame);
     }
 
-    /// <summary>
-    /// Where a weapon's sound is heard: its simulated muzzle (<see cref="MuzzleOf"/>) carried with its vehicle's drawn motion.
-    /// </summary>
-    internal static Vector3 HeardAt(DrawnPoses poses, VehicleSnapshot v, WeaponStation station, int index, int which) =>
-        poses.Moved(v.Id, MuzzleOf(v, station, index, which));
-
     void Shot(VehicleSnapshot v, WeaponStation station, int index, int which, long tick)
     {
         var weapon = station.Weapons[which].Weapon;
-        var at = HeardAt(poses, v, station, index, which);
+        var at = MuzzleOf(v, station, index, which);
 
-        Flash(v.Id, index, which, weapon, poses.Muzzle(v.Id, index, which) ?? at);
+        Flash(v.Id, index, which, weapon, muzzles.Of(v.Id, index, which) ?? at);
         if (weapon.SpinSound is not null || weapon.Sound is not { } sound || mod.Streams.HeardDistanceSquared(at) > sound.Reach * sound.Reach) return;
 
         int seed = unchecked(v.Id.Value * 7919 + index * 131 + which * 17 + (int)tick);

@@ -81,6 +81,9 @@ msgstr "储物"
 msgid "The ramp can only be lowered when the vehicle stands still."
 msgstr "只有载具停稳时才能放下坡道。"
 
+msgid "The sea is too rough to lower the ramp: find calmer water near the coast."
+msgstr "海面太过汹涌，无法放下坡道：去海岸附近找平静些的水域。"
+
 msgid "The ramp can't be raised until the vehicle is repaired."
 msgstr "车辆修好之前无法收起坡道。"
 

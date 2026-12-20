@@ -8,15 +8,14 @@ namespace VehicleFramework.Display;
 /// The vehicles under the pointer, as the engine's world objects (<see cref="ModContext.AddWorldObjects"/>): a right
 /// click's target is a vehicle's body box (one with a deck: its other body boxes, so a click on its deck walks there), its quick action sends the
 /// selected characters not in it to board it and its menu has its rows (<see cref="VehicleMenus"/>); a left click selects it by its whole body. A
-/// right press on a closed deck the selection stands on walks them there over the deck. A vehicle is picked where it is drawn (a hull on the
-/// waves, <see cref="DrawnPoses"/>), and a point picked on its deck is taken back to where the simulation has it.
+/// right press on a closed deck the selection stands on walks them there over the deck.
 /// </summary>
 static class VehiclePicks
 {
     /// <summary>
     /// The vehicle under the pick's ray (the nearest not hidden); null for none.
     /// </summary>
-    internal static UiWorldObject? Pick(UiPickContext context, DrawnPoses poses)
+    internal static UiWorldObject? Pick(UiPickContext context)
     {
         var vehicles = context.Snapshot.Vehicles;
         if (vehicles.Count == 0) return null;
@@ -29,14 +28,13 @@ static class VehiclePicks
             // A wreck is scenery: nothing to select, board or open.
             if (v.Destroyed) continue;
 
-            var motion = poses.Motion(v.Id);
-            var t = context.Purpose == UiPickPurpose.Select ? BodyT(ray, v, motion) : BoxT(ray, v, motion);
+            var t = context.Purpose == UiPickPurpose.Select ? BodyT(ray, v) : BoxT(ray, v);
             if (t is not { } hit || hit >= bestT || context.Obscured(hit)) continue;
 
             (best, bestT) = (v, hit);
         }
 
-        return best is { } found ? Picked(context, found, bestT, poses.Moved(found.Id, found.Position)) : null;
+        return best is { } found ? Picked(context, found, bestT, found.Position) : null;
     }
 
     /// <summary>
@@ -57,16 +55,15 @@ static class VehiclePicks
     /// <summary>
     /// A right press on a closed deck one of the selected stands on: they walk there over the deck (as a move order); false otherwise.
     /// </summary>
-    internal static bool DeckPress(UiPickContext context, ModInterface ui, DrawnPoses poses)
+    internal static bool DeckPress(UiPickContext context, ModInterface ui)
     {
         var ray = (context.Origin, context.Direction);
         foreach (var v in context.Snapshot.Vehicles)
         {
             if (!v.Aboard.Any(context.Selected.Contains)) continue;
-            var motion = poses.Motion(v.Id);
-            if (FloorT(ray, v, motion) is not { } t || context.Obscured(t)) continue;
+            if (FloorT(ray, v) is not { } t || context.Obscured(t)) continue;
 
-            ui.MoveSelection(motion.Back(context.Origin + context.Direction * t), context.Shift);
+            ui.MoveSelection(context.Origin + context.Direction * t, context.Shift);
             return true;
         }
 
@@ -76,43 +73,43 @@ static class VehiclePicks
     /// <summary>
     /// Where the ray first meets what a passenger stands on: the body's box or the floor of one of the deck's pockets, which lie outside it.
     /// </summary>
-    static float? FloorT((Vector3 Origin, Vector3 Direction) ray, VehicleSnapshot v, HullMotion motion)
+    static float? FloorT((Vector3 Origin, Vector3 Direction) ray, VehicleSnapshot v)
     {
-        float? best = BoxT(ray, v, motion, Vector3.Zero, v.Definition.Size / 2);
+        float? best = BoxT(ray, v, Vector3.Zero, v.Definition.Size / 2);
         foreach (var floor in VehicleDeckNav.PocketFloors(v.Definition))
-            if (BoxT(ray, v, motion, floor.Centre, floor.Size / 2) is { } t && (best is null || t < best)) best = t;
+            if (BoxT(ray, v, floor.Centre, floor.Size / 2) is { } t && (best is null || t < best)) best = t;
 
         return best;
     }
 
-    static float? BoxT((Vector3 Origin, Vector3 Direction) ray, VehicleSnapshot v, HullMotion motion)
+    static float? BoxT((Vector3 Origin, Vector3 Direction) ray, VehicleSnapshot v)
     {
-        if (v.Definition.Deck is null) return BoxT(ray, v, motion, Vector3.Zero, v.Definition.Size / 2);
+        if (v.Definition.Deck is null) return BoxT(ray, v, Vector3.Zero, v.Definition.Size / 2);
 
         float? best = null;
         foreach (var box in v.Definition.Boxes)
-            if (BoxT(ray, v, motion, box.Centre, box.Size / 2) is { } t && (best is null || t < best)) best = t;
+            if (BoxT(ray, v, box.Centre, box.Size / 2) is { } t && (best is null || t < best)) best = t;
 
         return best;
     }
 
-    internal static float? BodyT((Vector3 Origin, Vector3 Direction) ray, VehicleSnapshot v, HullMotion motion)
+    static float? BodyT((Vector3 Origin, Vector3 Direction) ray, VehicleSnapshot v)
     {
-        float? best = BoxT(ray, v, motion, Vector3.Zero, v.Definition.Size / 2);
+        float? best = BoxT(ray, v, Vector3.Zero, v.Definition.Size / 2);
         foreach (var box in v.Definition.Boxes)
-            if (BoxT(ray, v, motion, box.Centre, box.Size / 2) is { } t && (best is null || t < best)) best = t;
+            if (BoxT(ray, v, box.Centre, box.Size / 2) is { } t && (best is null || t < best)) best = t;
 
         return best;
     }
 
     /// <summary>
-    /// Where the ray enters the box of the vehicle's space at <paramref name="centre"/> with half size <paramref name="half"/>, the vehicle
-    /// drawn with <paramref name="motion"/> (slab test in the box's own space), or null when it misses.
+    /// Where the ray enters the box of the vehicle's space at <paramref name="centre"/> with half size <paramref name="half"/> (slab test in
+    /// the box's own space), or null when it misses.
     /// </summary>
-    static float? BoxT((Vector3 Origin, Vector3 Direction) ray, VehicleSnapshot v, HullMotion motion, Vector3 centre, Vector3 half)
+    static float? BoxT((Vector3 Origin, Vector3 Direction) ray, VehicleSnapshot v, Vector3 centre, Vector3 half)
     {
-        var inverse = Quaternion.Conjugate(motion.Turned(v.Rotation));
-        var origin = Vector3.Transform(ray.Origin - motion.Moved(v.World(centre)), inverse);
+        var inverse = Quaternion.Conjugate(v.Rotation);
+        var origin = Vector3.Transform(ray.Origin - v.World(centre), inverse);
         var direction = Vector3.Transform(ray.Direction, inverse);
         float near = 0, far = float.MaxValue;
         for (int axis = 0; axis < 3; axis++)

@@ -9,7 +9,7 @@ namespace VehicleFramework.Display;
 /// vehicle has an engine sound and the simulation has it on (<see cref="VehicleSnapshot.EngineOn"/>). A start turns it over slowly and then catches up to idle
 /// (<see cref="Start"/>; no starter's noise). Its speed heads for <see cref="TargetRpm"/> at its kind's pace, a ground
 /// vehicle's through a gearbox heard only (<see cref="Shift"/>); its load is the throttle; its surge is how far the load is above its
-/// recent average (a throttle just opened). A hull whose drawn screw is out of the drawn water (<see cref="DrawnPoses.Screw"/>, thrown off a
+/// recent average (a throttle just opened). A hull whose screw is out of the water (<see cref="VehicleSnapshot.Immersion"/>, thrown off a
 /// crest) runs unloaded: its load goes, its speed runs up with its throttle, and the load comes back as a surge as it lands. Display only, by the frame.
 /// </summary>
 sealed class EngineRevs
@@ -104,7 +104,7 @@ sealed class EngineRevs
     /// <summary>
     /// Once a frame: the engines that run start (at idle) or follow their vehicle by the frame's game time; the others stop.
     /// </summary>
-    internal void Update(ModFrame frame, DrawnPoses poses)
+    internal void Update(ModFrame frame)
     {
         if (_world != frame.WorldNumber)
         {
@@ -120,7 +120,7 @@ sealed class EngineRevs
 
             if (!_engines.TryGetValue(v.Id, out var e) || !SameEngine(e.Sound, sound)) _engines[v.Id] = e = new Engine(sound);
             e.Sound = sound;
-            Follow(e, v, seconds, v.Definition.Medium == VehicleMedium.Water && v.Flight is null ? poses.Screw(v.Id) : 1);
+            Follow(e, v, seconds, v.Definition.Medium == VehicleMedium.Water && v.Flight is null ? v.Immersion : 1);
             _seen.Add(v.Id);
         }
 

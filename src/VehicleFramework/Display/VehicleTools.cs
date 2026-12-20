@@ -55,6 +55,9 @@ sealed class VehicleTools(VehicleFrameworkMod framework, VehicleDisplay display)
                 c => VehicleDebug.Allowed() ? Switch(cheat, Word(c, usage), c.Tick, c.Enqueue) : "");
         }
 
+        mod.AddConsoleCommand("vehicle-waves", "vehicle-waves", "every hull's share of the waves, the height the simulation reads under its "
+            + "middle (over the water's level) against the drawn water there, its bottom's height and its screw's immersion (a test, read-only)",
+            c => VehicleDebug.Allowed() ? display.Waves.Report(c) : "");
         mod.AddDebugCommand("Vehicles: spawn (id or name)", c => VehicleDebug.Allowed() ? Spawn(c.Field.Trim(), c.Target, c.Tick, c.Enqueue) : "", hasField: true);
         mod.AddDebugCommand("Vehicles: clone selected (or number)", c => VehicleDebug.Allowed() ? Clone(c.Field.Trim(), c.Target, c.Tick, c.Enqueue) : "", hasField: true);
         mod.AddDebugCommand("Vehicles: template for selected (name)", c => VehicleDebug.Allowed() ? Template([.. c.Field.Split(' ', StringSplitOptions.RemoveEmptyEntries)], c.Tick, c.Enqueue) : "", hasField: true);

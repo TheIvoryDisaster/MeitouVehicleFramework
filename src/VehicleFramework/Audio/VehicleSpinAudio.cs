@@ -11,7 +11,7 @@ namespace VehicleFramework.Audio;
 /// <see cref="MostHeard"/> nearest within their reach, and stops with a short fade once it stands. One stream instead of a sound a shot: a
 /// rotary gun's twenty shots a second would flood the mixer.
 /// </summary>
-sealed class VehicleSpinAudio(ModContext mod, DrawnPoses poses)
+sealed class VehicleSpinAudio(ModContext mod)
 {
     const int Rate = 48000, MostHeard = 6;
     /// <summary>
@@ -64,7 +64,7 @@ sealed class VehicleSpinAudio(ModContext mod, DrawnPoses poses)
                     var look = v.Stations[i].Looks[k];
                     if (stations[i].Weapons[k].Weapon.SpinSound is not { } sound || look.Spin <= Heard && !look.Firing) continue;
 
-                    var at = WeaponEffects.HeardAt(poses, v, stations[i], i, k);
+                    var at = WeaponEffects.MuzzleOf(v, stations[i], i, k);
                     float d2 = mod.Streams.HeardDistanceSquared(at), radius = sound.Reach * RadiusMargin;
                     if (d2 <= radius * radius) _wanted.Add((v, i, k, at, d2 / (radius * radius)));
                 }

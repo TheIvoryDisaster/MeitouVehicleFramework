@@ -81,6 +81,9 @@ msgstr "収納"
 msgid "The ramp can only be lowered when the vehicle stands still."
 msgstr "ランプは車両が停止しているときにしか下ろせない。"
 
+msgid "The sea is too rough to lower the ramp: find calmer water near the coast."
+msgstr "海が荒れていてランプを下ろせない。海岸近くの穏やかな水域を探せ。"
+
 msgid "The ramp can't be raised until the vehicle is repaired."
 msgstr "車両を修理するまでランプを上げられない。"
 

@@ -4,11 +4,10 @@ using BepuPhysics;
 namespace VehicleFramework.Vehicles;
 
 /// <summary>
-/// How much room a hull has round it (<see cref="VehicleSnapshot.Room"/>): how far its body box moves to either side, ahead, astern and
+/// How much room a hull has round it (<see cref="Vehicle.Room"/>): how far its body box moves to either side, ahead, astern and
 /// down (counted <see cref="DownShare"/> times: a hull heaves far less than it rolls and pitches its ends) before it meets the ground, a
-/// building or another vehicle, within <see cref="Open"/>. Published for the display only, which brings a
-/// hull's drawn motion on the waves to rest where it lies close to something (<c>Display/HullSwell</c>); nothing in the simulation reads it,
-/// and it is neither saved nor hashed.
+/// building or another vehicle, within <see cref="Open"/>. Looked at in the tick every <see cref="Every"/> ticks (not saved: a load looks again): a hull takes the
+/// sea's waves only as far as it allows (<see cref="HullSea"/>), so it lies calm beside a pier, a shore or another hull.
 /// </summary>
 public static class HullRoom
 {

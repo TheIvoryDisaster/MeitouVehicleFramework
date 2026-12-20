@@ -6,7 +6,8 @@ namespace VehicleFramework.Vehicles;
 /// <summary>
 /// A vehicle's ramp: the driver's order lowers or raises it; it moves at its definition's pace. The vehicle drives only
 /// with it fully raised (its driver holds it meanwhile); it lowers only while the vehicle stands (a goal it had is dropped), made long enough
-/// for both of its free corners to reach the ground; it rises only while nobody but the player's characters stands on the deck, and whoever
+/// for both of its free corners to reach the ground, and a hull's not on a sea too rough for it (<see cref="HullSea.TooRough"/>; once down it
+/// stays down and the hull calm however the sea rises, what stands on its open deck being in the world); it rises only while nobody but the player's characters stands on the deck, and whoever
 /// stands on the plate then is put down on the ground behind it.
 /// </summary>
 internal static class VehicleRamps
@@ -87,6 +88,12 @@ internal static class VehicleRamps
                 return;
             }
 
+            if (HullSea.TooRough(v))
+            {
+                world.Post(Texts.Tr("The sea is too rough to lower the ramp: find calmer water near the coast."));
+                return;
+            }
+
             v.Route.Set(null);
             v.RampDown = true;
             v.RampFitted = false;
@@ -110,12 +117,13 @@ internal static class VehicleRamps
     }
 
     /// <summary>
-    /// A broken vehicle's ramp falls: it goes down, whatever the vehicle's speed (fitted to the ground as it does).
+    /// A broken vehicle's ramp falls: it goes down, whatever the vehicle's speed (fitted to the ground as it does); not a hull's on a sea too
+    /// rough for it (<see cref="HullSea.TooRough"/>: it stays up, and is lowered by order once the water is calm).
     /// </summary>
     public static void Fall(Vehicle v)
     {
         // Not in the air: there it falls once the vehicle is down (Move).
-        if (v.Definition.Ramp is null || v.RampDown || v.Airborne) return;
+        if (v.Definition.Ramp is null || v.RampDown || v.Airborne || HullSea.TooRough(v)) return;
 
         v.RampDown = true;
         v.RampFitted = false;

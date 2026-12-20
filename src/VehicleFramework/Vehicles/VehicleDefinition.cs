@@ -517,6 +517,17 @@ public sealed record WaterHull
     /// ends as soon as the hull touches the ground.
     /// </summary>
     public bool Beaches { get; init; }
+    /// <summary>
+    /// The roughest sea it lowers its ramp in (<see cref="HullSea.Roughness"/>: the root mean square of the waves' height under it, units): with
+    /// its ramp down a hull lies calm, held still among the waves, so it is refused on a rougher sea (the waves are lower near a coast).
+    /// </summary>
+    public float RampRoughness { get; init; } = DefaultRampRoughness;
+
+    /// <summary>
+    /// The default <see cref="RampRoughness"/> (units): at the default wave scale it lets a ramp down within a kilometre or so of a coast and on
+    /// a lake, not out in the open sea.
+    /// </summary>
+    public const float DefaultRampRoughness = 1;
 }
 
 /// <summary>
@@ -2547,6 +2558,7 @@ public sealed record VehicleDefinition(string Id)
         var hull = Hull ?? new WaterHull();
         if (!(hull.Draft > 0 && hull.Draft < Size.Y) || !(hull.Drag > 0) || !(hull.SideDrag >= 1) || !(hull.TurnRate > 0) || hull.Astern is not (> 0 and <= 1))
             return "The hull's draft must lie within the body's height, its drag, side drag and turn rate must be positive, and its share astern over 0 and at most 1.";
+        if (!(hull.RampRoughness >= 0)) return "The hull's ramp roughness must not be negative.";
 
         return null;
     }

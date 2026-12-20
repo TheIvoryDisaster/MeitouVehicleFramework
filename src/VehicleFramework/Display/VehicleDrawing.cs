@@ -14,7 +14,7 @@ namespace VehicleFramework.Display;
 /// (<see cref="WreckEffects"/>); dust kicked where a driven wheel spins or pulls away (<see cref="ModContext.GroundEffect"/>); the lit vehicles'
 /// lamps (<see cref="ModMeshes.Lamps"/>), their glass glowing at night. Display only.
 /// </summary>
-sealed class VehicleDrawing(ModContext mod, EngineRevs revs, DrawnPoses poses)
+sealed class VehicleDrawing(ModContext mod, EngineRevs revs, DrawnMuzzles muzzles)
 {
     /// <summary>
     /// Half a turn about up: a mirrored wheel's mesh faces out.
@@ -93,7 +93,6 @@ sealed class VehicleDrawing(ModContext mod, EngineRevs revs, DrawnPoses poses)
     readonly WreckEffects _wrecks = new(mod);
     readonly ExhaustEffects _exhaust = new(mod, revs);
     readonly WakeEffects _wakes = new(mod);
-    readonly HullSwell _swell = new(mod);
     readonly HullSurf _surf = new(mod);
     readonly BowSpray _bow = new(mod);
     /// <summary>
@@ -114,26 +113,25 @@ sealed class VehicleDrawing(ModContext mod, EngineRevs revs, DrawnPoses poses)
         _seconds = (float)(frame.Seconds * frame.Speed);
         _lamps.Clear();
         _recoil.Step(now, _seconds);
-        poses.NewFrame();
+        muzzles.NewFrame();
         foreach (var v in now)
         {
             var (position, rotation) = Pose(v, _before.GetValueOrDefault(v.Id), frame.Alpha);
-            var drawn = poses.Of(v.Id)!.Value;
             Kick(frame, v, clock);
             Wash(frame, v, position, clock);
             Meshes(v);
             _cargo.Draw(frame.Snapshot, v, position, rotation);
-            _weapons.Draw(v, _before.GetValueOrDefault(v.Id), frame.Alpha, position, rotation, _simulated, _seconds, _recoil, poses);
+            _weapons.Draw(v, _before.GetValueOrDefault(v.Id), frame.Alpha, position, rotation, _simulated, _seconds, _recoil, muzzles);
             _wrecks.Burn(v, position, rotation);
             // A wreck only burns: no exhaust, wake, foam or lamps (a sinking hull's foam rows showed through the water).
             if (v.Destroyed) continue;
 
-            // Afloat as the simulation has it; in the drawn water as far as its stern is (a hull thrown off a crest leaves no wake).
-            bool afloat = WakeEffects.Afloat(v, _simulated.Position);
+            // Its bottom in the drawn water; its wake and spray as far as its screw is in it (a hull thrown off a crest leaves none).
+            bool afloat = WakeEffects.Afloat(v, _simulated.Position, mod.WaterSurface(_simulated.Position));
             _exhaust.Offer(v, position, rotation, frame.CameraEye);
-            if (afloat) _wakes.Offer(v, position, rotation, frame.CameraEye, drawn.Screw);
-            if (afloat) _surf.Offer(v, position, rotation, frame.CameraEye, _swell);
-            if (afloat) _bow.Offer(v, position, rotation, frame.CameraEye, drawn.Screw);
+            if (afloat) _wakes.Offer(v, position, rotation, frame.CameraEye, v.Immersion);
+            if (afloat) _surf.Offer(v, position, rotation, frame.CameraEye);
+            if (afloat) _bow.Offer(v, position, rotation, frame.CameraEye, v.Immersion);
             Lamps(v, position, rotation);
         }
         mod.Meshes.Lamps(_lamps);
@@ -143,8 +141,6 @@ sealed class VehicleDrawing(ModContext mod, EngineRevs revs, DrawnPoses poses)
         _bow.Show();
 
         Forget(now);
-        _swell.Forget(now);
-        poses.Forget(now);
         _wrecks.Forget(now);
     }
 
@@ -160,9 +156,6 @@ sealed class VehicleDrawing(ModContext mod, EngineRevs revs, DrawnPoses poses)
         // Its weapons' recoil moves the drawn body only: the legs' feet stay where they stand.
         var (pushed, tipped) = _recoil.Body(now.Id);
         (position, rotation) = (position + Vector3.Transform(pushed, rotation), rotation * tipped);
-        var swell = _swell.Pose(now, position, rotation, _seconds);
-        (position, rotation) = (swell.Position, swell.Rotation);
-        poses.Set(now.Id, new DrawnPose(position, rotation, swell.Motion, swell.Screw));
         var definition = now.Definition;
         // A wreck is bare: its components, rotors and wheels are gone (BlastDebris throws them). They stay in its list, shrunk to
         // nothing: the engine makes a key's meshes again when its list changes, and what is made again fades in, the whole hull with it.

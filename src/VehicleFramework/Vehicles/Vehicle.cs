@@ -298,9 +298,30 @@ internal sealed class Vehicle(VehicleId id, VehicleDefinition definition, BodyHa
     /// </summary>
     internal CrashState Crash { get; } = new();
     /// <summary>
-    /// A hull's room round it as last looked at (<see cref="HullRoom"/>): for the display only, not saved or hashed.
+    /// A hull's room round it as last looked at (<see cref="HullRoom"/>; its share of the waves follows it; not saved, looked at again soon after a load).
     /// </summary>
     internal float Room = float.PositiveInfinity;
+    /// <summary>
+    /// A hull's share of the waves (<see cref="HullSea"/>; neither saved nor hashed: the waves are the drawn water's, after a load it eases
+    /// onto them again) and how much of its screw is in the water after the last physics step (<see cref="HullDynamics.Immersed"/>).
+    /// </summary>
+    internal float SeaShare, Immersion = 1;
+    /// <summary>
+    /// Whether waves were there to read for the hull at the last tick, and the ticks left of its settling onto waves that just came under it
+    /// (<see cref="HullSea"/>; not saved).
+    /// </summary>
+    internal bool WavesCovered;
+    internal int SeaSettle;
+    /// <summary>
+    /// A hull's sea roughness of late (<see cref="HullSea.Roughness"/>: the mean square of the water's height over its level, units²) and the
+    /// ticks it has been measured (not saved: measured again after a load).
+    /// </summary>
+    internal float SeaRough;
+    internal int RoughTicks;
+    /// <summary>
+    /// The ticks a hull has lain tilted past the recovery tilt (<see cref="HullSea.Capsized"/>; saved and hashed).
+    /// </summary>
+    internal int TiltedTicks;
     /// <summary>
     /// Its ramp's plate in the physics scene and the size it was made for (null: not made yet).
     /// </summary>

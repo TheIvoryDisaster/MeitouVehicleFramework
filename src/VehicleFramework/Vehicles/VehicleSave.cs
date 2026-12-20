@@ -55,6 +55,10 @@ static class VehicleSave
         public bool Down { get; init; }
         public float[]? Walk { get; init; }
         /// <summary>
+        /// The ticks a hull has lain tilted past the recovery tilt (<see cref="Vehicle.TiltedTicks"/>; absent: none).
+        /// </summary>
+        public int? Tilted { get; init; }
+        /// <summary>
         /// The litres in the chassis' own regular and transport tanks (absent: full, and empty); a fuel slot's tank's are its item's charges.
         /// </summary>
         public float? OwnFuel { get; init; }
@@ -141,6 +145,7 @@ static class VehicleSave
             Held = v.Held,
             Down = v.Down,
             Walk = v.Walk,
+            Tilted = v.Tilted,
             OwnFuel = v.OwnFuel,
             OwnCargo = v.OwnCargo,
             Uses = v.Uses,
@@ -208,6 +213,7 @@ static class VehicleSave
                 Held = e.Held,
                 Down = e.Down,
                 Walk = e.Walk,
+                Tilted = e.Tilted,
                 OwnFuel = e.OwnFuel,
                 OwnCargo = e.OwnCargo,
                 Fuel = e.Fuel,

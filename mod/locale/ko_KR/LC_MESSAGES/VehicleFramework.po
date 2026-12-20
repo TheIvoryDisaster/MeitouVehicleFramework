@@ -81,6 +81,9 @@ msgstr "보관함"
 msgid "The ramp can only be lowered when the vehicle stands still."
 msgstr "경사판은 차량이 멈춰 있을 때만 내릴 수 있다."
 
+msgid "The sea is too rough to lower the ramp: find calmer water near the coast."
+msgstr "바다가 너무 거칠어 경사판을 내릴 수 없다. 해안 근처의 잔잔한 물을 찾아라."
+
 msgid "The ramp can't be raised until the vehicle is repaired."
 msgstr "차량을 수리하기 전에는 경사판을 올릴 수 없다."
 

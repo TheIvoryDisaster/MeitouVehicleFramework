@@ -11,7 +11,7 @@ namespace VehicleFramework.Audio;
 /// <see cref="WeaponLook.Loads"/> rises, and a <see cref="ServoSynth"/> on a sound object of its own while its <see cref="WeaponLook.Pose"/>
 /// moves between two snapshots, faded out once it rests.
 /// </summary>
-sealed class VehicleMechanismAudio(ModContext mod, DrawnPoses poses)
+sealed class VehicleMechanismAudio(ModContext mod)
 {
     const int Rate = 48000;
     const float Tail = 0.2f, FadeSeconds = 0.25f, Moves = 1e-5f;
@@ -84,7 +84,7 @@ sealed class VehicleMechanismAudio(ModContext mod, DrawnPoses poses)
                 _seen[key] = (look.Loads, look.Pose);
                 if (!known) continue;
 
-                var at = WeaponEffects.HeardAt(poses, v, stations[i], i, k);
+                var at = WeaponEffects.MuzzleOf(v, stations[i], i, k);
                 bool heard = mod.Streams.HeardDistanceSquared(at) <= sound.Reach * sound.Reach;
                 if (look.Loads > last.Loads && heard) Load(sound, at, unchecked(v.Id.Value * 7919 + i * 131 + k * 17 + look.Loads));
                 if (MathF.Abs(look.Pose - last.Pose) > Moves && heard) Motor(key, sound, at);

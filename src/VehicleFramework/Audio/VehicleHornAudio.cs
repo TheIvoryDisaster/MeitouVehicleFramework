@@ -10,7 +10,7 @@ namespace VehicleFramework.Audio;
 /// (<see cref="VehicleSnapshot.HornTick"/> moves on) a <see cref="HornSynth"/> of its definition's <see cref="HornDefinition"/> plays on a
 /// sound object of its own at the vehicle and follows it, one at a time for a vehicle (a fast game's horns do not pile up). Display only, by the frame (<see cref="ModContext.Streams"/>).
 /// </summary>
-sealed class VehicleHornAudio(ModContext mod, DrawnPoses poses)
+sealed class VehicleHornAudio(ModContext mod)
 {
     const int Rate = 48000;
     /// <summary>
@@ -56,7 +56,7 @@ sealed class VehicleHornAudio(ModContext mod, DrawnPoses poses)
             long last = _heard.GetValueOrDefault(v.Id, -1);
             _heard[v.Id] = v.HornTick;
             if (v.HornTick > last) Sound(v);
-            if (_sounding.TryGetValue(v.Id, out var s)) mod.Streams.Move(s.Stream, poses.Moved(v.Id, v.Position));
+            if (_sounding.TryGetValue(v.Id, out var s)) mod.Streams.Move(s.Stream, v.Position);
         }
 
         End(frame.Seconds);
@@ -76,12 +76,12 @@ sealed class VehicleHornAudio(ModContext mod, DrawnPoses poses)
     void Sound(VehicleSnapshot v)
     {
         if (v.Definition.Horn is not { } horn || _sounding.ContainsKey(v.Id)) return;
-        if (mod.Streams.HeardDistanceSquared(poses.Moved(v.Id, v.Position)) > horn.Reach * horn.Reach) return;
+        if (mod.Streams.HeardDistanceSquared(v.Position) > horn.Reach * horn.Reach) return;
 
         var guard = new GuardedStream<ISampleStream>(() => horn.Voice is { } make
             ? make(Rate)
             : new SynthStream(new HornSynth(Rate, horn.Pitch, horn.Interval, horn.Harmonics)), $"the horn of {v.Definition.Id}");
-        if (mod.Streams.Play(guard, Rate, poses.Moved(v.Id, v.Position), horn.VolumeDb, horn.Reach) is not { } stream) return;
+        if (mod.Streams.Play(guard, Rate, v.Position, horn.VolumeDb, horn.Reach) is not { } stream) return;
 
         _guards[v.Id] = guard;
         _sounding[v.Id] = (stream, guard.Seconds(HornSynth.Seconds) + Tail);

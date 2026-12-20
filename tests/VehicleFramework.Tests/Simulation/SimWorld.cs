@@ -29,10 +29,11 @@ sealed class SimWorld : IDisposable
     public TerrainEnvironment Environment { get; }
 
     /// <summary>
-    /// A new world, or one loaded from <paramref name="save"/> (what <see cref="Save"/> wrote).
+    /// A new world, or one loaded from <paramref name="save"/> (what <see cref="Save"/> wrote). Its water is flat unless a test gives it
+    /// <paramref name="waves"/> (<see cref="IHullWaves"/>; the game's come from the drawn water).
     /// </summary>
     public SimWorld(IReadOnlyList<IVehicleListener>? listeners = null, IReadOnlyDictionary<string, VehicleDefinition>? definitions = null, float? lakeBed = null,
-        byte[]? save = null, bool carrying = false, bool combat = false, Func<float, float, float>? shape = null)
+        byte[]? save = null, bool carrying = false, bool combat = false, Func<float, float, float>? shape = null, IHullWaves? waves = null)
     {
         definitions ??= TestVehicles.All;
         foreach (var d in definitions.Values) Assert.Null(d.Problem());
@@ -42,7 +43,10 @@ sealed class SimWorld : IDisposable
         // The crash rolls' purpose is the mod's own in the game: any one does here.
         Vehicles = new VehicleSystem(definitions, Environment, null, synchronousPaths: true, data: null, RngPurpose.Spawn, listeners,
             TestVehicles.Components, items: Records(definitions.Values.SelectMany(d => d.Slots).Select(s => s.Stock).OfType<ComponentDefinition>()
-                .Concat(TestVehicles.Components.Values)));
+                .Concat(TestVehicles.Components.Values)))
+        {
+            Waves = waves,
+        };
         var movement = new MovementSystem(new PathService(Walk, synchronous: true));
         // The game's carrying and combat only where a test asks for them (a body put in a seat, a weapon that shoots).
         List<Meitou.Simulation.ITickSystem> systems = [new Meitou.Simulation.Player.PlayerSystem(), _serial, movement];
