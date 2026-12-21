@@ -9,8 +9,9 @@ namespace VehicleFramework.Display;
 /// vehicle has an engine sound and the simulation has it on (<see cref="VehicleSnapshot.EngineOn"/>). A start turns it over slowly and then catches up to idle
 /// (<see cref="Start"/>; no starter's noise). Its speed heads for <see cref="TargetRpm"/> at its kind's pace, a ground
 /// vehicle's through a gearbox heard only (<see cref="Shift"/>); its load is the throttle; its surge is how far the load is above its
-/// recent average (a throttle just opened). A hull whose screw is out of the water (<see cref="VehicleSnapshot.Immersion"/>, thrown off a
-/// crest) runs unloaded: its load goes, its speed runs up with its throttle, and the load comes back as a surge as it lands. Display only, by the frame.
+/// recent average (a throttle just opened). A hull's engine follows its way only as far as its screw works (none at idle). A hull whose
+/// screw is out of the water (<see cref="VehicleSnapshot.Immersion"/>, thrown off a crest) runs unloaded: its load goes, its speed runs
+/// up with its throttle, and the load comes back as a surge as it lands. Display only, by the frame.
 /// </summary>
 sealed class EngineRevs
 {
@@ -45,6 +46,12 @@ sealed class EngineRevs
     /// The speed's share of the span a throttle asks for at least, and the share it adds on top.
     /// </summary>
     const float PullShare = 0.4f, PullBoost = 0.1f;
+
+    /// <summary>
+    /// The throttle from which a hull's screw takes the hull's way in full (<see cref="TargetRpm"/>): under it the engine follows the way
+    /// less, at idle not at all (its gear is shifted at idle, <see cref="Vehicle.ScrewShare"/>).
+    /// </summary>
+    const float ScrewEngaged = 0.25f;
 
     /// <summary>
     /// The heard gearbox: each gear's top as a share of the vehicle's top speed, for four gears (others are spread along the same
@@ -134,7 +141,7 @@ sealed class EngineRevs
     internal static bool SameEngine(EngineSoundDefinition a, EngineSoundDefinition b) =>
         a.Kind == b.Kind && a.Turbo == b.Turbo && a.IdleRpm == b.IdleRpm && a.MaxRpm == b.MaxRpm && Equals(a.Tone, b.Tone) && a.Voice == b.Voice;
 
-    void Follow(Engine e, VehicleSnapshot v, float seconds, float screw)
+    internal void Follow(Engine e, VehicleSnapshot v, float seconds, float screw)
     {
         var sound = e.Sound;
         if (!_pace.TryGetValue(sound.Kind, out var pace)) _pace[sound.Kind] = pace = EngineTone.For(sound.Kind).RevSeconds;
@@ -177,6 +184,8 @@ sealed class EngineRevs
 
         float throttle = Math.Clamp(MathF.Abs(v.Throttle), 0, 1);
         float speed = v.Definition.TopSpeed > 0 ? Math.Clamp(MathF.Abs(v.Speed) / v.Definition.TopSpeed, 0, 1) : 0;
+        // An idling hull's engine turns no screw: heard by its way, it revved with every surge of the waves and while drifting to a stop.
+        if (v.Definition.Medium == VehicleMedium.Water) speed *= Math.Clamp(throttle / ScrewEngaged, 0, 1);
         float share = Math.Clamp(MathF.Max(speed, PullShare * throttle) + PullBoost * throttle, 0, 1);
         if (v.Definition.Medium == VehicleMedium.Ground)
         {

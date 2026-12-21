@@ -21,7 +21,7 @@ The framework has no vehicles of its own: it is the base that vehicle mods are b
 - A combat AI for crews: a vehicle attacked with no order of the player's left fights on its own and with the vehicles sent with it (a walker with working guns runs backward from its pursuers shooting them, a little faster than they come, then turns to face what is left and stands still to fire until the area is clear, and breaks out of a ring through its thinnest side; one too slow to outrun them walks over those at its feet, and one on four legs or more kicks those beside it; one with no gun or ammunition keeps out of the way), keeping off their ways and never leaving its group; the player's order always comes first
 - An optional casualty counter over the vehicles' fights: start the game with the environment variable `MEITOU_VF_CASUALTIES_REPORT=1`
 - Crashes, damage, repairs through the Engineer job, explosions and wrecks; some of a destroyed vehicle's light cargo survives, thrown out round the wreck
-- Synthesized engine, gunshot, Gatling and rocket sounds, lights, smoke, wakes, bow spray at speed, foam and spray from waves breaking on hulls, tyre tracks and walkers' footprints
+- Synthesized engine, gunshot, Gatling and rocket sounds, lights and navigation lights, smoke, wakes, bow spray at speed, foam and spray from waves breaking on hulls, tyre tracks and walkers' footprints
 
 ## Limitations of the preview
 - Vehicles are not part of the world yet: they come from the console (`vehicle-spawn`, with a mod's templates: `vehicle-spawn <vehicle>:<template>`; `vehicle-clone` copies one, `vehicle-template` refits one) or the debug menu (F10)

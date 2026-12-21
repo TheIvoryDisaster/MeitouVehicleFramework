@@ -26,6 +26,10 @@ internal sealed class HullShape
     /// Its wetted area (units²) and its waterline's length (units) at its design draft on calm water, level, and its whole surface's area.
     /// </summary>
     public readonly float WetArea, Length, Surface;
+    /// <summary>
+    /// How far a made hull was moved along its length from its body box to float level (a mod's own mesh: 0).
+    /// </summary>
+    public float Shift { get; private init; }
 
     /// <summary>
     /// The stern's width at the bow's stem as a share of the beam (a stem of no width makes triangles of none).
@@ -70,16 +74,17 @@ internal sealed class HullShape
             return Made(d, vertices, [.. form.Triangles!], Design(vertices, [.. form.Triangles!], level));
         }
 
-        // A made hull is built to float level: moved along its length until it buoys its centre of mass, as its designer would.
-        var (made, triangles) = Build(d.Size, form);
-        var design = Design(made, triangles, level);
-        float shift = d.CentreOfMass.Z - design.Buoyancy;
+        // A made hull is built to float level: moved along its length until it buoys its centre of mass, as its designer would. Its sheer is
+        // where the vehicle has it: built again where the move puts each section (the sheer lies over the water, so the move stays).
+        var (made, triangles) = Build(d.Size, form, 0);
+        float shift = d.CentreOfMass.Z - Design(made, triangles, level).Buoyancy;
+        (made, triangles) = Build(d.Size, form, shift);
         for (int i = 0; i < made.Length; i++) made[i].Z += shift;
-        return Made(d, made, triangles, Design(made, triangles, level));
+        return Made(d, made, triangles, Design(made, triangles, level), shift);
     }
 
-    static HullShape Made(VehicleDefinition d, Vector3[] vertices, int[] triangles, (float Volume, float Area, float Length, float Buoyancy) design) =>
-        new(vertices, triangles, design.Volume > 0 ? d.DesignMass / design.Volume : 0, design.Area, design.Length > 0 ? design.Length : d.Size.Z);
+    static HullShape Made(VehicleDefinition d, Vector3[] vertices, int[] triangles, (float Volume, float Area, float Length, float Buoyancy) design, float shift = 0) =>
+        new(vertices, triangles, design.Volume > 0 ? d.DesignMass / design.Volume : 0, design.Area, design.Length > 0 ? design.Length : d.Size.Z) { Shift = shift };
 
     /// <summary>
     /// What a mesh is level on calm water at <paramref name="level"/> (vehicle space): the volume it displaces, its wetted area, its waterline's
@@ -113,12 +118,13 @@ internal sealed class HullShape
     static float Spacing(float beam) => Math.Clamp(0.34f * beam, 6, 40);
 
     /// <summary>
-    /// The mesh made over a body box of <paramref name="size"/>: sections across it from the stern to the bow, each the keel, the bottom out to
-    /// the chines, the sides up to the sheer and the deck across, joined section to section and closed at both ends.
+    /// The mesh made over a body box of <paramref name="size"/>, to be moved <paramref name="shift"/> along its length: sections across it from
+    /// the stern to the bow, each the keel, the bottom out to the chines, the sides up to the sheer (the form's, else the box's top) and the
+    /// deck across, joined section to section and closed at both ends.
     /// </summary>
-    static (Vector3[], int[]) Build(Vector3 size, HullForm form)
+    static (Vector3[], int[]) Build(Vector3 size, HullForm form, float shift)
     {
-        float spacing = Spacing(size.X), half = size.X / 2, bottom = -size.Y / 2, top = size.Y / 2;
+        float spacing = Spacing(size.X), half = size.X / 2, bottom = -size.Y / 2;
         int stations = Math.Clamp((int)MathF.Ceiling(size.Z / spacing), 6, 24);
         int across = Math.Clamp((int)MathF.Ceiling(half / spacing), 1, 3);
         var vertices = new List<Vector3>();
@@ -136,7 +142,9 @@ internal sealed class HullShape
 
             if (form.Transom < 1 && t < Run) width *= form.Transom + (1 - form.Transom) * t / Run;
             float beam = half * width, keel = bottom + rise;
-            float chine = MathF.Min(keel + beam * MathF.Tan(form.Deadrise), top - (top - keel) / (SideRows + 1));
+            // The chine as under the box's top whatever the sheer: the sheer changes nothing under the water.
+            float chine = MathF.Min(keel + beam * MathF.Tan(form.Deadrise), size.Y / 2 - (size.Y / 2 - keel) / (SideRows + 1));
+            float top = form.Sheer is { } sheer ? MathF.Max(HullForm.Along(sheer, z + shift), chine + 1) : size.Y / 2;
 
             // Round the section: up the right side from the keel, over the deck and down the left back to the keel.
             var section = new List<Vector3>();

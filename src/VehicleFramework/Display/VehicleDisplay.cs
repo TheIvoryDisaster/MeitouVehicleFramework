@@ -40,6 +40,9 @@ sealed class VehicleDisplay(ModContext mod, IReadOnlyList<Func<BlastEffect, bool
     VehicleMechanismAudio Mechanisms => field ??= new VehicleMechanismAudio(mod);
     ShellDrawing Shells => field ??= new ShellDrawing(mod);
     StepSounds Steps => field ??= new StepSounds(mod);
+    /// <summary>
+    /// The waves' hits on the hulls as heard: the surf hands them to <see cref="HullSplashAudio.Hit"/>.
+    /// </summary>
     TyreTracks Tracks { get; } = new();
     /// <summary>
     /// The drawn water handed to the simulation each frame, for the hulls to float on.

@@ -55,6 +55,10 @@ public class VehicleProblemTests
             } },
         { "negative design load", d => d with { DesignLoad = -1 } },
         { "box without size", d => d with { Boxes = [new BodyBox(Vector3.Zero, new Vector3(1, 0, 1))] } },
+        { "navigation light of a colour past full", d => d with { NavigationLights = [new NavigationLight(Vector3.Zero, new Vector3(2, 0, 0))] } },
+        { "navigation light without an arc", d => d with { NavigationLights = [NavigationLight.Stern(Vector3.Zero) with { Arc = 0 }] } },
+        { "navigation light facing straight up", d => d with { NavigationLights = [NavigationLight.Stern(Vector3.Zero) with { Facing = Vector3.UnitY }] } },
+        { "navigation light glowing past the engine's tint", d => d with { NavigationLights = [new NavigationLight(Vector3.Zero, NavigationLight.Port) { Glow = 5 }] } },
         { "ramp without time", d => d with { Ramp = new RampDefinition(Vector3.Zero, 10, 20) { Seconds = 0 } } },
         { "ramp with a gate without height", d => d with { Ramp = new RampDefinition(Vector3.Zero, 10, 20) { Gate = new RampGate(0) { Sink = 1 } } } },
         { "sliding ramp without an angle", d => d with { Ramp = new RampDefinition(Vector3.Zero, 10, 20) { Slides = true, Lowered = 0 } } },
@@ -175,6 +179,8 @@ public class VehicleProblemTests
         { "a bottom rising past upright", d => d with { Hull = new WaterHull { Form = new HullForm { Deadrise = 1.2f } } } },
         { "no transom", d => d with { Hull = new WaterHull { Form = new HullForm { Transom = 0 } } } },
         { "vertices without triangles", d => d with { Hull = new WaterHull { Form = new HullForm { Vertices = [Vector3.Zero, Vector3.UnitX, Vector3.UnitY] } } } },
+        { "a sheer out of order", d => d with { Hull = new WaterHull { Form = new HullForm { Sheer = [new(10, 3), new(-10, 3)] } } } },
+        { "an empty sheer", d => d with { Hull = new WaterHull { Form = new HullForm { Sheer = [] } } } },
         { "an open mesh", d => d with { Hull = new WaterHull { Form = new HullForm { Vertices = [Vector3.Zero, Vector3.UnitX, Vector3.UnitY], Triangles = [0, 1, 2] } } } },
     };
 

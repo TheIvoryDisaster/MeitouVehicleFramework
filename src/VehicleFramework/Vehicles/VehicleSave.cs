@@ -67,6 +67,10 @@ static class VehicleSave
         /// </summary>
         public float[]? Anchor { get; init; }
         /// <summary>
+        /// For how long a hull let go under way has run on (<see cref="Vehicle.Adrift"/>; absent: not so).
+        /// </summary>
+        public float? Adrift { get; init; }
+        /// <summary>
         /// The litres in the chassis' own regular and transport tanks (absent: full, and empty); a fuel slot's tank's are its item's charges.
         /// </summary>
         public float? OwnFuel { get; init; }
@@ -156,6 +160,7 @@ static class VehicleSave
             Tilted = v.Tilted,
             Screw = v.Screw,
             Anchor = v.Anchor is { } anchor ? [anchor.X, anchor.Y] : null,
+            Adrift = v.Adrift,
             OwnFuel = v.OwnFuel,
             OwnCargo = v.OwnCargo,
             Uses = v.Uses,
@@ -226,6 +231,7 @@ static class VehicleSave
                 Tilted = e.Tilted,
                 Screw = e.Screw,
                 Anchor = e.Anchor is [float x, float z] && float.IsFinite(x) && float.IsFinite(z) ? new Vector2(x, z) : null,
+                Adrift = e.Adrift,
                 OwnFuel = e.OwnFuel,
                 OwnCargo = e.OwnCargo,
                 Fuel = e.Fuel,

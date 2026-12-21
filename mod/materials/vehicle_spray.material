@@ -23,3 +23,53 @@ material vehicle_spray
 		}
 	}
 }
+
+// The drops a sheet of thrown water breaks into (mod/vehicle_spray.pu, vehicle_surf_sheet_*).
+material vehicle_spray_drops
+{
+	technique
+	{
+		pass
+		{
+			vertex_program_ref Basic_Coloured_Texture_VP {}
+			fragment_program_ref Basic_Texture_FP {}
+
+			lighting off
+			scene_blend alpha_blend
+			depth_check on
+			depth_write off
+
+			texture_unit vehicle_spray_drops.png
+			{
+				texture_alias vehicle_spray_drops.png
+				texture vehicle_spray_drops.png
+				tex_address_mode clamp
+			}
+		}
+	}
+}
+
+// The fine spray hanging over a hard hit (mod/vehicle_spray.pu, vehicle_surf_haze).
+material vehicle_spray_haze
+{
+	technique
+	{
+		pass
+		{
+			vertex_program_ref Basic_Coloured_Texture_VP {}
+			fragment_program_ref Basic_Texture_FP {}
+
+			lighting off
+			scene_blend alpha_blend
+			depth_check on
+			depth_write off
+
+			texture_unit vehicle_spray_haze.png
+			{
+				texture_alias vehicle_spray_haze.png
+				texture vehicle_spray_haze.png
+				tex_address_mode clamp
+			}
+		}
+	}
+}

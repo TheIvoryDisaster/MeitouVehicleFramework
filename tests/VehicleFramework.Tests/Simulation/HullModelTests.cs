@@ -83,6 +83,25 @@ public class HullModelTests(ITestOutputHelper output)
         Assert.Null(HullShape.MeshProblem(shape.Vertices, shape.Triangles));
     }
 
+    /// <summary>
+    /// A sheer over the body box's top (a raised forecastle) adds to the hull over the water only: under it, and so its displacement, its
+    /// waterline and its wetted area, it is the hull made without one; over it, its deck stands at the sheer.
+    /// </summary>
+    [Fact]
+    public void ASheerRaisesTheDeckAndChangesNothingUnderTheWater()
+    {
+        var sheered = Ship with { Hull = Ship.Hull! with { Form = Ship.Hull.Form! with { Sheer = [new(0, 25), new(200, 45)] } } };
+        var (plain, raised) = (HullShape.Of(Ship), HullShape.Of(sheered));
+
+        Assert.Null(HullShape.MeshProblem(raised.Vertices, raised.Triangles));
+        Assert.Equal(plain.Density, raised.Density, plain.Density * 1e-4f);
+        Assert.Equal(plain.Length, raised.Length, 1e-3f);
+        Assert.Equal(plain.WetArea, raised.WetArea, plain.WetArea * 1e-4f);
+        Assert.Equal(Ship.Size.Y / 2, plain.Vertices.Max(p => p.Y), 1e-3f);
+        Assert.InRange(raised.Vertices.Max(p => p.Y), 40, 45);
+        Assert.All(raised.Vertices.Where(p => p.Z < 0), p => Assert.True(p.Y <= Ship.Size.Y / 2 + 1e-3f, $"raised aft at {p}"));
+    }
+
     [Theory]
     [MemberData(nameof(Hulls))]
     public void AHullFloatsLevelAtItsDraftOnFlatWater(string name)

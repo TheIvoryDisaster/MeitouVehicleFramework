@@ -59,9 +59,12 @@ internal static class HullInertia
     /// The water's <paramref name="force"/> and <paramref name="torque"/> (about the centre of mass, world axes) on <paramref name="body"/>
     /// for <paramref name="dt"/> seconds, with <paramref name="added"/> mass: in each of the hull's directions the body takes its share of
     /// the mass, of the water's force and of its own weight (gravity, applied whole by the scene, is given back the rest), and of the torque
-    /// by its inertia's share.
+    /// by its inertia's share. The added mass is moved by the water's own change of motion in the step, <paramref name="carried"/> (its pitch
+    /// rate about the hull's x, its rise, its roll rate about the hull's z; <see cref="HullDynamics"/>): it resists the hull's motion through
+    /// the water, not with it (strip theory's diffraction in long waves). Divided into the water's pressure alone, it held the hull back from
+    /// every wave it should ride: in a head sea it lagged them by half their height and drove its bow under.
     /// </summary>
-    public static void Apply(BodyReference body, Vector3 force, Vector3 torque, (Vector3 Linear, Vector3 Angular) added, float dt)
+    public static void Apply(BodyReference body, Vector3 force, Vector3 torque, (Vector3 Linear, Vector3 Angular) added, float dt, Vector3 carried = default)
     {
         if (added == default)
         {
@@ -76,9 +79,10 @@ internal static class HullInertia
         float mass = 1 / inertia.InverseMass;
         var weight = new Vector3(0, -mass * VehiclePhysics.Gravity, 0);
         var share = Share(mass, added.Linear);
-        var local = Vector3.Transform(force + weight, back);
-        body.ApplyLinearImpulse((Vector3.Transform(local * share, turn) - weight) * dt);
-        body.ApplyAngularImpulse(Vector3.Transform(Vector3.Transform(torque, back) * Turning(inertia, added.Angular), turn) * dt);
+        var local = Vector3.Transform(force + weight, back) * dt + added.Linear * Vector3.Transform(new Vector3(0, carried.Y, 0), back);
+        body.ApplyLinearImpulse(Vector3.Transform(local * share, turn) - weight * dt);
+        var spun = Vector3.Transform(torque, back) * dt + added.Angular * new Vector3(carried.X, 0, carried.Z);
+        body.ApplyAngularImpulse(Vector3.Transform(spun * Turning(inertia, added.Angular), turn));
     }
 
     /// <summary>

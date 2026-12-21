@@ -117,6 +117,48 @@ public class HullSeaTests
     }
 
     /// <summary>
+    /// A ship standing in a high, steep sea rides it as the water does: the water it moves with it is carried by the waves, not held back by
+    /// them, so its deck stays over the water but for brief dips. Held back (the added mass taken out of the water's forces alone), a 22 m
+    /// boat in a 7 m sea lagged half the waves' height behind them and lay awash for seconds.
+    /// </summary>
+    [Fact]
+    public void AShipStandingInAHighSeaRidesItAndItsDeckStaysOverTheWater()
+    {
+        var ship = TestVehicles.BoatDefinition with
+        {
+            Size = new Vector3(50, 24, 220), Mass = 74_000, Health = 3500, CentreOfMass = new Vector3(0, -6, 0), Power = VehiclePower.Engine(700_000),
+            Hull = new WaterHull { Draft = 14, Form = new HullForm { Deadrise = 0.2f, Entrance = 0.45f, BowRise = 0.15f, Transom = 0.6f } },
+        };
+        const float Way = 0.5f;
+        var sea = new HullRide.Waves((25, 1000, Way), (14, 600, Way + 0.4f), (9, 400, Way - 0.5f), (5, 220, Way + 0.9f), (2.5f, 110, Way - 1.1f));
+        using var sim = HullRide.Sea(ship, sea);
+        var hull = sim.Get(sim.Spawn(TestVehicles.Boat));
+        sim.RunSeconds(15);
+        var half = ship.Size / 2;
+        float awash = 0, under = 0, longest = 0;
+        var ride = HullRide.Run(sim, hull, 60, sea, _ =>
+        {
+            var origin = hull.Position - Vector3.Transform(ship.CentreOfMass, hull.Rotation);
+            bool wet = false;
+            foreach (var (x, z) in new[] { (-1f, -0.9f), (1f, -0.9f), (-1f, 0f), (1f, 0f), (-0.2f, 0.9f), (0.2f, 0.9f) })
+            {
+                var deck = origin + Vector3.Transform(new Vector3(x * half.X, half.Y, z * half.Z), hull.Rotation);
+                wet |= deck.Y < sea.Height(deck.X, deck.Z, sim.Tick);
+            }
+
+            under = wet ? under + sim.World.TickSeconds : 0;
+            (awash, longest) = (awash + (wet ? sim.World.TickSeconds : 0), MathF.Max(longest, under));
+        });
+        HullRide.Trace("high-sea", ride);
+
+        float waves = Spread(ride.Select(r => r.Surface)), apart = Spread(ride.Select(r => r.Bottom - r.Surface));
+        Assert.True(waves > 15, "no high sea");
+        Assert.True(apart < 0.25f * waves, $"it moves {apart} apart from waves of {waves}");
+        Assert.True(awash < 0.1f * 60, $"awash {awash} s of a minute");
+        Assert.True(longest < 2, $"awash {longest} s on end");
+    }
+
+    /// <summary>
     /// On waves shorter than its length a ship barely pitches where a boat takes every one (across its beam, narrow beside the waves, it
     /// rolls as a boat does).
     /// </summary>
@@ -185,15 +227,37 @@ public class HullSeaTests
         body.Velocity.Linear.Y = 30;
         Steer(ahead);
         Assert.Equal(0, boat.Immersion);
-        float flying = new Vector2(boat.Velocity.X, boat.Velocity.Z).Length();
+        float flying = boat.GroundSpeed;
         Steer(ahead);
-        Assert.Equal(flying, new Vector2(boat.Velocity.X, boat.Velocity.Z).Length(), 0.01f);
+        Assert.Equal(flying, boat.GroundSpeed, 0.01f);
         Steer(boat.Position - boat.Forward * 300);
-        Assert.Equal(flying, new Vector2(boat.Velocity.X, boat.Velocity.Z).Length(), 0.01f);
+        Assert.Equal(flying, boat.GroundSpeed, 0.01f);
 
         // Back in the water its screw takes hold again.
         for (int t = 0; t < 3 / sim.World.TickSeconds && boat.Immersion < 1; t++) Steer(ahead);
         Assert.Equal(1, boat.Immersion);
+    }
+
+    /// <summary>
+    /// A hull that holds its place idles its screw however the waves surge it: its hold keeps it there.
+    /// </summary>
+    [Fact]
+    public void AParkedHullIdlesItsScrewOnTheWaves()
+    {
+        using var sim = Sea(new Swell(2));
+        var id = sim.Spawn(TestVehicles.Boat);
+        Assert.True(sim.Seat(id, sim.AddCharacter(0, 0)));
+        var boat = sim.Get(id);
+        float surge = 0;
+        for (int t = 0; t < 10 / sim.World.TickSeconds; t++)
+        {
+            sim.Run(1);
+            surge = MathF.Max(surge, MathF.Abs(boat.Speed));
+            Assert.Equal(0, boat.ScrewShare);
+        }
+
+        Assert.True(boat.EngineRuns, "its engine stopped");
+        Assert.True(surge > 2, $"the waves hardly move it ({surge})");
     }
 
     [Fact]
@@ -340,6 +404,41 @@ public class HullSeaTests
         sim.RunSeconds(5);
         Assert.True(boat.Held);
         Assert.Equal(TestVehicles.BoatDraft, WorldWater.Height - (boat.Position.Y - boat.Definition.Size.Y / 2), 0.3f);
+    }
+
+    /// <summary>
+    /// A hull whose order is dropped under way runs on: no hold, screw or brake stops it at once, it slows by the water alone, and it
+    /// takes its place where it has got to after its ten seconds.
+    /// </summary>
+    [Fact]
+    public void AHullLetGoUnderWayRunsOnAndThenTakesItsPlace()
+    {
+        using var sim = Sea(null);
+        var id = sim.Spawn(TestVehicles.Boat);
+        var boat = sim.Get(id);
+        Assert.True(sim.Seat(id, sim.AddCharacter(boat.Position.X, boat.Position.Z)));
+        sim.Vehicles.DriveTo(id, boat.Position + Vector3.UnitZ * 3000);
+        for (int second = 0; second < 60 && boat.GroundSpeed < 40; second++) sim.RunSeconds(1);
+        float speed = boat.GroundSpeed;
+        Assert.True(speed > 30, $"it only made {speed / 10:0.0} m/s");
+        var let = new Vector2(boat.Position.X, boat.Position.Z);
+        sim.Vehicles.DriveTo(id, null);
+        float last = speed;
+        for (int second = 1; second <= 9; second++)
+        {
+            sim.RunSeconds(1);
+            float now = boat.GroundSpeed;
+            Assert.Null(boat.Anchor);
+            // Its screw first runs down to idle.
+            Assert.True(second <= 2 || now <= last + 0.5f, $"it sped up by {(now - last) / 10:0.00} m/s with nothing driving it");
+            Assert.True(now > last * 0.8f, $"it lost {(last - now) / 10:0.0} m/s in a second");
+            last = now;
+        }
+
+        sim.RunSeconds(3);
+        var place = Assert.NotNull(boat.Anchor);
+        Assert.True(Vector2.Distance(place, let) > 5 * speed, "it took its place where it was let go");
+        Assert.Equal(0, boat.Adrift);
     }
 
     /// <summary>

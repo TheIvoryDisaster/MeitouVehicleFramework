@@ -313,6 +313,12 @@ internal sealed class Vehicle(VehicleId id, VehicleDefinition definition, BodyHa
     /// </summary>
     internal (Vector3 Linear, Vector3 Angular) Added;
     /// <summary>
+    /// How the water under a hull moved at the last physics step (<see cref="HullDynamics"/>: its pitch rate about the hull's x, its rise and its
+    /// roll rate about the hull's z; null before its first step): the water it moves with it is carried by the change. Not saved: a hull's
+    /// first step after a load takes the water as it finds it.
+    /// </summary>
+    internal Vector3? WaterWas;
+    /// <summary>
     /// Whether waves were there to read for the hull at the last tick, and the ticks left of its settling onto waves that just came under it
     /// (<see cref="HullSea"/>; not saved).
     /// </summary>
@@ -343,6 +349,11 @@ internal sealed class Vehicle(VehicleId id, VehicleDefinition definition, BodyHa
     /// Where a hull that nothing drives holds its place (<see cref="HullDynamics.Moor"/>; null: under way, or not come to rest); saved and hashed.
     /// </summary>
     internal Vector2? Anchor;
+    /// <summary>
+    /// For how long a hull let go under way has run on with nothing driving it, before it takes its place (<see cref="HullDynamics.Moor"/>;
+    /// seconds, 0: not so); saved and hashed.
+    /// </summary>
+    internal float Adrift;
     /// <summary>
     /// Its ramp's plate in the physics scene and the size it was made for (null: not made yet).
     /// </summary>

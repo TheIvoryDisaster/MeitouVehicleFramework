@@ -1755,9 +1755,10 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     {
         var list = new VehicleSnapshot[_vehicles.Count];
         bool night = Night(_world);
+        float daylight = _world is { } w ? SkyLight((float)(w.GameHours % 24), w.Settings.Sunrise, w.Settings.Sunset) : 1;
         for (int i = 0; i < list.Length; i++)
         {
-            list[i] = SnapshotOf(_world, _vehicles[i]) with { Night = night };
+            list[i] = SnapshotOf(_world, _vehicles[i]) with { Night = night, Daylight = daylight };
         }
 
         return list;
@@ -1785,7 +1786,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     /// </summary>
     void Calm(World world, Vehicle v)
     {
-        HullDynamics.Moor(v);
+        HullDynamics.Moor(v, world.TickSeconds);
         if (v.Destroyed) v.Room = float.PositiveInfinity;
         else if ((world.Tick + v.Id.Value) % HullRoom.Every == 0) v.Room = HullRoom.Of(_physics!, v);
         HullSea.Step(v, _vehicles, Orders.Boards(v.Id), world.TickSeconds, Waves, world.Tick);
@@ -1798,7 +1799,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     public VehicleSnapshot? View(World world, VehicleId id)
     {
         ArgumentNullException.ThrowIfNull(world);
-        return Find(id) is { } v ? SnapshotOf(world, v) with { Night = Night(world) } : null;
+        return Find(id) is { } v ? SnapshotOf(world, v) with { Night = Night(world), Daylight = world is null ? 1 : SkyLight((float)(world.GameHours % 24), world.Settings.Sunrise, world.Settings.Sunset) } : null;
     }
 
     /// <summary>
@@ -1806,6 +1807,19 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     /// </summary>
     static bool Night(World? world) =>
         world is { } w && WorldLights.DaylightFactor((float)(w.GameHours % 24), w.Settings.Sunrise, w.Settings.Sunset) <= WorldLights.NightDaylightLimit;
+
+    /// <summary>
+    /// How light the sky is at <paramref name="hour"/>, 0 to 1: full through the day and a quarter of an hour either side of it, none from an
+    /// hour and a half after sunset to as long before sunrise. Not the game's daylight factor, which is none from sunset on with the sky
+    /// still light.
+    /// </summary>
+    internal static float SkyLight(float hour, float sunrise, float sunset)
+    {
+        if (hour >= sunrise && hour <= sunset) return 1;
+
+        float dark = MathF.Min((hour - sunset + 24) % 24, (sunrise - hour + 24) % 24);
+        return Math.Clamp(1 - (dark - 0.25f) / 1.25f, 0, 1);
+    }
 
     VehicleSnapshot SnapshotOf(World? world, Vehicle v)
     {
@@ -1975,6 +1989,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
                 Tilted = v.TiltedTicks > 0 ? v.TiltedTicks : null,
                 Screw = v.ScrewShare != 0 ? v.ScrewShare : null,
                 Anchor = v.Anchor,
+                Adrift = v.Adrift > 0 ? v.Adrift : null,
                 OwnFuel = v.OwnFuel < FuelTanks.Own(v.Definition, FuelPool.Tanks) ? v.OwnFuel : null,
                 OwnCargo = v.OwnCargo > 0 ? v.OwnCargo : null,
                 Uses = v.Definition.FuelSlots.Count > 0 ? [.. v.Definition.FuelSlots.Where((_, i) => v.Taps[i].Use).Select(s => s.Slot)] : null,
@@ -2122,6 +2137,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             v.TiltedTicks = Math.Max(0, saved.Tilted ?? 0);
             v.ScrewShare = saved.Screw is { } screw && float.IsFinite(screw) ? Math.Clamp(screw, -1, 1) : 0;
             v.Anchor = saved.Anchor;
+            v.Adrift = saved.Adrift is { } adrift && float.IsFinite(adrift) ? MathF.Max(0, adrift) : 0;
         }
         if (saved.Held) Hold(v, true);
         else if (saved.Motion is { Length: 6 } m && m.All(float.IsFinite) && !v.Destroyed)
@@ -2215,6 +2231,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             {
                 hasher.Add(v.TiltedTicks);
                 hasher.Add(v.ScrewShare);
+                hasher.Add(v.Adrift);
                 hasher.Add(v.Anchor.HasValue);
                 if (v.Anchor is { } anchor)
                 {

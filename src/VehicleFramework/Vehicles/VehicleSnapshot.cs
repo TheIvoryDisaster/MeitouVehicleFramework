@@ -146,9 +146,21 @@ public sealed record VehicleSnapshot(VehicleId Id, VehicleDefinition Definition,
     /// </summary>
     public bool Night { get; init; }
     /// <summary>
+    /// How light the sky is now: 0 by night, 1 by day, between them through the twilights (<c>VehicleSystem.SkyLight</c>).
+    /// </summary>
+    public float Daylight { get; init; } = 1;
+    /// <summary>
     /// Its lamps shine now: <see cref="LightsLit"/> at night (their glass glows).
     /// </summary>
     public bool LightsShine => LightsLit && Night;
+    /// <summary>
+    /// Whether anybody is aboard: in a seat or on its closed deck.
+    /// </summary>
+    public bool Crewed => Aboard.Length > 0 || Riders.Any(r => !r.IsNone);
+    /// <summary>
+    /// Its navigation lights shine now (<see cref="VehicleDefinition.NavigationLights"/>): at night, crewed, not a wreck.
+    /// </summary>
+    public bool NavigationShine => Definition.NavigationLights.Count > 0 && Night && !Destroyed && Crewed;
     /// <summary>
     /// The characters it carries on its closed deck.
     /// </summary>
@@ -467,6 +479,10 @@ internal readonly record struct SavedVehicle(string Definition, Vector3 Position
     /// Where a hull holds its place (<see cref="Vehicle.Anchor"/>; null: none).
     /// </summary>
     public Vector2? Anchor { get; init; }
+    /// <summary>
+    /// For how long a hull let go under way has run on (<see cref="Vehicle.Adrift"/>; null: not so).
+    /// </summary>
+    public float? Adrift { get; init; }
     /// <summary>
     /// The litres in the chassis' own regular and transport tanks (null: full, and empty). A fuel slot's tank keeps its litres in its item.
     /// </summary>

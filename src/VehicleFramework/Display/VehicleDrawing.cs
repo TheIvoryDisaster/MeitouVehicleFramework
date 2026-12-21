@@ -12,7 +12,7 @@ namespace VehicleFramework.Display;
 /// (<see cref="ModContext.Meshes"/>), its pose between the last two snapshots by the frame's alpha; its stowed cargo
 /// (<see cref="CargoDrawing"/>) and its weapons (<see cref="WeaponDrawing"/>) with it; a broken one's engine burning
 /// (<see cref="WreckEffects"/>); dust kicked where a driven wheel spins or pulls away (<see cref="ModContext.GroundEffect"/>); the lit vehicles'
-/// lamps (<see cref="ModMeshes.Lamps"/>), their glass glowing at night. Display only.
+/// lamps (<see cref="ModMeshes.Lamps"/>), their glass glowing at night, and their navigation lights (<see cref="NavigationLights"/>). Display only.
 /// </summary>
 sealed class VehicleDrawing(ModContext mod, EngineRevs revs, DrawnMuzzles muzzles)
 {
@@ -95,6 +95,7 @@ sealed class VehicleDrawing(ModContext mod, EngineRevs revs, DrawnMuzzles muzzle
     readonly WakeEffects _wakes = new(mod);
     readonly HullSurf _surf = new(mod);
     readonly BowSpray _bow = new(mod);
+    readonly NavigationLights _navigation = new(mod);
     /// <summary>
     /// This frame's lamps of the lit vehicles, in the world's space.
     /// </summary>
@@ -123,6 +124,8 @@ sealed class VehicleDrawing(ModContext mod, EngineRevs revs, DrawnMuzzles muzzle
             _cargo.Draw(frame.Snapshot, v, position, rotation);
             _weapons.Draw(v, _before.GetValueOrDefault(v.Id), frame.Alpha, position, rotation, _simulated, _seconds, _recoil, muzzles);
             _wrecks.Burn(v, position, rotation);
+            // Before a wreck's skip, so that a glow lit as it was destroyed goes out.
+            _navigation.Offer(v, position, rotation, frame.CameraEye);
             // A wreck only burns: no exhaust, wake, foam or lamps (a sinking hull's foam rows showed through the water).
             if (v.Destroyed) continue;
 
@@ -142,6 +145,7 @@ sealed class VehicleDrawing(ModContext mod, EngineRevs revs, DrawnMuzzles muzzle
 
         Forget(now);
         _wrecks.Forget(now);
+        _navigation.Forget(now);
     }
 
     /// <summary>
