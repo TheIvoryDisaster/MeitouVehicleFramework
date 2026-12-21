@@ -22,8 +22,11 @@ namespace VehicleFramework.Vehicles;
 /// <item>Side thrusters (<see cref="HullThrust"/>), only where a component fits them.</item>
 /// </list>
 /// The helmsman is a rate servo: it brings the turn rate toward the one asked (<see cref="HullDynamics.Described"/> times the steering; none
-/// asked: it holds the heading) with the rudders first, then the thrusters, then the screws apart. The water's hold is taken implicitly
-/// (a 3 by 3 solve each step), so a small boat's stiff damping never throws it about.
+/// asked: it holds the heading) with the rudders first, then the thrusters, then the screws apart. A slide (<see cref="DriveInput.Slide"/>)
+/// is the exception: its heading is held as an angle by its driver, who asks a turn only to bring back one that drifted, so its helmsman
+/// does nothing with none asked (holding the rate, its thrusters spent every step on the waves' yaw and had nothing left to slide with) and
+/// the turn leaves <see cref="SlideKept"/> of the side asked to the slide. The water's hold is taken implicitly (a 3 by 3 solve each step), so
+/// a small boat's stiff damping never throws it about.
 /// </summary>
 internal static class HullPlane
 {
@@ -59,6 +62,10 @@ internal static class HullPlane
     /// The way (a share of the top speed) under which the helmsman turns its screws apart to turn, and how hard for the rate it lacks.
     /// </summary>
     const float SlowWay = 0.35f;
+    /// <summary>
+    /// The share of the side asked a sliding hull's turn always leaves to the slide.
+    /// </summary>
+    const float SlideKept = 0.5f;
 
     /// <summary>
     /// What a hull is in the water's plane, in metres, kilograms and seconds: its waterline length, beam, draft and the middle of its length
@@ -173,11 +180,14 @@ internal static class HullPlane
         var rudders = t_rudders.AsSpan(0, s.Rudder > 0 ? count : 0);
         float steer = Math.Clamp(input.Steer, -1, 1);
         // Ahead or astern by its way; turning on the spot with no throttle, by the helm alone: the screws turned apart drift it a little either
-        // way, and read as its way that flipped the turn asked back and forth.
+        // way, and read as its way that flipped the turn asked back and forth. A slide's turn is the rate itself, and its screws are its
+        // driver's for its way along.
         bool slow = MathF.Abs(u) * Metre < SlowWay * MathF.Max(d.TopSpeed, 1);
-        float way = input.Throttle == 0 && slow && HullDynamics.TurnsOnSpot(d) ? 1 : MathF.Abs(u) > 0.1f ? MathF.Sign(u) : input.Throttle < 0 ? -1 : 1;
+        float way = input.Slide || input.Throttle == 0 && slow && HullDynamics.TurnsOnSpot(d) ? 1
+            : MathF.Abs(u) > 0.1f ? MathF.Sign(u) : input.Throttle < 0 ? -1 : 1;
         float wanted = steer * way * HullDynamics.Described(d, hull, u * Metre, input.Throttle);
-        bool apart = !moored && steer != 0 && slow && HullDynamics.ScrewsApart(d);
+        bool apart = !moored && steer != 0 && slow && !input.Slide && HullDynamics.ScrewsApart(d);
+        bool free = input.Slide && steer == 0;
         float twist = apart ? Math.Clamp(2 * (wanted - r) / MathF.Max(MathF.Abs(wanted), 1e-3f), -1, 1) : 0;
         float asked = HullDynamics.Asked(v, d, input, u * Metre, moored);
 
@@ -242,7 +252,8 @@ internal static class HullPlane
             0, 0, 0, 1);
         var change = Solve(a, passive);
 
-        // The helmsman: the rate a step toward the one asked, by the rudders, then the thrusters turned apart, then the screws (next step).
+        // The helmsman: the rate a step toward the one asked, by the rudders, then the thrusters turned apart, then the screws (next step);
+        // nothing in a slide with no turn asked.
         float next = r + (wanted - r) * MathF.Min(1, TurnResponse * dt);
         float lacking = next - (r + change.Z);
         float helm = 0, turn = 0;
@@ -256,14 +267,15 @@ internal static class HullPlane
         else unit = new Vector3(0, 0, paddles * s.Length / 2);
 
         float gain = Solve(a, unit).Z;
-        if (MathF.Abs(gain) > 1e-9f) helm = Math.Clamp(lacking / gain, -1, 1);
+        if (!free && MathF.Abs(gain) > 1e-9f) helm = Math.Clamp(lacking / gain, -1, 1);
         lacking -= helm * gain;
         if (thrust > 0)
         {
             var couple = new Vector3(0, 0, thrust * (bowZ - sternZ));
             float more = Solve(a, couple).Z;
-            if (MathF.Abs(more) > 1e-9f) turn = Math.Clamp(lacking / more, -1, 1);
-            // The heading first: what side the thrusters have left after the turn.
+            float most = input.Slide ? 1 - SlideKept * MathF.Abs(sideways) : 1;
+            if (!free && MathF.Abs(more) > 1e-9f) turn = Math.Clamp(lacking / more, -most, most);
+            // The turn first: what side the thrusters have left after it.
             float room = 1 - MathF.Abs(turn), kept = Math.Clamp(sideways, -room, room);
             passive += new Vector3(0, (kept - sideways) * 2 * thrust, (kept - sideways) * thrust * (bowZ + sternZ)) + turn * couple;
         }

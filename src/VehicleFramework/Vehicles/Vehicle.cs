@@ -46,9 +46,11 @@ internal struct WheelState
 /// <summary>
 /// What the driver wants of the vehicle this tick: the throttle (-1 full reverse .. 1 full ahead), the brake (0..1) and the steering (-1 left .. 1
 /// right). A hull's steering is the turn rate it asks (0: hold the heading, <see cref="HullDynamics"/>), and its <paramref name="Side"/> (-1 .. 1)
-/// the share of its thrusters' side force toward its +x (none without thrusters); every other vehicle ignores the side.
+/// the share of its thrusters' side force toward its +x (none without thrusters); every other vehicle ignores the side. A hull's
+/// <paramref name="Slide"/> leaves its heading to its driver (<see cref="VehicleRoute.Heading"/>): its thrusters go to the side first, and
+/// its helmsman turns only for a turn asked, the steering then the yaw rate itself whichever way it goes (<see cref="HullPlane"/>).
 /// </summary>
-internal record struct DriveInput(float Throttle, float Brake, float Steer, float Side = 0)
+internal record struct DriveInput(float Throttle, float Brake, float Steer, float Side = 0, bool Slide = false)
 {
     /// <summary>
     /// Brakes held, wheels straight.
@@ -839,6 +841,12 @@ internal sealed class VehicleRoute
     /// </summary>
     public Helm? Helm;
     /// <summary>
+    /// The heading a hull's slide keeps (radians, its <see cref="Vehicle.Yaw"/> as the slide started; null: not sliding) and whether its
+    /// driver is bringing it back (<see cref="VehicleDriver"/>: past a few degrees off it, until it is near it again).
+    /// </summary>
+    public float? Heading;
+    public bool Correcting;
+    /// <summary>
     /// Near searches in a row whose way turned off the one it drives (<see cref="VehiclePaths"/>: not taken until they agree).
     /// </summary>
     public int Disagree;
@@ -913,6 +921,7 @@ internal sealed class VehicleRoute
         (Partial, Beyond, Costs, Fails, StuckAt, Blocked) = (false, 0, [], 0, null, null);
         (Trailing, Chase, Nearest, NoCloser, CameIn, Reached, Best, SinceBest) = (false, null, float.MaxValue, 0, false, false, float.MaxValue, 0);
         (Disagree, Swing, TurnSide, Lenient, Lying, Backed, Placed, Group, Helm) = (0, 0, 0, false, false, 0, false, false, null);
+        (Heading, Correcting) = (null, false);
         (PlanFor, PlanRequest, Rejoin, RejoinFails, Stall, Pace, Roughness, RoughFloor) = (null, 0, false, 0, 0, float.MaxValue, 1, 0);
         (Grounded, Refloat, RefloatWay, RefloatSide, GroundedAt, Groundings) = (0, 0, 0, 0, null, 0);
         Blocks.Clear();
@@ -923,16 +932,17 @@ internal sealed class VehicleRoute
     /// there was a goal and the seconds since the order before.
     /// </summary>
     public readonly record struct Kept(IReadOnlyList<Vector3> Path, int Next, long Request, Vector3? Asked, bool Driving, float SinceOrder,
-        bool Partial, float Beyond, IReadOnlyList<float> Costs, float Steered, Helm? Helm);
+        bool Partial, float Beyond, IReadOnlyList<float> Costs, float Steered, Helm? Helm, float? Heading, bool Correcting);
 
     /// <summary>
     /// What <see cref="Resume"/> takes back after a move order set its goal.
     /// </summary>
-    public Kept Keep() => new(Path, Next, Request, Asked, Goal is not null, SinceOrder, Partial, Beyond, Costs, Steered, Helm);
+    public Kept Keep() => new(Path, Next, Request, Asked, Goal is not null, SinceOrder, Partial, Beyond, Costs, Steered, Helm, Heading, Correcting);
 
     /// <summary>
     /// After a move order set a plain new goal: the old path is driven on as <see cref="Stale"/> and a search in flight goes on, so the driver does
-    /// not brake for the new search; an order within <see cref="SteerGap"/> of the one before makes it steer, with the helm's zone it had.
+    /// not brake for the new search; an order within <see cref="SteerGap"/> of the one before makes it steer, with the helm's zone and the
+    /// slide's heading it had.
     /// </summary>
     public void Resume(Kept kept)
     {
@@ -944,6 +954,7 @@ internal sealed class VehicleRoute
         Steered = Steering ? kept.Steered : 0;
         // A hull steered by hand keeps the zone it took (HelmZones holds it a little past its border).
         Helm = Steering ? kept.Helm : null;
+        (Heading, Correcting) = Steering ? (kept.Heading, kept.Correcting) : (null, false);
         SinceOrder = 0;
     }
 

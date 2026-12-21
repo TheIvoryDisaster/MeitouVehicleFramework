@@ -366,7 +366,7 @@ seconds: a skiff's second, a 600 t ship's 15 s), and to go astern it first comes
 stops for that (a heavy hull goes on for a while before its screw bites astern). With nothing driving it, a hull holds where it was left
 (an anchor: a soft hold that lets it ride the waves, dragging if it is pushed far), and lets go when it is given an order.
 
-Its helmsman takes a point by zones round the hull, in its own beam and length, for a move order to it alone and for direct control alike: beside it (out to 1.5 beams) a hull with side thrusters (`WaterHull.Thrusters`) slides there with its heading kept, close astern (0.9 of its length, no less than 10 m) it backs, anywhere else it is steered there. Nothing to set: give a hull that should strafe its thrusters (usually through a component).
+Its helmsman takes a point by zones round the hull, in its own beam and length, for a move order to it alone and for direct control alike: beside it (out to 1.5 beams) a hull with side thrusters (`WaterHull.Thrusters`) slides there with its heading kept (on waves within a few degrees: its thrusters go to the slide first), close astern (0.9 of its length, no less than 10 m) it backs, anywhere else it is steered there. Nothing to set: give a hull that should strafe its thrusters (usually through a component).
 
 A hull that runs aground under an order (lying on the bed making no way; not one that `Beaches`) is worked off by its helmsman for a bounded time (its screws toward the deeper end, its thrusters toward the deeper side), then driven on round the spot; not off in time, or aground a third time on the same order, the order ends and the player is told it ran aground.
 

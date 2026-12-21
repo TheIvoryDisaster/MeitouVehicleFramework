@@ -257,7 +257,7 @@ internal static class VehicleDriver
                 }
 
                 (route.Path, route.Costs, route.Next, route.Stale, route.Request, route.SinceAsk) = ([], [], 0, false, 0, float.MaxValue);
-                (route.Backing, route.Stall, route.Stuck, route.Helm) = (false, 0, 0, null);
+                (route.Backing, route.Stall, route.Stuck, route.Helm, route.Heading, route.Correcting) = (false, 0, 0, null, null, false);
             }
         }
 
@@ -345,6 +345,7 @@ internal static class VehicleDriver
         float off = MathF.Abs(Pursuit(v, at, at + to).Angle);
         // A hull goes by its helm's zones, taken again every tick (HelmZones); anything else backs to a point behind within its reach.
         if (hull) route.Helm = HelmZones.Of(goal, v.Position, v.Rotation, d.Size, HullDynamics.Strafes(d), route.Helm ?? Helm.Navigate);
+        if (route.Helm != Helm.Strafe) (route.Heading, route.Correcting) = (null, false);
         route.Backing = hull ? route.Helm == Helm.Astern : far <= BackReach(d) && off > (route.Backing ? DirectAhead : MathF.PI / 2);
         float way = route.Backing ? -1 : 1, speed = v.Speed * way;
         float share = Math.Clamp((far - DirectStop) / (DirectFull - DirectStop), 0, 1);
@@ -488,11 +489,11 @@ internal static class VehicleDriver
     const float RoomBeams = 0.1f;
 
     /// <summary>
-    /// A hull sliding to <paramref name="goal"/> on its thrusters (<see cref="DriveInput.Side"/>) with its heading held (no turn asked): toward
-    /// the side it lies on until its side reaches it, ahead or astern on its screw until it lies within <see cref="AbeamShare"/> of the hull's
-    /// half length off its middle. Sideways at <paramref name="share"/> of its strafe speed at most (direct control's share by the distance),
-    /// slower over the last <see cref="EaseBeams"/> to the point or to the room it has; along at no more than it backs at. A hull with way on
-    /// is slowed first: the thrusters fade with its way (<see cref="HullDynamics"/>).
+    /// A hull sliding to <paramref name="goal"/> on its thrusters (<see cref="DriveInput.Side"/>) with its heading kept (<see cref="SlideSteer"/>):
+    /// toward the side it lies on until its side reaches it, ahead or astern on its screw until it lies within <see cref="AbeamShare"/> of the
+    /// hull's half length off its middle. Sideways at <paramref name="share"/> of its strafe speed at most (direct control's share by the
+    /// distance), slower over the last <see cref="EaseBeams"/> to the point or to the room it has; along at no more than it backs at. A hull
+    /// with way on is slowed first: the thrusters fade with its way (<see cref="HullDynamics"/>).
     /// </summary>
     static DriveInput Strafe(Vehicle v, Vector3 goal, float share)
     {
@@ -511,8 +512,39 @@ internal static class VehicleDriver
 
         float ahead = along == 0 ? 0 : MathF.Sign(along) * MathF.Min(d.TopSpeed * HelmAstern, StopSpeed(v, MathF.Abs(along), MathF.Sign(along)));
         float throttle = Math.Clamp((ahead - v.Speed) * Gain(true), -1, 1);
-        return new DriveInput(throttle, 0, 0, side);
+        float steer = SlideSteer(v, v.Route, throttle, out float kept);
+        return new DriveInput(throttle, 0, steer, kept * side, Slide: true);
     }
+
+    /// <summary>
+    /// The turn a sliding hull asks to keep its heading (<see cref="VehicleRoute.Heading"/>, the one it had as the slide started): none while it
+    /// lies within <see cref="SlideDrift"/> of it, so the thrusters go to the slide and the sea swings it as it will (the helmsman that held
+    /// the rate against every swing of the waves had nothing left to slide with); past that it is brought back toward
+    /// <see cref="SlideSettle"/> of it, at a rate falling to none there (its turn hardly damped lying still, a hull let go at a rate swings on
+    /// through its band), until it is within <see cref="SlideBack"/>. The slide keeps all its side to the band's edge and less the further
+    /// past it (<paramref name="kept"/>), none past <see cref="SlideLost"/>, so the turn gets more of the thrusters: else a sea yawing a hull
+    /// harder than the turn's share of them, or a slide's own moment, would turn it round for good.
+    /// </summary>
+    static float SlideSteer(Vehicle v, VehicleRoute route, float throttle, out float kept)
+    {
+        var d = v.Definition;
+        float off = MathF.IEEERemainder((route.Heading ??= v.Yaw) - v.Yaw, MathF.Tau), drift = MathF.Abs(off);
+        route.Correcting = drift > (route.Correcting ? SlideBack : SlideDrift);
+        kept = Math.Clamp((SlideLost - drift) / (SlideLost - SlideDrift), 0, 1);
+        if (!route.Correcting) return 0;
+
+        float rate = MathF.Sign(off) * (drift - SlideSettle) / SlideSeconds;
+        float described = HullDynamics.Described(d, d.Hull!, v.Speed, throttle);
+        return described > 0 ? Math.Clamp(rate / described, -1, 1) : 0;
+    }
+
+    /// <summary>
+    /// A slide's heading (<see cref="SlideSteer"/>, radians): how far it may drift (a few degrees: several times what the waves swing a hull
+    /// by, and a 90 m hull's ends still within 2.5 m of their line), how near it is brought back and where its turn back comes to none, the
+    /// seconds a degree past that takes to come back, and how far off the slide has given all its thrusters to the turn.
+    /// </summary>
+    const float SlideDrift = 3 * MathF.PI / 180, SlideBack = 1.5f * MathF.PI / 180, SlideSettle = MathF.PI / 180, SlideSeconds = 5;
+    const float SlideLost = 10 * MathF.PI / 180;
 
     /// <summary>
     /// How far along its half length off its middle (a share) a point counts as abeam of a sliding hull, over how many of its beams before

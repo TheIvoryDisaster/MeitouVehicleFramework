@@ -31,11 +31,11 @@ public class HelmTests(ITestOutputHelper output)
     /// <summary>
     /// <paramref name="hull"/> crewed at the origin facing +z (its own +x the world's) on <paramref name="shape"/> (a deep sea by default).
     /// </summary>
-    static (SimWorld Sim, Vehicle Hull) Crewed(VehicleDefinition hull, Func<float, float, float>? shape = null)
+    static (SimWorld Sim, Vehicle Hull) Crewed(VehicleDefinition hull, Func<float, float, float>? shape = null, IHullWaves? waves = null)
     {
         var definitions = TestVehicles.All.ToDictionary();
         definitions[TestVehicles.Boat] = hull;
-        var sim = new SimWorld(definitions: definitions, shape: shape ?? HullRide.Deep);
+        var sim = new SimWorld(definitions: definitions, shape: shape ?? HullRide.Deep, waves: waves);
         var id = sim.Spawn(TestVehicles.Boat);
         Assert.True(sim.Seat(id, sim.AddCharacter(0, 0)));
         sim.RunSeconds(3);
@@ -118,6 +118,72 @@ public class HelmTests(ITestOutputHelper output)
         Assert.Equal(RouteFailure.None, v.Route.Failure);
         Assert.True(Outside(v, goal) < 20, $"ended {Outside(v, goal)} off the point");
         Assert.True(swing < 5 * Degree, $"its heading swung {swing / Degree} degrees");
+    }
+
+    /// <summary>
+    /// The barge with weak thrusters, two of about 23 kN as the largest stock hull's: they turn it slower than waves yaw it.
+    /// </summary>
+    static readonly VehicleDefinition WeakBarge = Barge with { Hull = Barge.Hull! with { Thrusters = new HullThrusters(350_000) } };
+
+    /// <summary>
+    /// A sea of standing waves (a pair of trains each way, so it does not drift a hull) of <paramref name="scale"/>: at 1 it swings the
+    /// barge back and forth at about what a lake's waves do in the game; at 2 it also turns it with nearly all its thrusters' moment.
+    /// </summary>
+    static HullRide.Waves Chop(float scale) =>
+        new((scale, 500, 0.4f), (scale, 500, 0.4f + MathF.PI), (0.75f * scale, 250, 1.9f), (0.75f * scale, 250, 1.9f - MathF.PI));
+
+    /// <summary>
+    /// The barge slides on waves with its thrusters on the slide first, its heading left to the sea within a few degrees and brought back
+    /// past them: holding the rate against every swing (as before), it slid nowhere and gave the order up. On the rougher sea it also turned
+    /// 21 degrees and stayed there; the slide gives the turn more of its thrusters the further it drifts.
+    /// </summary>
+    [Theory]
+    [InlineData(1, 6)]
+    [InlineData(2, 12)]
+    public void ABargeWithWeakThrustersSlidesAbeamOnWavesWithItsHeadingKept(float scale, float most)
+    {
+        var (sim, v) = Crewed(WeakBarge, waves: Chop(scale));
+        using var _ = sim;
+        var goal = v.Position + new Vector3(-(v.Definition.Size.X / 2 + v.Definition.Size.X), 0, 0);
+        sim.Vehicles.DriveTo(v.Id, goal);
+        float start = Heading(v);
+        var (time, swing, _, _) = Run(sim, v, 600);
+
+        output.WriteLine($"done in {time:0} s, {Outside(v, goal) / 10:0.0} m off, swung {swing / Degree:0.0} deg, now {Turned(start, Heading(v)) / Degree:0.0} deg");
+        Assert.Null(v.Route.Goal);
+        Assert.Equal(RouteFailure.None, v.Route.Failure);
+        Assert.True(Outside(v, goal) < 20, $"ended {Outside(v, goal)} off the point");
+        Assert.True(swing < most * Degree, $"its heading swung {swing / Degree} degrees");
+        Assert.True(Turned(start, Heading(v)) < 3 * Degree, $"it ended {Turned(start, Heading(v)) / Degree} degrees off");
+    }
+
+    /// <summary>
+    /// Steered by hand at a point abeam on waves, the barge keeps the heading it had as the slide started (every tick's order takes it
+    /// back) and goes there.
+    /// </summary>
+    [Fact]
+    public void UnderDirectControlABargeSlidesOnWavesWithItsHeadingKept()
+    {
+        var (sim, v) = Crewed(WeakBarge, waves: Chop(1));
+        using var _ = sim;
+        var at = v.Position;
+        var goal = at + new Vector3(-(v.Definition.Size.X / 2 + v.Definition.Size.X), 0, 0);
+        float start = Heading(v), swing = 0;
+        Steer(sim, v, goal);
+        var kept = v.Route.Heading;
+        for (int tick = 0; tick < 120 / sim.World.TickSeconds; tick++)
+        {
+            Steer(sim, v, goal);
+            Assert.Equal(Helm.Strafe, v.Route.Helm);
+            Assert.Equal(kept, v.Route.Heading);
+            swing = MathF.Max(swing, Turned(start, Heading(v)));
+        }
+
+        float slid = at.X - v.Position.X;
+        output.WriteLine($"slid {slid / 10:0.0} m, swung {swing / Degree:0.0} deg");
+        Assert.NotNull(kept);
+        Assert.True(slid > 15 * 10, $"it slid {slid / 10} m");
+        Assert.True(swing < 6 * Degree, $"its heading swung {swing / Degree} degrees");
     }
 
     [Fact]
