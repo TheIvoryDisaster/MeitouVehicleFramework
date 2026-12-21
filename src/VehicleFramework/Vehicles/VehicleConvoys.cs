@@ -71,10 +71,24 @@ internal static class VehicleConvoys
             if (moved.Count == 0) return;
         }
 
+        // Ground vehicles sent onto a carrier's deck each find their own place there, one after another (VehicleDeckRoutes): no grid
+        // round the point, whose places would lie off the deck. The nearest goes first.
+        if (moved.Count > 1 && moved.Where(v => VehicleDeckRoutes.Onto(system, v, target)).ToList() is { Count: > 0 } aboard)
+        {
+            foreach (var v in aboard.OrderBy(v => Vector2.Distance(Flat(v.Position), Flat(target))).ThenBy(v => v.Id.Value))
+            {
+                VehicleDeckRoutes.Start(world, system, v, target);
+                v.Route.Group = true;
+            }
+
+            moved = [.. moved.Except(aboard)];
+            if (moved.Count == 0) return;
+        }
+
         var places = new Dictionary<Vehicle, Vector3>();
         if (moved.Count == 1)
         {
-            VehicleDeckRoutes.Start(system, moved[0], target);
+            VehicleDeckRoutes.Start(world, system, moved[0], target);
             if (moved[0].Route.Goal is { } goal) system.Columns.SetOff(world, system, moved, new Dictionary<Vehicle, Vector3> { [moved[0]] = goal }, target, convoy);
             return;
         }
@@ -114,7 +128,7 @@ internal static class VehicleConvoys
 
         foreach (var v in byFront)
         {
-            VehicleDeckRoutes.Start(system, v, places[v]);
+            VehicleDeckRoutes.Start(world, system, v, places[v]);
             v.Route.Group = true;
         }
 
@@ -289,7 +303,8 @@ internal static class VehicleConvoys
         var groups = new Dictionary<int, Convoy>();
         foreach (var v in vehicles)
         {
-            if (v.Route.Goal is null || DriverOf(world, v) is not { IsPlayer: true, RunSpeed: SpeedMode.Group }) continue;
+            // One on its way aboard or about a deck goes by its stages and turn (VehicleDeckRoutes): no group to wait for.
+            if (v.Route.Goal is null || v.Route.Final is not null || DriverOf(world, v) is not { IsPlayer: true, RunSpeed: SpeedMode.Group }) continue;
 
             float left = VehicleDriver.Remaining(v);
             var had = groups.GetValueOrDefault(v.Convoy, new Convoy(float.MaxValue, -1, 0, null));

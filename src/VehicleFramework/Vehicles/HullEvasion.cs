@@ -4,7 +4,7 @@ namespace VehicleFramework.Vehicles;
 
 /// <summary>
 /// Hulls keep clear of one another: each tick a driven hull under way looks
-/// <see cref="Horizon"/> ahead, both going on as they go, for another hull its body would come within <see cref="Margin"/> of. The one that
+/// <see cref="Horizon"/> ahead (a big hull further: as long as it takes to head off its way, <see cref="Ahead"/>), both going on as they go, for another hull its body would come within <see cref="Margin"/> of. The one that
 /// has to give way heads off its way (<see cref="Vehicle.EvadeTurn"/>, more the sooner they would meet) and, close to it, slows down; the
 /// other stands on. Who gives way, as at sea: to a hull that lies still or is not under way, everyone; of two meeting head on, both, each to
 /// its right; the one overtaking; of two crossing, the one that has the other on its right, which passes astern of it; within a column, the
@@ -56,7 +56,15 @@ internal static class HullEvasion
             v.EvadeTurn = 0;
             v.EvadeHold = MathF.Max(0, v.EvadeHold - dt);
             if (v.EvadeHold <= 0) v.EvadeSide = 0;
+            v.HelmRoom = float.MaxValue;
             if (v.Definition.Medium != VehicleMedium.Water || v.Route.Goal is null || v.Route.Steering || v.Driver.IsNone || v.Carrier is not null) continue;
+
+            // Sliding or backing to a point close by (VehicleDriver.Manoeuvre): no turning off its way, only the room it has that way.
+            if (v.Route is { Helm: Helm.Strafe or Helm.Astern, Goal: { } point })
+            {
+                v.HelmRoom = Room(v, vehicles, point);
+                continue;
+            }
 
             // Sent to a spot by its column and pushing against something on the way: near enough.
             if (v.Route.Lenient && v.Touching && MathF.Abs(v.Speed) < PushSpeed)
@@ -65,11 +73,11 @@ internal static class HullEvasion
                 continue;
             }
 
-            float soonest = float.MaxValue, turn = 0, cap = float.MaxValue;
+            float soonest = float.MaxValue, turn = 0, cap = float.MaxValue, horizon = Ahead(v), scale = horizon / Horizon;
             foreach (var other in vehicles)
             {
                 if (other == v || other.Definition.Medium != VehicleMedium.Water || other.Carrier is not null) continue;
-                if (Meeting(v, other) is not { } when) continue;
+                if (Meeting(v, other, horizon) is not { } when) continue;
                 // Sent to a spot by its column (a station, a mooring) that another lies on or beside: near enough, it stays here.
                 if (v.Route is { Lenient: true, Goal: { } spot } && when < Step && Lies(other)
                     && Vector2.Distance(Flat(spot), Flat(other.Position)) < other.Definition.Radius + (v.Definition.Size.X + v.Definition.Size.Z) / 2)
@@ -83,14 +91,14 @@ internal static class HullEvasion
                 if (together && when > Close) continue;
                 // Of one column, only the one that keeps clear acts: the other holds its course, as the column tells it.
                 bool fellows = columns.Of(v) is { } mine && columns.Of(other) == mine;
-                if (!GivesWay(v, other, columns, out float side) && (fellows || when > Late)) continue;
+                if (!GivesWay(v, other, columns, out float side) && (fellows || when > Late * scale)) continue;
                 if (when >= soonest) continue;
 
                 soonest = when;
                 turn = side;
                 // It slows only for one ahead of it the way it goes: beside one or past it, it steers clear and goes on.
                 float ahead = Vector2.Dot(Flat(other.Position) - Flat(v.Position), Heading(v)) * MathF.Sign(v.Speed + 0.01f);
-                cap = when < SlowWithin && ahead > v.Definition.Size.Z / 2
+                cap = when < SlowWithin * scale && ahead > v.Definition.Size.Z / 2
                     ? MathF.Max(MathF.Max(0, Vector2.Dot(Velocity(other), Heading(v))), v.Definition.TopSpeed * SlowShare) : float.MaxValue;
             }
 
@@ -99,9 +107,37 @@ internal static class HullEvasion
             if (v.EvadeSide == 0) v.EvadeSide = turn;
 
             v.EvadeHold = HoldSeconds;
-            v.EvadeTurn = v.EvadeSide * (LeastTurn + (MostTurn - LeastTurn) * (1 - soonest / Horizon));
+            v.EvadeTurn = v.EvadeSide * (LeastTurn + (MostTurn - LeastTurn) * (1 - soonest / horizon));
             if (cap < v.SpeedCap) (v.SpeedCap, v.SoftCap) = (cap, false);
         }
+    }
+
+    /// <summary>
+    /// How far hull <paramref name="v"/> may slide toward <paramref name="point"/> (its strafe zone's side) or back (its astern zone) before
+    /// its body, grown by <see cref="Margin"/>, meets another vehicle's that lies that way (units, in steps of a quarter of its beam, looked
+    /// at as far as the point and a beam on; the most when nothing is). Vehicles on a deck and in the air are not in the way.
+    /// </summary>
+    static float Room(Vehicle v, IReadOnlyList<Vehicle> vehicles, Vector3 point)
+    {
+        var local = Vector3.Transform(point - v.Position, Quaternion.Conjugate(v.Rotation));
+        var way = v.Route.Helm == Helm.Strafe ? Side(v) * MathF.Sign(local.X) : -Heading(v);
+        float step = MathF.Max(1, v.Definition.Size.X / 4), reach = Vector2.Distance(Flat(point), Flat(v.Position)) + v.Definition.Size.X;
+        float room = float.MaxValue;
+        foreach (var other in vehicles)
+        {
+            if (other == v || other.Carrier is not null || other.Aloft) continue;
+            var from = Flat(other.Position) - Flat(v.Position);
+            if (Vector2.Dot(from, way) <= 0 || from.Length() > reach + v.Definition.Radius + other.Definition.Radius) continue;
+
+            for (float t = 0; t <= reach && t < room; t += step)
+                if (Overlap(v, other, from - way * t))
+                {
+                    room = MathF.Max(0, t - step);
+                    break;
+                }
+        }
+
+        return room;
     }
 
     /// <summary>
@@ -151,17 +187,25 @@ internal static class HullEvasion
     }
 
     /// <summary>
-    /// The seconds until the two bodies, each grown by half of <see cref="Margin"/>, would meet as both go on (0: they do now); null when
-    /// they do not within <see cref="Horizon"/>, or are far apart.
+    /// How far ahead hull <paramref name="v"/> looks (s): <see cref="Horizon"/>, or as long as it takes to head <see cref="MostTurn"/> off its
+    /// way (its share of a half turn, <see cref="HullDynamics.HalfTurn"/>), whichever is longer: a big hull's turn takes half a minute, and
+    /// the common horizon had it turn away when there was no room left to.
     /// </summary>
-    static float? Meeting(Vehicle a, Vehicle b)
+    static float Ahead(Vehicle v) =>
+        MathF.Max(Horizon, MostTurn / MathF.PI * HullDynamics.HalfTurn(v.Definition, v.Mass, v.Attainable > 0 ? v.Attainable : v.Definition.TopSpeed));
+
+    /// <summary>
+    /// The seconds until the two bodies, each grown by half of <see cref="Margin"/>, would meet as both go on (0: they do now); null when
+    /// they do not within <paramref name="horizon"/>, or are far apart.
+    /// </summary>
+    static float? Meeting(Vehicle a, Vehicle b, float horizon)
     {
         var from = Flat(b.Position) - Flat(a.Position);
         var closing = Velocity(b) - Velocity(a);
         float reach = a.Definition.Radius + b.Definition.Radius + Margin;
-        if (from.Length() > reach + closing.Length() * Horizon) return null;
+        if (from.Length() > reach + closing.Length() * horizon) return null;
 
-        for (float t = 0; t <= Horizon; t += Step)
+        for (float t = 0; t <= horizon; t += Step)
             if (Overlap(a, b, from + closing * t)) return t;
 
         return null;

@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace VehicleFramework.Vehicles;
 
 /// <summary>
@@ -19,9 +21,9 @@ internal sealed class VehicleSpaces
     /// </summary>
     readonly List<CarrierFloor> _floors = [];
     /// <summary>
-    /// Each definition's deck as floor areas and nodes.
+    /// Each definition's deck as floors: each one's height, areas and nodes.
     /// </summary>
-    readonly Dictionary<VehicleDefinition, (FloorArea[] Areas, FloorNode[] Nodes)> _decks = [];
+    readonly Dictionary<VehicleDefinition, (float Height, FloorArea[] Areas, FloorNode[] Nodes)[]> _decks = [];
 
     /// <summary>
     /// Publishes the lanes of the characters stepping out of the vehicles' way (<paramref name="horns"/>' step) and the decks as floors.
@@ -31,7 +33,7 @@ internal sealed class VehicleSpaces
         _lanes.Clear();
         _floors.Clear();
         foreach (var v in vehicles)
-            if (v.Definition is { Deck: { } deck, Ramp: not null }) _floors.Add(Floor(v, deck));
+            if (v.Definition is { Deck: { } deck, Ramp: not null }) Floors(v, deck);
 
         horns.Step(world, vehicles, _lanes);
 
@@ -40,18 +42,65 @@ internal sealed class VehicleSpaces
     }
 
     /// <summary>
-    /// A vehicle's deck as a carrier floor: its rectangle and pockets, its mounts as nodes, closed unless its ramp is fully down.
+    /// A vehicle's deck as carrier floors, closed unless one of its ramps is fully down: the main one (its rectangle less its levels', and its
+    /// pockets) and one for each level at its middle's height (<see cref="DeckDefinition.Levels"/>), each with the mounts standing on it as nodes.
     /// </summary>
-    CarrierFloor Floor(Vehicle v, DeckDefinition deck)
+    void Floors(Vehicle v, DeckDefinition deck)
     {
-        if (!_decks.TryGetValue(v.Definition, out var made))
+        if (!_decks.TryGetValue(v.Definition, out var made)) _decks[v.Definition] = made = Made(v.Definition, deck);
+
+        bool open = v.DeckOpen;
+        foreach (var (height, areas, nodes) in made)
+            _floors.Add(new CarrierFloor(v.Id.Carrier, v.Position, v.Rotation, height, areas) { Closed = !open, Nodes = nodes });
+    }
+
+    /// <summary>
+    /// The floors of a definition's deck (<see cref="Floors"/>).
+    /// </summary>
+    static (float Height, FloorArea[] Areas, FloorNode[] Nodes)[] Made(VehicleDefinition d, DeckDefinition deck)
+    {
+        var main = new List<FloorArea> { new(deck.Min, deck.Max) };
+        foreach (var level in deck.Levels) main = [.. main.SelectMany(a => Minus(a, level))];
+
+        FloorNode[] On(int floor) =>
+            [.. d.Mounts.Where(m => LevelOf(deck, m.Position) == floor).Select(m => new FloorNode(m.NodeType, m.Position, m.Yaw))];
+
+        var floors = new List<(float, FloorArea[], FloorNode[])> { (deck.Height, [.. main, .. deck.Pockets.Select(p => new FloorArea(p.Min, p.Max))], On(-1)) };
+        for (int i = 0; i < deck.Levels.Count; i++)
         {
-            FloorArea[] areas = [new(deck.Min, deck.Max), .. deck.Pockets.Select(p => new FloorArea(p.Min, p.Max))];
-            FloorNode[] nodes = [.. v.Definition.Mounts.Select(m => new FloorNode(m.NodeType, m.Position, m.Yaw))];
-            _decks[v.Definition] = made = (areas, nodes);
+            var l = deck.Levels[i];
+            floors.Add(((l.Aft + l.Fore) / 2, [new FloorArea(l.Min, l.Max)], On(i)));
         }
 
-        bool open = v.RampDown && v.RampLowered >= 1;
-        return new CarrierFloor(v.Id.Carrier, v.Position, v.Rotation, deck.Height, made.Areas) { Closed = !open, Nodes = made.Nodes };
+        return [.. floors];
+    }
+
+    /// <summary>
+    /// The level whose floor holds the point (x, z) of <paramref name="local"/> (the last one there), -1 for the main deck.
+    /// </summary>
+    static int LevelOf(DeckDefinition deck, Vector3 local)
+    {
+        for (int i = deck.Levels.Count - 1; i >= 0; i--)
+            if (deck.Levels[i].Contains(new Vector2(local.X, local.Z))) return i;
+
+        return -1;
+    }
+
+    /// <summary>
+    /// The rectangle <paramref name="a"/> less <paramref name="level"/>'s: itself when they don't overlap, else the up to four pieces round it.
+    /// </summary>
+    static IEnumerable<FloorArea> Minus(FloorArea a, DeckLevel level)
+    {
+        var (lo, hi) = (Vector2.Max(a.Min, level.Min), Vector2.Min(a.Max, level.Max));
+        if (lo.X >= hi.X || lo.Y >= hi.Y)
+        {
+            yield return a;
+            yield break;
+        }
+
+        if (a.Min.Y < lo.Y) yield return new FloorArea(a.Min, new Vector2(a.Max.X, lo.Y));
+        if (hi.Y < a.Max.Y) yield return new FloorArea(new Vector2(a.Min.X, hi.Y), a.Max);
+        if (a.Min.X < lo.X) yield return new FloorArea(new Vector2(a.Min.X, lo.Y), new Vector2(lo.X, hi.Y));
+        if (hi.X < a.Max.X) yield return new FloorArea(new Vector2(hi.X, lo.Y), new Vector2(a.Max.X, hi.Y));
     }
 }

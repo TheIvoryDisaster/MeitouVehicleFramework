@@ -84,9 +84,9 @@ internal static class VehicleDecks
     {
         if (v.Definition is not { Deck: { } deck, Ramp: not null } || Awash(v)) return;
 
-        if (v.RampDown && v.RampLowered >= 1) LetGo(world, v);
+        if (v.DeckOpen) LetGo(world, v);
         else TakeAboard(world, v, deck);
-        if (!v.DeckClosed && !(v.RampDown && v.RampLowered >= 1)) CutOff(world, v);
+        if (!v.DeckClosed && !v.DeckOpen) CutOff(world, v);
     }
 
     /// <summary>
@@ -99,7 +99,7 @@ internal static class VehicleDecks
         {
             ref var hot = ref table.Next[s];
             if (!hot.Alive || ((MoveFlags)hot.Flags & MoveFlags.AnyPath) == 0 || table.Cold(s) is not { Deck: null }) continue;
-            if (!v.Definition.Deck!.Holds(Local(v, new Vector3(hot.Goal.X, v.Position.Y + v.Definition.Deck.Height, hot.Goal.Y)))) continue;
+            if (!Over(v, v.Definition.Deck!, hot.Goal)) continue;
 
             MovementSystem.FailWalk(world, s);
         }
@@ -126,7 +126,7 @@ internal static class VehicleDecks
             var local = Local(v, hot.Position);
             if (!abed && !deck.Holds(local)) continue;
 
-            cold.Aboard = new DeckPlace(v.Id, abed ? local : local with { Y = deck.Height }, v.Yaw) { Abed = abed };
+            cold.Aboard = new DeckPlace(v.Id, abed ? local : local with { Y = Floor(deck, local) }, v.Yaw) { Abed = abed };
             // As a seat's rider (VehicleRiders.Hold): the engine no longer finds its water state, and a deck is dry.
             cold.WaterState = 0;
             v.Aboard.Add(table.IdOf(s));
@@ -206,7 +206,7 @@ internal static class VehicleDecks
     /// <summary>
     /// Whether <paramref name="v"/> carries those on its deck now (<see cref="Gather"/>): it has a deck and a ramp that is not fully down.
     /// </summary>
-    public static bool Carries(Vehicle v) => v.Definition is { Deck: not null, Ramp: not null } && !(v.RampDown && v.RampLowered >= 1) && !Awash(v);
+    public static bool Carries(Vehicle v) => v.Definition is { Deck: not null, Ramp: not null } && !v.DeckOpen && !Awash(v);
 
     /// <summary>
     /// Whether one may stand on <paramref name="v"/>'s deck under or over the world's point <paramref name="at"/>.
@@ -214,8 +214,8 @@ internal static class VehicleDecks
     public static bool Stands(World world, Vehicle v, Vector3 at)
     {
         var deck = v.Definition.Deck!;
-        var local = Local(v, at) with { Y = deck.Height };
-        return deck.Holds(local) && DeckFloor.Of(world, v, deck).Free(new Vector2(local.X, local.Z));
+        var local = Local(v, at);
+        return deck.Holds(local with { Y = Floor(deck, local) }) && DeckFloor.Of(world, v, deck).Free(new Vector2(local.X, local.Z));
     }
 
     /// <summary>
@@ -227,7 +227,7 @@ internal static class VehicleDecks
         var deck = v.Definition.Deck!;
         var kept = Kept(v, deck, Local(v, at), radius);
         var free = DeckFloor.Of(world, v, deck).Near(new Vector2(kept.X, kept.Z));
-        return new Vector3(free.X, deck.Height, free.Y);
+        return new Vector3(free.X, deck.FloorOr(free), free.Y);
     }
 
     /// <summary>
@@ -311,7 +311,12 @@ internal static class VehicleDecks
     {
         ref var hot = ref world.Characters.Next[slot];
         // Out of a bed aboard: it stands where the engine put it, on the deck.
-        if (place.Abed) (place.Abed, place.Local) = (false, Local(v, hot.Position) with { Y = deck.Height });
+        if (place.Abed)
+        {
+            var lay = Local(v, hot.Position);
+            (place.Abed, place.Local) = (false, lay with { Y = Floor(deck, lay) });
+        }
+
 
         OwnWalk(world, v, slot, cold, place, deck);
         var walk = Vector3.Zero;
@@ -470,6 +475,15 @@ internal static class VehicleDecks
     static Vector3 Kept(Vehicle v, DeckDefinition deck, Vector3 local, float radius)
     {
         var (x, z) = Within(new DeckArea(deck.Min, deck.Max), local, radius);
+        // With levels the deck is their union: a point whose footprint lies on its floor stays, across the levels' meeting edges.
+        if (deck.Levels.Count > 0 && OnFloor(deck, local, radius)) (x, z) = (local.X, local.Z);
+        foreach (var level in deck.Levels)
+        {
+            var (lx, lz) = Within(new DeckArea(level.Min, level.Max), local, radius);
+            if (Vector2.DistanceSquared(new(lx, lz), new(local.X, local.Z)) < Vector2.DistanceSquared(new(x, z), new(local.X, local.Z)))
+                (x, z) = (lx, lz);
+        }
+
         foreach (var pocket in deck.Pockets)
         {
             int side = deck.SideOf(pocket);
@@ -481,9 +495,25 @@ internal static class VehicleDecks
         }
 
         foreach (var box in v.Definition.Boxes)
-            (x, z) = OutOf(box, deck.Height, x, z, radius);
+            (x, z) = OutOf(box, deck.FloorOr(new Vector2(x, z)), x, z, radius);
 
-        return new Vector3(x, deck.Height, z);
+        return new Vector3(x, deck.FloorOr(new Vector2(x, z)), z);
+    }
+
+    /// <summary>
+    /// Whether the floor reaches <paramref name="radius"/> round the point (x, z) of <paramref name="local"/> every way.
+    /// </summary>
+    static bool OnFloor(DeckDefinition deck, Vector3 local, float radius)
+    {
+        for (int dz = -1; dz <= 1; dz++)
+        {
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                if (deck.FloorAt(new Vector2(local.X + dx * radius, local.Z + dz * radius)) is null) return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -609,7 +639,7 @@ internal static class VehicleDecks
                 Rise(world, slot, cold);
                 var to = Kept(v, deck, Local(v, Point(world, move, world.Characters.IdOf(slot), who)), radius);
                 var free = DeckFloor.Of(world, v, deck).Near(new Vector2(to.X, to.Z));
-                place.Goal = new Vector3(free.X, deck.Height, free.Y);
+                place.Goal = new Vector3(free.X, deck.FloorOr(free), free.Y);
                 return true;
             case StopCommand:
                 Rise(world, slot, cold);
@@ -668,6 +698,21 @@ internal static class VehicleDecks
         world.Fixtures.Find(id) is { Kind: Locks.FixtureKind.Bed } bed && v.Cargo.Contains(bed.Building);
 
     static Vector3 Local(Vehicle v, Vector3 at) => Vector3.Transform(at - v.Position, Quaternion.Conjugate(v.Rotation));
+
+    /// <summary>
+    /// The deck's floor under the point <paramref name="local"/> of the vehicle's space (the deck's height off it).
+    /// </summary>
+    static float Floor(DeckDefinition deck, Vector3 local) => deck.FloorOr(new Vector2(local.X, local.Z));
+
+    /// <summary>
+    /// Whether the flat world point <paramref name="goal"/> lies over <paramref name="v"/>'s deck: read at the deck's height, or with levels
+    /// wherever its floor is.
+    /// </summary>
+    static bool Over(Vehicle v, DeckDefinition deck, Vector2 goal)
+    {
+        var local = Local(v, new Vector3(goal.X, v.Position.Y + deck.Height, goal.Y));
+        return deck.Levels.Count == 0 ? deck.Holds(local) : deck.FloorAt(new Vector2(local.X, local.Z)) is not null;
+    }
 
     #endregion
 }

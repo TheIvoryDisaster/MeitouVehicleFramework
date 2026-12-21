@@ -45,9 +45,10 @@ internal struct WheelState
 
 /// <summary>
 /// What the driver wants of the vehicle this tick: the throttle (-1 full reverse .. 1 full ahead), the brake (0..1) and the steering (-1 left .. 1
-/// right).
+/// right). A hull's steering is the turn rate it asks (0: hold the heading, <see cref="HullDynamics"/>), and its <paramref name="Side"/> (-1 .. 1)
+/// the share of its thrusters' side force toward its +x (none without thrusters); every other vehicle ignores the side.
 /// </summary>
-internal record struct DriveInput(float Throttle, float Brake, float Steer)
+internal record struct DriveInput(float Throttle, float Brake, float Steer, float Side = 0)
 {
     /// <summary>
     /// Brakes held, wheels straight.
@@ -137,12 +138,19 @@ internal sealed class Vehicle(VehicleId id, VehicleDefinition definition, BodyHa
         var kept = Definition.FuelSlots.ToList();
         Stations = VehicleWeapons.Refit(Stations, Definition, next, Unalerted);
         (Definition, Riders, SeatedAt, Passive, Sheltering) = (next, riders, seated, passive, sheltering);
-        OwnFuel = MathF.Min(OwnFuel, FuelTanks.Own(next, FuelPool.Tanks));
+        OwnFuel = next.BuiltInTanks.Count > 0 ? 0 : MathF.Min(OwnFuel, FuelTanks.Own(next, FuelPool.Tanks));
+        if (next.BuiltInTanks.Count != BuiltIn.Length)
+        {
+            (BuiltIn, BuiltInTaps) = ([.. next.BuiltInTanks.Select(t => t.Capacity)], [.. next.BuiltInTanks.Select(_ => FuelTanks.BuiltInDefault)]);
+        }
+        else
+            for (int i = 0; i < BuiltIn.Length; i++) BuiltIn[i] = MathF.Min(BuiltIn[i], next.BuiltInTanks[i].Capacity);
         OwnCargo = MathF.Min(OwnCargo, FuelTanks.Own(next, FuelPool.Cargo));
         // A tank kept keeps its switches; one put in (or another in its place) has them as its component says.
         var taps = Taps;
         Taps = [.. next.FuelSlots.Select(slot => kept.FindIndex(s => s.Slot == slot.Slot && s.Component == slot.Component) is >= 0 and var i ? taps[i] : slot.Default)];
         if (next.Wheels.Count != Wheels.Length) Wheels = [.. next.Wheels.Select(w => new WheelState { Compression = w.Rest * w.Travel })];
+        if (next.Ramps.Count != Ramps.Length) Ramps = [.. next.Ramps.Select((_, i) => i < Ramps.Length ? Ramps[i] : new RampState())];
         LoadKey = -1;
     }
     /// <summary>
@@ -152,11 +160,17 @@ internal sealed class Vehicle(VehicleId id, VehicleDefinition definition, BodyHa
     public float Load { get; set; }
     public float Mass => Definition.Mass + Load;
     /// <summary>
-    /// The litres in the chassis' own regular tank (a new vehicle's is full) and its own transport tank (empty), which have no item; saved and
-    /// hashed. A fuel slot's tank keeps its litres in its item (<see cref="FuelTanks"/>).
+    /// The litres in the chassis' own regular tank (a new vehicle's is full; none where it has built-in tanks instead) and its own transport
+    /// tank (empty), which have no item; saved and hashed. A fuel slot's tank keeps its litres in its item (<see cref="FuelTanks"/>).
     /// </summary>
-    public float OwnFuel { get; set; } = FuelTanks.Own(definition, FuelPool.Tanks);
+    public float OwnFuel { get; set; } = definition.BuiltInTanks.Count > 0 ? 0 : FuelTanks.Own(definition, FuelPool.Tanks);
     public float OwnCargo { get; set; }
+    /// <summary>
+    /// The litres in each of the chassis' built-in tanks (<see cref="VehicleDefinition.BuiltInTanks"/>; a new vehicle's full) and their
+    /// switches (starting <see cref="FuelTanks.BuiltInDefault"/>), by index; saved and hashed.
+    /// </summary>
+    public float[] BuiltIn { get; set; } = [.. definition.BuiltInTanks.Select(t => t.Capacity)];
+    public FuelTap[] BuiltInTaps { get; set; } = [.. definition.BuiltInTanks.Select(_ => FuelTanks.BuiltInDefault)];
     /// <summary>
     /// The litres in the tanks its engine burns (<see cref="FuelTanks.Used"/>), and in its transport tanks.
     /// </summary>
@@ -346,6 +360,20 @@ internal sealed class Vehicle(VehicleId id, VehicleDefinition definition, BodyHa
     /// </summary>
     internal float ScrewShare;
     /// <summary>
+    /// Its further screws as they turn (<see cref="WaterHull.MoreScrews"/>, in their order; as <see cref="ScrewShare"/>, each following its own
+    /// asked share: two screws apart turn the hull one ahead and one astern); saved and hashed.
+    /// </summary>
+    internal float[] MoreScrewShares = [];
+    /// <summary>
+    /// A hull's rudders' angle as its helmsman put them over in the last physics step (radians; positive turns its nose toward +x going ahead;
+    /// <see cref="HullPlane"/>): drawn only, not saved.
+    /// </summary>
+    internal float Rudder;
+    /// <summary>
+    /// A test's input for a vehicle in place of its driver's while it is set and the vehicle is driven (null: its driver's; not saved).
+    /// </summary>
+    internal DriveInput? Manual;
+    /// <summary>
     /// Where a hull that nothing drives holds its place (<see cref="HullDynamics.Moor"/>; null: under way, or not come to rest); saved and hashed.
     /// </summary>
     internal Vector2? Anchor;
@@ -355,17 +383,9 @@ internal sealed class Vehicle(VehicleId id, VehicleDefinition definition, BodyHa
     /// </summary>
     internal float Adrift;
     /// <summary>
-    /// Its ramp's plate in the physics scene and the size it was made for (null: not made yet).
-    /// </summary>
-    internal (BodyHandle Body, Vector3 Size)? Plate;
-    /// <summary>
     /// A fallen walker's legs in the physics scene (null: none now; made again from its <see cref="Walk"/>).
     /// </summary>
     internal WalkerLimbs? Limbs;
-    /// <summary>
-    /// Its ramp's gate in the physics scene (<see cref="RampGate"/>; made with the first step).
-    /// </summary>
-    internal (BodyHandle Body, Vector3 Size)? Gate;
     /// <summary>
     /// The characters it carries on its closed deck, in the order they came aboard (<see cref="VehicleDecks"/>).
     /// </summary>
@@ -385,22 +405,30 @@ internal sealed class Vehicle(VehicleId id, VehicleDefinition definition, BodyHa
     /// </summary>
     public float Speed;
     /// <summary>
-    /// How far its ramp is lowered (0 raised, 1 lowered; 0 without a ramp).
+    /// Its ramps' states, one for each of its definition's <see cref="VehicleDefinition.Ramps"/> in their order (<see cref="VehicleRamps"/>).
     /// </summary>
-    public float RampLowered;
+    public RampState[] Ramps { get; private set; } = [.. definition.Ramps.Select(_ => new RampState())];
     /// <summary>
-    /// Whether its ramp is going down (or is down) rather than up.
+    /// Its first ramp's state (one of its own without a ramp, which nothing moves).
     /// </summary>
-    public bool RampDown;
+    RampState First => Ramps.Length > 0 ? Ramps[0] : _noRamp;
+    readonly RampState _noRamp = new();
     /// <summary>
-    /// Its ramp's fit to the ground (<see cref="VehicleRamps"/> makes it reach the ground as it goes down): a plate that only tilts, how many
-    /// times its definition's length it is when lowered; a sliding one, its lowered angle (radians).
+    /// How far its first ramp is lowered (0 raised, 1 lowered; 0 without a ramp).
     /// </summary>
-    public float RampFit = 1;
+    public float RampLowered { get => First.Lowered; set => First.Lowered = value; }
     /// <summary>
-    /// Whether <see cref="RampFit"/> was fitted to the ground where the vehicle stands now (cleared when the ramp is ordered down).
+    /// Whether its first ramp is going down (or is down) rather than up.
     /// </summary>
-    public bool RampFitted;
+    public bool RampDown { get => First.Down; set => First.Down = value; }
+    /// <summary>
+    /// Its first ramp's fit to the ground (<see cref="RampState.Fit"/>).
+    /// </summary>
+    public float RampFit { get => First.Fit; set => First.Fit = value; }
+    /// <summary>
+    /// Whether its deck is open: any of its ramps is fully down and staying down.
+    /// </summary>
+    public bool DeckOpen => VehicleRamps.AnyOpen(Ramps);
     /// <summary>
     /// Its lights are switched off (false: on auto).
     /// </summary>
@@ -480,6 +508,11 @@ internal sealed class Vehicle(VehicleId id, VehicleDefinition definition, BodyHa
     /// right), the side it chose (0: none) and the seconds it still keeps to it. Not saved.
     /// </summary>
     internal float EvadeTurn, EvadeSide, EvadeHold;
+    /// <summary>
+    /// A hull sliding or backing to a point by its helm's zones (<see cref="HullEvasion"/>, <see cref="VehicleRoute.Helm"/>): how far it may
+    /// go that way before another vehicle (units; none in the way: the most). Found again every tick, not saved.
+    /// </summary>
+    internal float HelmRoom = float.MaxValue;
     /// <summary>
     /// A ground vehicle keeping clear of other vehicles (<see cref="GroundAvoidance"/>). Not saved.
     /// </summary>
@@ -687,19 +720,18 @@ internal sealed class VehicleRoute
     public float Escape = -1;
 
     /// <summary>
-    /// The move order's own goal while it is reached in stages (<see cref="VehicleDeckRoutes"/>: off a deck, to a lane's lead-in point, along
-    /// the lane), <see cref="Goal"/> being the stage's; null otherwise.
+    /// The move order's own goal while it is reached in stages (<see cref="VehicleDeckRoutes"/>: off a deck, to a ramp's approach point, the
+    /// leg on the deck), <see cref="Goal"/> being the stage's; null otherwise.
     /// </summary>
     public Vector3? Final;
     /// <summary>
-    /// The way a straight leg along a deck's lane is driven (1 forward, -1 backing; 0: the driver picks, as usual).
+    /// The way a leg on a deck is driven (1 forward, -1 backing; 0: the driver picks, as usual).
     /// </summary>
     public sbyte Forced;
     /// <summary>
-    /// The deck lane place it is going to (<see cref="VehicleDeckRoutes"/>: the carrier, the lane's x in its space and the depth inward from its
-    /// hinge), kept with <see cref="Final"/>; null otherwise.
+    /// Its trip aboard, off or about a carrier's deck (<see cref="VehicleDeckRoutes"/>), kept with <see cref="Final"/>; null otherwise.
     /// </summary>
-    public (VehicleId Carrier, float X, float Depth)? Lane;
+    public DeckTrip? Trip;
 
     /// <summary>
     /// A ground vehicle's planned way: the goal its <see cref="Path"/> was planned for (null: none yet, it waits),
@@ -797,6 +829,16 @@ internal sealed class VehicleRoute
     /// </summary>
     public float SwingLeft;
     /// <summary>
+    /// The side a hull comes round on toward an aim behind it (1 to starboard, -1 to port; 0: none chosen), kept until the aim is ahead
+    /// (<see cref="VehicleDriver"/>: the side with open water).
+    /// </summary>
+    public float TurnSide;
+    /// <summary>
+    /// How a hull's helmsman takes the goal (<see cref="HelmZones"/>): decided once for an order to a hull sent alone, taken again every
+    /// tick under direct control; null: not decided (an order not yet driven, or one for a group, a column or the combat AI, which navigate).
+    /// </summary>
+    public Helm? Helm;
+    /// <summary>
     /// Near searches in a row whose way turned off the one it drives (<see cref="VehiclePaths"/>: not taken until they agree).
     /// </summary>
     public int Disagree;
@@ -808,6 +850,14 @@ internal sealed class VehicleRoute
     /// Why the driver gave its order up this tick (<see cref="VehicleSystem"/> tells the player and clears it).
     /// </summary>
     public RouteFailure Failure;
+    /// <summary>
+    /// A hull's grounding on this order (<see cref="HullAground"/>): the seconds it has lain on the bed making no way, the seconds left of its
+    /// helmsman's try to get it off (0: not trying), the way it tries (1 ahead, -1 astern) and the side it pushes to, where it went aground and
+    /// how often on this order.
+    /// </summary>
+    public float Grounded, Refloat, RefloatWay, RefloatSide;
+    public Vector2? GroundedAt;
+    public int Groundings;
     /// <summary>
     /// The combat AI's steer (<see cref="VehicleCombat"/>): <see cref="Goal"/> is its point, driven straight at as direct control is, at the
     /// speed it gives (<see cref="VehicleDriver.Tactical"/>); no search, no arrival. Null: not the AI's.
@@ -859,11 +909,12 @@ internal sealed class VehicleRoute
     {
         Tactic = null;
         (Goal, Path, Next, Request, Stuck, Reversing, Retries, Backing, Escape) = (goal, [], 0, 0, 0, 0, 0, false, -1);
-        (Final, Forced, Lane, Stale, Asked, Steering, Steered) = (null, 0, null, false, null, false, 0);
+        (Final, Forced, Trip, Stale, Asked, Steering, Steered) = (null, 0, null, false, null, false, 0);
         (Partial, Beyond, Costs, Fails, StuckAt, Blocked) = (false, 0, [], 0, null, null);
         (Trailing, Chase, Nearest, NoCloser, CameIn, Reached, Best, SinceBest) = (false, null, float.MaxValue, 0, false, false, float.MaxValue, 0);
-        (Disagree, Swing, Lenient, Lying, Backed, Placed, Group) = (0, 0, false, false, 0, false, false);
+        (Disagree, Swing, TurnSide, Lenient, Lying, Backed, Placed, Group, Helm) = (0, 0, 0, false, false, 0, false, false, null);
         (PlanFor, PlanRequest, Rejoin, RejoinFails, Stall, Pace, Roughness, RoughFloor) = (null, 0, false, 0, 0, float.MaxValue, 1, 0);
+        (Grounded, Refloat, RefloatWay, RefloatSide, GroundedAt, Groundings) = (0, 0, 0, 0, null, 0);
         Blocks.Clear();
     }
 
@@ -872,16 +923,16 @@ internal sealed class VehicleRoute
     /// there was a goal and the seconds since the order before.
     /// </summary>
     public readonly record struct Kept(IReadOnlyList<Vector3> Path, int Next, long Request, Vector3? Asked, bool Driving, float SinceOrder,
-        bool Partial, float Beyond, IReadOnlyList<float> Costs, float Steered);
+        bool Partial, float Beyond, IReadOnlyList<float> Costs, float Steered, Helm? Helm);
 
     /// <summary>
     /// What <see cref="Resume"/> takes back after a move order set its goal.
     /// </summary>
-    public Kept Keep() => new(Path, Next, Request, Asked, Goal is not null, SinceOrder, Partial, Beyond, Costs, Steered);
+    public Kept Keep() => new(Path, Next, Request, Asked, Goal is not null, SinceOrder, Partial, Beyond, Costs, Steered, Helm);
 
     /// <summary>
     /// After a move order set a plain new goal: the old path is driven on as <see cref="Stale"/> and a search in flight goes on, so the driver does
-    /// not brake for the new search; an order within <see cref="SteerGap"/> of the one before makes it steer.
+    /// not brake for the new search; an order within <see cref="SteerGap"/> of the one before makes it steer, with the helm's zone it had.
     /// </summary>
     public void Resume(Kept kept)
     {
@@ -891,6 +942,8 @@ internal sealed class VehicleRoute
         // near point was never driven to.
         Steering = kept.SinceOrder < SteerGap;
         Steered = Steering ? kept.Steered : 0;
+        // A hull steered by hand keeps the zone it took (HelmZones holds it a little past its border).
+        Helm = Steering ? kept.Helm : null;
         SinceOrder = 0;
     }
 
@@ -899,8 +952,41 @@ internal sealed class VehicleRoute
     /// </summary>
     public void Arrive()
     {
-        var (final, lane) = (Final, Lane);
+        var (final, trip) = (Final, Trip);
         Set(null);
-        (Final, Lane, Reached) = (final, lane, true);
+        (Final, Trip, Reached) = (final, trip, true);
     }
 }
+
+/// <summary>
+/// One ramp's state (<see cref="Vehicle.Ramps"/>, <see cref="VehicleRamps"/>): saved by whether it is down, hashed whole.
+/// </summary>
+internal sealed class RampState
+{
+    /// <summary>
+    /// How far it is lowered (0 raised, 1 lowered).
+    /// </summary>
+    public float Lowered;
+    /// <summary>
+    /// Whether it is going down (or is down) rather than up.
+    /// </summary>
+    public bool Down;
+    /// <summary>
+    /// Its fit to the ground (<see cref="VehicleRamps"/> makes it reach the ground as it goes down): a plate that only tilts, how many times its
+    /// definition's length it is when lowered; a sliding one, its lowered angle (radians).
+    /// </summary>
+    public float Fit = 1;
+    /// <summary>
+    /// Whether <see cref="Fit"/> was fitted to the ground where the vehicle stands now (cleared when it is ordered down).
+    /// </summary>
+    public bool Fitted;
+    /// <summary>
+    /// Whether it is fully down and staying down: the deck is open from its side.
+    /// </summary>
+    public bool Open => Down && Lowered >= 1;
+    /// <summary>
+    /// Its plate and its gate in the physics scene and the sizes they were made for (null: not made yet).
+    /// </summary>
+    internal (BodyHandle Body, Vector3 Size)? Plate, Gate;
+}
+

@@ -39,6 +39,9 @@ msgstr "{1} x {2}、アイテム{3}個"
 msgid "Exit vehicle"
 msgstr "乗り物から降りる"
 
+msgid "Lower: {1}"
+msgstr "下ろす：{1}"
+
 msgid "Lower ramp"
 msgstr "ランプを下ろす"
 
@@ -53,6 +56,9 @@ msgstr "ペダル式"
 
 msgid "Power"
 msgstr "出力"
+
+msgid "Raise: {1}"
+msgstr "上げる：{1}"
 
 msgid "Raise ramp"
 msgstr "ランプを上げる"
@@ -89,6 +95,27 @@ msgstr "車両を修理するまでランプを上げられない。"
 
 msgid "The ramp can't be raised while strangers are on board."
 msgstr "よそ者が乗っている間はランプを上げられない。"
+
+msgid "{1} can't drive aboard {2}: no ramp is down."
+msgstr "{1}は{2}に乗り込めません：ランプが下りていません。"
+
+msgid "{1} can't get off {2}'s deck: its way to a ramp is blocked."
+msgstr "{1}は{2}の甲板から降りられません：ランプへの道がふさがっています。"
+
+msgid "{1} can't get off {2}'s deck: the ground past its ramp is too steep."
+msgstr "{1}は{2}の甲板から降りられません：ランプの先の地面が急すぎます。"
+
+msgid "{1} can't use {2}'s ramp: it ends in deep water."
+msgstr "{1}は{2}のランプを使えません：先が深い水です。"
+
+msgid "{1} doesn't fit through any of {2}'s lowered ramps."
+msgstr "{1}は{2}の下りているランプをどれも通れません。"
+
+msgid "{1} stays on {2}'s deck: no ramp is down."
+msgstr "{1}は{2}の甲板に留まります：ランプが下りていません。"
+
+msgid "There is no room for {1} on {2}'s deck."
+msgstr "{2}の甲板に{1}を置く場所がありません。"
 
 msgid "The vehicle is broken and needs repair."
 msgstr "車両は壊れている。修理が必要だ。"

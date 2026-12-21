@@ -39,6 +39,9 @@ msgstr "{1} x {2}, {3} Gegenstände"
 msgid "Exit vehicle"
 msgstr "Fahrzeug verlassen"
 
+msgid "Lower: {1}"
+msgstr "Absenken: {1}"
+
 msgid "Lower ramp"
 msgstr "Rampe senken"
 
@@ -53,6 +56,9 @@ msgstr "Mit Pedalen"
 
 msgid "Power"
 msgstr "Leistung"
+
+msgid "Raise: {1}"
+msgstr "Anheben: {1}"
 
 msgid "Raise ramp"
 msgstr "Rampe heben"
@@ -89,6 +95,27 @@ msgstr "Die Rampe kann erst gehoben werden, wenn das Fahrzeug repariert ist."
 
 msgid "The ramp can't be raised while strangers are on board."
 msgstr "Die Rampe kann nicht gehoben werden, solange Fremde an Bord sind."
+
+msgid "{1} can't drive aboard {2}: no ramp is down."
+msgstr "{1} kann nicht auf {2} fahren: keine Rampe ist unten."
+
+msgid "{1} can't get off {2}'s deck: its way to a ramp is blocked."
+msgstr "{1} kommt nicht von {2}s Deck: der Weg zur Rampe ist versperrt."
+
+msgid "{1} can't get off {2}'s deck: the ground past its ramp is too steep."
+msgstr "{1} kommt nicht von {2}s Deck: der Boden hinter der Rampe ist zu steil."
+
+msgid "{1} can't use {2}'s ramp: it ends in deep water."
+msgstr "{1} kann {2}s Rampe nicht nutzen: sie endet in tiefem Wasser."
+
+msgid "{1} doesn't fit through any of {2}'s lowered ramps."
+msgstr "{1} passt durch keine der abgesenkten Rampen von {2}."
+
+msgid "{1} stays on {2}'s deck: no ramp is down."
+msgstr "{1} bleibt auf {2}s Deck: keine Rampe ist unten."
+
+msgid "There is no room for {1} on {2}'s deck."
+msgstr "Auf {2}s Deck ist kein Platz für {1}."
 
 msgid "The vehicle is broken and needs repair."
 msgstr "Das Fahrzeug ist kaputt und muss repariert werden."

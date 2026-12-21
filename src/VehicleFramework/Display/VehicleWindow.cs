@@ -126,8 +126,10 @@ sealed class VehicleWindow(ModContext mod, VehicleDisplay display, EngineRevs re
         else if (e.Action.StartsWith(TapAction, StringComparison.Ordinal) && Snapshot() is { Destroyed: false } v
             && e.Action[TapAction.Length..].Split(':', 2) is [var named, var slot] && Enum.TryParse<FuelSwitch>(named, out var which))
         {
-            int at = v.Definition.FuelSlots.ToList().FindIndex(s => s.Slot == slot);
+            int at = v.Definition.FuelSlots.ToList().FindIndex(s => s.Slot == slot), tank = FuelTanks.BuiltInOf(v.Definition, slot);
             if (at >= 0 && at < v.Taps.Length) mod.Enqueue(new SetFuelTap(v.Id, slot, which, !v.Taps[at].Is(which)) { Tick = mod.Tick });
+            else if (tank >= 0 && v.Tanks.FirstOrDefault(t => t.Slot == FuelTank.BuiltInSlot(tank)) is { Capacity: > 0 } built)
+                mod.Enqueue(new SetFuelTap(v.Id, slot, which, !built.Tap.Is(which)) { Tick = mod.Tick });
         }
     });
 
@@ -673,7 +675,8 @@ sealed class VehicleWindow(ModContext mod, VehicleDisplay display, EngineRevs re
     /// A vehicle's fuel, for one that needs it or carries fuel cargo. First its totals of the tanks its engine uses: what is in them of what
     /// they hold, what its engine burns (averaged over the last seconds, <see cref="VehicleSnapshot.FuelRate"/>; whole litres from
     /// <see cref="WholeLitres"/> up, which keeps a hovering helicopter's figure still), and how long that lasts at this rate while it runs. Then
-    /// a row per tank, each with what it holds: its fuel slots' in slot order with their switches, the chassis' own (none), and under a heading of
+    /// a row per tank, each with what it holds: its fuel slots' in slot order with their switches, the chassis' own (none; each of its named
+    /// built-in tanks with its switches), and under a heading of
     /// their own its transport tanks the same way. Rows past the page's end are counted in its last one, and a note says what the switches do.
     /// </summary>
     static Figures Fuel(VehicleSnapshot v)
@@ -704,11 +707,13 @@ sealed class VehicleWindow(ModContext mod, VehicleDisplay display, EngineRevs re
                 tanks.Add((name, Texts.Tr("{1} / {2} l", N(t.Litres), N(t.Capacity)), t.Slot));
             }
 
-            if (kind.FirstOrDefault(t => t.Slot < 0) is { Capacity: > 0 } own && tanks.Count > 0)
+            foreach (var t in kind.Where(t => t.Slot <= FuelTank.BuiltInSlot(0)))
+                tanks.Add((d.Text(d.BuiltInTanks[-3 - t.Slot].Name), Texts.Tr("{1} / {2} l", N(t.Litres), N(t.Capacity)), t.Slot));
+            if (kind.FirstOrDefault(t => t.Slot is FuelTank.OwnFuel or FuelTank.OwnCargo) is { Capacity: > 0 } own && tanks.Count > 0)
                 tanks.Add((Texts.Tr("Built-in tanks"), Texts.Tr("{1} / {2} l", N(own.Litres), N(own.Capacity)), -1));
         }
 
-        if (d.Fuelled && d.FuelSlots.Any(s => s.Fuel > 0)) Kind(cargo: false);
+        if (d.Fuelled && (d.FuelSlots.Any(s => s.Fuel > 0) || d.BuiltInTanks.Count > 0)) Kind(cargo: false);
         if (d.FuelCargoCapacity > 0)
         {
             transport = tanks.Count;
@@ -736,6 +741,8 @@ sealed class VehicleWindow(ModContext mod, VehicleDisplay display, EngineRevs re
             if (i == transport) headings.Add(rows.Count);
             if (slot >= 0 && v.Tanks.FirstOrDefault(t => t.Slot == slot) is var tank)
                 switches[rows.Count] = (d.FuelSlots[slot].Slot, tank.Tap, !tank.Transport);
+            else if (slot <= FuelTank.BuiltInSlot(0) && v.Tanks.FirstOrDefault(t => t.Slot == slot) is var builtIn)
+                switches[rows.Count] = (FuelTanks.BuiltInKey(-3 - slot), builtIn.Tap, true);
             rows.Add((name, value));
         }
 

@@ -112,7 +112,8 @@ internal static class HullSea
         VehicleRecovery.Tilted(v.Rotation, VehicleRecovery.GroundTilt) && v.TiltedTicks * tickSeconds >= CapsizeSeconds;
 
     static bool Calm(Vehicle v, IReadOnlyList<Vehicle> vehicles, bool boarded) =>
-        v.RampDown || v.RampLowered > 0 || boarded && MathF.Abs(v.Speed) < BoardStill || vehicles.Any(a => a.Definition.Medium == VehicleMedium.Air && Over(a, v));
+        v.RampDown || v.RampLowered > 0 || VehicleRamps.AnyMoved(v) || boarded && MathF.Abs(v.Speed) < BoardStill
+        || vehicles.Any(a => a.Definition.Medium == VehicleMedium.Air && Over(a, v));
 
     /// <summary>
     /// Whether air vehicle <paramref name="a"/> is over hull <paramref name="v"/>'s body (its footprint grown by the air vehicle's), not far above it.

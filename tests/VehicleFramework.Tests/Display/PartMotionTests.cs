@@ -86,6 +86,114 @@ public class PartMotionTests
     }
 
     [Theory]
+    [InlineData(0, 0.25f)]
+    [InlineData(1, 0.75f)]
+    [InlineData(2, 0f)]
+    [InlineData(-1, 0f)]
+    public void ARampsPartFollowsTheRampItNames(int ramp, float expected)
+    {
+        var v = new VehicleSnapshot(new VehicleId(1), Simulation.DeckLevelTests.PlatformDefinition, Vector3.Zero,
+            Quaternion.Identity, [], [Meitou.Simulation.CharacterId.None])
+        {
+            Ramps = [new RampView(0.25f, true, 1), new RampView(0.75f, true, 1)],
+        };
+
+        Assert.Equal(expected, VehicleDrawing.RampInput(v, ramp));
+    }
+
+    [Fact]
+    public void AChainedMotionCarriesThePartAsItsOwnMotionLeftIt()
+    {
+        // A screw turning on its shaft (along z), swung with its outboard motor about the motor's upright pivot.
+        var spin = new PartMotion(PartInput.Screw) { Pivot = Offset, Axis = Vector3.UnitZ, Turn = MathF.Tau };
+        var swing = new PartMotion(PartInput.Rudder) { Pivot = Pivot, Axis = Vector3.UnitY, Turn = 1 };
+        var part = Part();
+
+        var (spun, at) = VehicleDrawing.Moved(part, spin, 0.25f);
+        var (turn, origin) = VehicleDrawing.Moved(part with { Offset = at, Rotation = spun }, swing, 0.4f);
+
+        // The shaft stays on its line through the hub, swung with the motor: the hub goes round the pivot, the blades still turn about the shaft.
+        Assert.Equal(Vector3.Distance(Offset, Pivot), Vector3.Distance(origin, Pivot), Tolerance);
+        var shaft = Vector3.Transform(Vector3.UnitZ, turn);
+        AssertSame(Vector3.Transform(Vector3.UnitZ, Quaternion.CreateFromAxisAngle(Vector3.UnitY, 0.4f)), shaft);
+    }
+
+    [Fact]
+    public void ASlotPlacesAChainedMotionWholeAtItsMount()
+    {
+        var mount = new Vector3(5, -3, -40);
+        var turned = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2);
+        var slot = new SlotDefinition("screw") { Mount = mount, Rotation = turned };
+        var motion = new PartMotion(PartInput.Screw) { Pivot = Vector3.UnitZ, Axis = Vector3.UnitZ }
+            with { Then = new PartMotion(PartInput.Rudder) { Pivot = Vector3.UnitX, Axis = Vector3.UnitZ } };
+
+        var placed = slot.Place(new VehiclePart("mesh") { Motion = motion }).Motion!;
+
+        AssertSame(slot.Place(Vector3.UnitZ), placed.Pivot);
+        AssertSame(slot.Place(Vector3.UnitX), placed.Then!.Pivot);
+        AssertSame(Vector3.Transform(Vector3.UnitZ, turned), placed.Then.Axis);
+    }
+
+    [Theory]
+    [InlineData(0.5f, false)]
+    [InlineData(0f, true)]
+    [InlineData(0.01f, true)]
+    [InlineData(-0.01f, true)]
+    public void AScrewStandsWithItsEngineStoppedOrOutOfGear(float share, bool running) =>
+        Assert.Equal(0, VehicleDrawing.ScrewTurning(share, running));
+
+    [Theory]
+    [InlineData(0.05f)]
+    [InlineData(0.5f)]
+    [InlineData(1f)]
+    public void AScrewInGearTurnsTheWayItPushesAtIdleAtLeastAndFullAtFullPush(float share)
+    {
+        float ahead = VehicleDrawing.ScrewTurning(share, true), astern = VehicleDrawing.ScrewTurning(-share, true);
+
+        Assert.True(ahead > 0.15f && ahead <= 1, $"{ahead}");
+        Assert.Equal(-ahead, astern);
+        Assert.True(VehicleDrawing.ScrewTurning(share * 0.9f, true) <= ahead);
+        Assert.Equal(1, VehicleDrawing.ScrewTurning(1, true), Tolerance);
+    }
+
+    [Theory]
+    [InlineData(3, 1)]
+    [InlineData(4, 1)]
+    [InlineData(5, MathF.Tau)]
+    public void APartWithBladesIsDrawnTurningUnderHalfABladeAFrame(int blades, float turn)
+    {
+        var motion = new PartMotion(PartInput.Screw) { Turn = turn, Blades = blades };
+
+        double most = VehicleDrawing.MostStep(motion) * turn;
+
+        Assert.True(most > 0 && most < MathF.PI / blades, $"{most}");
+        Assert.True(double.IsPositiveInfinity(VehicleDrawing.MostStep(motion with { Blades = 0 })));
+    }
+
+    [Theory]
+    [InlineData(0f, 1f, 0.25f, 0.25f)]
+    [InlineData(0f, -1f, 0.25f, -0.25f)]
+    [InlineData(0.9f, 1f, 0.25f, 1f)]
+    public void AFollowingPartMovesNoFasterThanItsRate(float from, float to, float most, float expected) =>
+        Assert.Equal(expected, VehicleDrawing.Toward(from, to, most), Tolerance);
+
+    [Theory]
+    [InlineData(1f)]
+    [InlineData(-1f)]
+    [InlineData(0.4f)]
+    public void ARudderSwingsItsTrailingEdgeToTheSideItsHelmTurnsTheNoseGoingAhead(float steer)
+    {
+        // A positive helm turns the nose toward +x going ahead (a positive yaw): the water thrown off the blade's trailing edge that way.
+        var v = new Vehicle(new VehicleId(1), Simulation.TestVehicles.CarDefinition, default) { Rudder = steer * VehicleSystem.HardOver };
+
+        float rudder = VehicleSystem.Ruddered(v);
+        var edge = Vector3.Transform(-Vector3.UnitZ, Quaternion.CreateFromAxisAngle(Vector3.UnitY, rudder));
+
+        Assert.Equal(MathF.Sign(steer), MathF.Sign(edge.X));
+        Assert.True(MathF.Abs(rudder) <= 35 * MathF.PI / 180 + Tolerance);
+    }
+
+    [Theory]
     [InlineData(0f, 3f)]
     [InlineData(1f, 0f)]
     public void AZeroTurnOrAZeroAxisIsHarmlessAndGivesNoNaN(float turnPerUnit, float axisLength)

@@ -39,6 +39,9 @@ msgstr "{1} x {2}, 아이템 {3}개"
 msgid "Exit vehicle"
 msgstr "탈것에서 내리기"
 
+msgid "Lower: {1}"
+msgstr "내리기: {1}"
+
 msgid "Lower ramp"
 msgstr "경사판 내리기"
 
@@ -53,6 +56,9 @@ msgstr "페달식"
 
 msgid "Power"
 msgstr "출력"
+
+msgid "Raise: {1}"
+msgstr "올리기: {1}"
 
 msgid "Raise ramp"
 msgstr "경사판 올리기"
@@ -89,6 +95,27 @@ msgstr "차량을 수리하기 전에는 경사판을 올릴 수 없다."
 
 msgid "The ramp can't be raised while strangers are on board."
 msgstr "낯선 자가 타고 있는 동안에는 경사판을 올릴 수 없다."
+
+msgid "{1} can't drive aboard {2}: no ramp is down."
+msgstr "{1}은(는) {2}에 올라탈 수 없습니다: 내려진 램프가 없습니다."
+
+msgid "{1} can't get off {2}'s deck: its way to a ramp is blocked."
+msgstr "{1}은(는) {2}의 갑판에서 내릴 수 없습니다: 램프로 가는 길이 막혔습니다."
+
+msgid "{1} can't get off {2}'s deck: the ground past its ramp is too steep."
+msgstr "{1}은(는) {2}의 갑판에서 내릴 수 없습니다: 램프 너머의 지면이 너무 가파릅니다."
+
+msgid "{1} can't use {2}'s ramp: it ends in deep water."
+msgstr "{1}은(는) {2}의 램프를 쓸 수 없습니다: 끝이 깊은 물입니다."
+
+msgid "{1} doesn't fit through any of {2}'s lowered ramps."
+msgstr "{1}은(는) {2}의 내려진 램프 어느 것도 통과하지 못합니다."
+
+msgid "{1} stays on {2}'s deck: no ramp is down."
+msgstr "{1}은(는) {2}의 갑판에 머뭅니다: 내려진 램프가 없습니다."
+
+msgid "There is no room for {1} on {2}'s deck."
+msgstr "{2}의 갑판에 {1}을(를) 둘 자리가 없습니다."
 
 msgid "The vehicle is broken and needs repair."
 msgstr "차량이 고장 났다. 수리가 필요하다."

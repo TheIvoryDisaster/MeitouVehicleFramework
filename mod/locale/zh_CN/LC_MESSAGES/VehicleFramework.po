@@ -39,6 +39,9 @@ msgstr "{1} x {2}，{3} 件物品"
 msgid "Exit vehicle"
 msgstr "下车"
 
+msgid "Lower: {1}"
+msgstr "放下：{1}"
+
 msgid "Lower ramp"
 msgstr "放下坡道"
 
@@ -53,6 +56,9 @@ msgstr "脚踏驱动"
 
 msgid "Power"
 msgstr "功率"
+
+msgid "Raise: {1}"
+msgstr "收起：{1}"
 
 msgid "Raise ramp"
 msgstr "收起坡道"
@@ -89,6 +95,27 @@ msgstr "车辆修好之前无法收起坡道。"
 
 msgid "The ramp can't be raised while strangers are on board."
 msgstr "有外人在船上时无法收起坡道。"
+
+msgid "{1} can't drive aboard {2}: no ramp is down."
+msgstr "{1}无法开上{2}：没有放下的跳板。"
+
+msgid "{1} can't get off {2}'s deck: its way to a ramp is blocked."
+msgstr "{1}无法离开{2}的甲板：通往跳板的路被挡住了。"
+
+msgid "{1} can't get off {2}'s deck: the ground past its ramp is too steep."
+msgstr "{1}无法离开{2}的甲板：跳板外的地面太陡。"
+
+msgid "{1} can't use {2}'s ramp: it ends in deep water."
+msgstr "{1}无法使用{2}的跳板：它的尽头是深水。"
+
+msgid "{1} doesn't fit through any of {2}'s lowered ramps."
+msgstr "{1}无法通过{2}任何已放下的跳板。"
+
+msgid "{1} stays on {2}'s deck: no ramp is down."
+msgstr "{1}留在{2}的甲板上：没有放下的跳板。"
+
+msgid "There is no room for {1} on {2}'s deck."
+msgstr "{2}的甲板上没有{1}的位置。"
 
 msgid "The vehicle is broken and needs repair."
 msgstr "车辆已损坏，需要修理。"

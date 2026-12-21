@@ -384,7 +384,7 @@ internal sealed class VehiclePhysics : IDisposable
     /// Adds a body for <paramref name="definition"/> with its origin at <paramref name="origin"/> turned by <paramref name="rotation"/>, of vehicle
     /// <paramref name="owner"/>: its box (a ground vehicle's with its bottom ends cut away, <see cref="Chamfered"/>) placed so that the body's own
     /// point (Bepu's, the centre of mass) is the definition's centre of mass, its
-    /// other boxes, a deck's fence and pocket floors and, touching only other vehicles, its skirt (<see cref="VehicleDeckNav"/>); it never sleeps.
+    /// other boxes, a deck's fence, pocket floors and levels' slabs and, touching only other vehicles, its skirt (<see cref="VehicleDeckNav"/>); it never sleeps.
     /// </summary>
     public BodyHandle AddBody(VehicleDefinition definition, Vector3 origin, Quaternion rotation, int owner)
     {
@@ -432,19 +432,20 @@ internal sealed class VehiclePhysics : IDisposable
     TypedIndex Shape(VehicleDefinition definition, out int ghosts)
     {
         var solid = definition.Boxes.Prepend(new BodyBox(Vector3.Zero, definition.Size)).Concat(VehicleDeckNav.Fence(definition))
-            .Concat(VehicleDeckNav.PocketFloors(definition)).ToList();
+            .Concat(VehicleDeckNav.PocketFloors(definition)).Select(b => (b.Centre, b.Size, Rotation: Quaternion.Identity)).ToList();
+        solid.AddRange(VehicleDeckNav.LevelSlabs(definition));
         ghosts = solid.Count;
-        solid.AddRange(VehicleDeckNav.Skirt(definition));
+        solid.AddRange(VehicleDeckNav.Skirt(definition).Select(b => (b.Centre, b.Size, Quaternion.Identity)));
 
         Pool.Take<CompoundChild>(solid.Count, out var children);
         bool ground = definition.Medium == VehicleMedium.Ground;
         if (ground) children[0] = Chamfered(definition);
         for (int i = ground ? 1 : 0; i < solid.Count; i++)
         {
-            var size = solid[i].Size;
+            var (centre, size, rotation) = solid[i];
             children[i] = new CompoundChild
             {
-                LocalPose = new RigidPose(solid[i].Centre - definition.CentreOfMass),
+                LocalPose = new RigidPose(centre - definition.CentreOfMass, rotation),
                 ShapeIndex = Simulation.Shapes.Add(new Box(size.X, size.Y, size.Z)),
             };
         }

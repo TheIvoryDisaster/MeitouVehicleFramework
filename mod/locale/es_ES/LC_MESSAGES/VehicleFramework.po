@@ -39,6 +39,9 @@ msgstr "{1} x {2}, {3} objetos"
 msgid "Exit vehicle"
 msgstr "Salir del vehículo"
 
+msgid "Lower: {1}"
+msgstr "Bajar: {1}"
+
 msgid "Lower ramp"
 msgstr "Bajar la rampa"
 
@@ -53,6 +56,9 @@ msgstr "A pedales"
 
 msgid "Power"
 msgstr "Potencia"
+
+msgid "Raise: {1}"
+msgstr "Subir: {1}"
 
 msgid "Raise ramp"
 msgstr "Subir la rampa"
@@ -89,6 +95,27 @@ msgstr "No se puede subir la rampa hasta reparar el vehículo."
 
 msgid "The ramp can't be raised while strangers are on board."
 msgstr "No se puede subir la rampa mientras haya extraños a bordo."
+
+msgid "{1} can't drive aboard {2}: no ramp is down."
+msgstr "{1} no puede subir a {2}: no hay ninguna rampa bajada."
+
+msgid "{1} can't get off {2}'s deck: its way to a ramp is blocked."
+msgstr "{1} no puede salir de la cubierta de {2}: el camino a la rampa está bloqueado."
+
+msgid "{1} can't get off {2}'s deck: the ground past its ramp is too steep."
+msgstr "{1} no puede salir de la cubierta de {2}: el terreno tras la rampa es demasiado empinado."
+
+msgid "{1} can't use {2}'s ramp: it ends in deep water."
+msgstr "{1} no puede usar la rampa de {2}: acaba en aguas profundas."
+
+msgid "{1} doesn't fit through any of {2}'s lowered ramps."
+msgstr "{1} no cabe por ninguna de las rampas bajadas de {2}."
+
+msgid "{1} stays on {2}'s deck: no ramp is down."
+msgstr "{1} se queda en la cubierta de {2}: no hay ninguna rampa bajada."
+
+msgid "There is no room for {1} on {2}'s deck."
+msgstr "No hay sitio para {1} en la cubierta de {2}."
 
 msgid "The vehicle is broken and needs repair."
 msgstr "El vehículo está averiado y necesita reparación."

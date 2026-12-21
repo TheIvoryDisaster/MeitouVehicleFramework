@@ -180,7 +180,7 @@ sealed class HullSurf(ModContext mod)
 
     internal void Offer(VehicleSnapshot v, Vector3 position, Quaternion rotation, Vector3 camera)
     {
-        if (v.RampLowered > 0) return;
+        if (v.Ramps.Any(r => r.Lowered > 0)) return;
 
         float d2 = Vector3.DistanceSquared(position, camera);
         _eye = camera;

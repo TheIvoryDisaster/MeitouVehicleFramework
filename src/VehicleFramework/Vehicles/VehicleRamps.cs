@@ -4,8 +4,8 @@ using Meitou.Data.World;
 namespace VehicleFramework.Vehicles;
 
 /// <summary>
-/// A vehicle's ramp: the driver's order lowers or raises it; it moves at its definition's pace. The vehicle drives only
-/// with it fully raised (its driver holds it meanwhile); it lowers only while the vehicle stands (a goal it had is dropped), made long enough
+/// A vehicle's ramps, each on its own: the driver's order lowers or raises one or all of them; each moves at its definition's pace. The
+/// vehicle drives only with all of them fully raised (its driver holds it meanwhile); it lowers only while the vehicle stands (a goal it had is dropped), made long enough
 /// for both of its free corners to reach the ground, and a hull's not on a sea too rough for it (<see cref="HullSea.TooRough"/>; once down it
 /// stays down and the hull calm however the sea rises, what stands on its open deck being in the world); it rises only while nobody but the player's characters stands on the deck, and whoever
 /// stands on the plate then is put down on the ground behind it.
@@ -43,42 +43,92 @@ internal static class VehicleRamps
     const float PlateBelow = 6, PlateAbove = 12;
 
     /// <summary>
-    /// Whether the vehicle may drive: it has no ramp, or its ramp is fully raised and not going down.
+    /// Whether the vehicle may drive: every ramp it has is fully raised and not going down.
     /// </summary>
-    public static bool Up(Vehicle v) => v.Definition.Ramp is null || v.RampLowered <= 0 && !v.RampDown;
+    public static bool Up(Vehicle v)
+    {
+        foreach (var r in v.Ramps)
+            if (r.Lowered > 0 || r.Down) return false;
+
+        return true;
+    }
 
     /// <summary>
-    /// The ramp's plate as a box where it is drawn now: its size (the ramp's width, <see cref="VehicleDeckNav.PlateThickness"/> under its surface,
-    /// its fitted length), its centre in the world and its turn; null without a ramp.
+    /// Whether any of <paramref name="ramps"/> is fully down and staying down (the deck is open).
     /// </summary>
-    public static (Vector3 Size, Vector3 Centre, Quaternion Rotation)? PlateBox(Vehicle v)
+    public static bool AnyOpen(IReadOnlyList<RampState> ramps)
     {
-        if (v.Definition.Ramp is not { } ramp) return null;
+        foreach (var r in ramps)
+            if (r.Open) return true;
 
-        var (origin, turn, length) = ramp.Plate(v.RampLowered, v.RampFit);
+        return false;
+    }
+
+    /// <summary>
+    /// Whether any ramp of <paramref name="v"/> is going down, down, or on its way up.
+    /// </summary>
+    public static bool AnyMoved(Vehicle v)
+    {
+        foreach (var r in v.Ramps)
+            if (r.Down || r.Lowered > 0) return true;
+
+        return false;
+    }
+
+    /// <summary>
+    /// How far the body has sunk for its ramps (units): the largest of what each kneels at its travel.
+    /// </summary>
+    public static float Kneeled(VehicleDefinition d, RampState[] ramps)
+    {
+        float kneel = 0;
+        for (int i = 0; i < d.Ramps.Count && i < ramps.Length; i++) kneel = MathF.Max(kneel, d.Ramps[i].Kneeled(ramps[i].Lowered));
+        return kneel;
+    }
+
+    /// <summary>
+    /// Ramp <paramref name="index"/>'s plate as a box where it is drawn now: its size (the ramp's width, <see cref="VehicleDeckNav.PlateThickness"/>
+    /// under its surface, its fitted length), its centre in the world and its turn; null without that ramp.
+    /// </summary>
+    public static (Vector3 Size, Vector3 Centre, Quaternion Rotation)? PlateBox(Vehicle v, int index)
+    {
+        if (index >= v.Definition.Ramps.Count || index >= v.Ramps.Length) return null;
+
+        var ramp = v.Definition.Ramps[index];
+        var state = v.Ramps[index];
+        var (origin, turn, length) = ramp.Plate(state.Lowered, state.Fit);
         float thickness = VehicleDeckNav.PlateThickness;
         var centre = v.Position + Vector3.Transform(origin + Vector3.Transform(new Vector3(0, -thickness / 2, -length / 2), turn), v.Rotation);
         return (new Vector3(ramp.Width, thickness, length), centre, v.Rotation * turn);
     }
 
     /// <summary>
-    /// The ramp's gate as a box where it stands now (<see cref="RampGate"/>): its size (the ramp's width, its height and thickness), its centre in
-    /// the world and its turn; null without a gate.
+    /// Ramp <paramref name="index"/>'s gate as a box where it stands now (<see cref="RampGate"/>): its size (the ramp's width, its height and
+    /// thickness; across and along the vehicle's x and z), its centre in the world and its turn; null without a gate.
     /// </summary>
-    public static (Vector3 Size, Vector3 Centre, Quaternion Rotation)? GateBox(Vehicle v)
+    public static (Vector3 Size, Vector3 Centre, Quaternion Rotation)? GateBox(Vehicle v, int index)
     {
-        if (v.Definition.Ramp is not { Gate: { } gate } ramp || ramp.GateAt(v.RampLowered) is not { } at) return null;
+        if (index >= v.Definition.Ramps.Count || index >= v.Ramps.Length) return null;
+
+        var ramp = v.Definition.Ramps[index];
+        if (ramp is not { Gate: { } gate } || ramp.GateAt(v.Ramps[index].Lowered) is not { } at) return null;
 
         var centre = v.Position + Vector3.Transform(at + new Vector3(0, gate.Height / 2, 0), v.Rotation);
-        return (new Vector3(ramp.Width, gate.Height, gate.Thickness), centre, v.Rotation);
+        bool across = ramp.Side is RampSide.Port or RampSide.Starboard;
+        return (across ? new Vector3(gate.Thickness, gate.Height, ramp.Width) : new Vector3(ramp.Width, gate.Height, gate.Thickness), centre, v.Rotation);
     }
 
     /// <summary>
-    /// The driver's order (serial phases): the ramp starts down or up when the rules let it; the player is told why when they do not.
+    /// The driver's order (serial phases) for ramp <paramref name="index"/> (<see cref="RampOrder.All"/>: every one): each starts down or up when
+    /// the rules let it; the player is told why when they do not.
     /// </summary>
-    public static void Order(World world, Vehicle v, bool lower)
+    public static void Order(World world, Vehicle v, bool lower, int index = 0)
     {
-        if (v.Definition.Ramp is null || lower == v.RampDown) return;
+        var ramps = v.Ramps;
+        var chosen = new List<int>();
+        for (int i = 0; i < ramps.Length && i < v.Definition.Ramps.Count; i++)
+            if ((index == RampOrder.All || index == i) && ramps[i].Down != lower) chosen.Add(i);
+
+        if (chosen.Count == 0) return;
 
         if (lower)
         {
@@ -95,8 +145,7 @@ internal static class VehicleRamps
             }
 
             v.Route.Set(null);
-            v.RampDown = true;
-            v.RampFitted = false;
+            foreach (int i in chosen) (ramps[i].Down, ramps[i].Fitted) = (true, false);
             return;
         }
 
@@ -112,37 +161,49 @@ internal static class VehicleRamps
             return;
         }
 
-        v.RampDown = false;
-        DropOffPlate(world, v);
+        foreach (int i in chosen)
+        {
+            ramps[i].Down = false;
+            DropOffPlate(world, v, i);
+        }
     }
 
     /// <summary>
-    /// A broken vehicle's ramp falls: it goes down, whatever the vehicle's speed (fitted to the ground as it does); not a hull's on a sea too
-    /// rough for it (<see cref="HullSea.TooRough"/>: it stays up, and is lowered by order once the water is calm).
+    /// A broken vehicle's ramps fall: they go down, whatever the vehicle's speed (fitted to the ground as they do); not a hull's on a sea too
+    /// rough for them (<see cref="HullSea.TooRough"/>: they stay up, and are lowered by order once the water is calm).
     /// </summary>
     public static void Fall(Vehicle v)
     {
-        // Not in the air: there it falls once the vehicle is down (Move).
-        if (v.Definition.Ramp is null || v.RampDown || v.Airborne || HullSea.TooRough(v)) return;
+        // Not in the air: there they fall once the vehicle is down (Move).
+        if (v.Ramps.Length == 0 || v.Airborne || HullSea.TooRough(v)) return;
 
-        v.RampDown = true;
-        v.RampFitted = false;
+        foreach (var r in v.Ramps)
+        {
+            if (r.Down) continue;
+
+            (r.Down, r.Fitted) = (true, false);
+        }
     }
 
     /// <summary>
-    /// One tick's travel of the plate toward where it is going; a ramp going down is fitted to the ground first.
+    /// One tick's travel of each plate toward where it is going; a ramp going down is fitted to the ground first.
     /// </summary>
     public static void Move(World world, Vehicle v, float dt)
     {
-        if (v.Definition.Ramp is not { } ramp) return;
+        if (v.Ramps.Length == 0) return;
 
         if (v.Broken && v.Flight is { Airborne: false }) Fall(v);
 
-        // A sliding plate is fitted once it is out and the body has knelt, just before it tilts.
-        if (v.RampDown && !v.RampFitted && (!ramp.Slides || v.RampLowered >= ramp.TiltStart)) Fit(world, v, ramp);
+        for (int i = 0; i < v.Ramps.Length && i < v.Definition.Ramps.Count; i++)
+        {
+            var ramp = v.Definition.Ramps[i];
+            var state = v.Ramps[i];
+            // A sliding plate is fitted once it is out and the body has knelt, just before it tilts.
+            if (state.Down && !state.Fitted && (!ramp.Slides || state.Lowered >= ramp.TiltStart)) Fit(world, v, ramp, state);
 
-        float step = dt / ramp.Seconds * (v.Broken && v.RampDown ? FallSpeed : 1);
-        v.RampLowered = Math.Clamp(v.RampLowered + (v.RampDown ? step : -step), 0, 1);
+            float step = dt / ramp.Seconds * (v.Broken && state.Down ? FallSpeed : 1);
+            state.Lowered = Math.Clamp(state.Lowered + (state.Down ? step : -step), 0, 1);
+        }
     }
 
     /// <summary>
@@ -150,20 +211,20 @@ internal static class VehicleRamps
     /// it meets the ground; the longer of the two (within <see cref="MinStretch"/>..<see cref="MaxStretch"/> times the definition's length), so the
     /// corner over the deeper ground lands on it and the other ends a little into it.
     /// </summary>
-    static void Fit(World world, Vehicle v, RampDefinition ramp)
+    static void Fit(World world, Vehicle v, RampDefinition ramp, RampState state)
     {
         if (ramp.Slides)
         {
-            FitAngle(world, v, ramp);
+            FitAngle(world, v, ramp, state);
             return;
         }
 
         float run = 0;
         foreach (float side in (ReadOnlySpan<float>)[-0.5f, 0.5f])
-            run = MathF.Max(run, RunToGround(world, v, ramp, ramp.Hinge with { X = ramp.Hinge.X + side * ramp.Width }));
+            run = MathF.Max(run, RunToGround(world, v, ramp, ramp.FromRamp(new Vector3(side * ramp.Width, 0, 0))));
 
-        v.RampFit = Math.Clamp(run / ramp.Length, MinStretch, MaxStretch);
-        v.RampFitted = true;
+        state.Fit = Math.Clamp(run / ramp.Length, MinStretch, MaxStretch);
+        state.Fitted = true;
     }
 
     /// <summary>
@@ -191,12 +252,12 @@ internal static class VehicleRamps
     /// lands and the other ends a little in it), by halving between flat and <see cref="RampDefinition.Lowered"/>; that steepest when the ground
     /// lies deeper (the plate hangs short), flat when it lies higher.
     /// </summary>
-    static void FitAngle(World world, Vehicle v, RampDefinition ramp)
+    static void FitAngle(World world, Vehicle v, RampDefinition ramp, RampState state)
     {
         float angle = 0;
         foreach (float side in (ReadOnlySpan<float>)[-0.5f, 0.5f])
         {
-            var corner = new Vector3(side * ramp.Width, 0, 0);
+            var corner = ramp.Turned(new Vector3(side * ramp.Width, 0, 0));
             float low = 0, high = ramp.Lowered;
             if (!Under(world, v, ramp.Edge(1, high) + corner))
             {
@@ -214,8 +275,8 @@ internal static class VehicleRamps
             angle = MathF.Max(angle, high);
         }
 
-        v.RampFit = angle;
-        v.RampFitted = true;
+        state.Fit = angle;
+        state.Fitted = true;
     }
 
     /// <summary>
@@ -251,37 +312,39 @@ internal static class VehicleRamps
     }
 
     /// <summary>
-    /// Everyone standing on the plate is put down on the ground behind its free edge, where they stood across it.
+    /// Everyone standing on ramp <paramref name="index"/>'s plate is put down on the ground behind its free edge, where they stood across it.
     /// </summary>
-    static void DropOffPlate(World world, Vehicle v)
+    static void DropOffPlate(World world, Vehicle v, int index)
     {
-        var ramp = v.Definition.Ramp!;
-        var edge = ramp.Edge(v.RampLowered, v.RampFit);
+        var ramp = v.Definition.Ramps[index];
+        var state = v.Ramps[index];
+        var edge = ramp.ToRamp(ramp.Edge(state.Lowered, state.Fit));
         var table = world.Characters;
         for (int s = 0; s < table.HighWater; s++)
         {
             ref var hot = ref table.Next[s];
             if (!hot.Alive || table.Cold(s) is not { Riding: null }) continue;
 
-            var local = Local(v, hot.Position);
+            var local = ramp.ToRamp(Local(v, hot.Position));
             if (!OnPlate(ramp, edge, local)) continue;
 
-            var spot = v.Position + Vector3.Transform(new Vector3(local.X, edge.Y, edge.Z + ramp.Out * DropGap), v.Rotation);
+            var spot = v.Position + Vector3.Transform(ramp.FromRamp(new Vector3(local.X, edge.Y, edge.Z - DropGap)), v.Rotation);
             hot.Position = new Vector3(spot.X, world.Walkability.GroundHeight(spot.X, spot.Z, spot.Y), spot.Z);
             hot.Velocity = Vector3.Zero;
         }
     }
 
     /// <summary>
-    /// Whether the point <paramref name="local"/> of the vehicle's space stands on the plate whose free edge's middle is <paramref name="edge"/>:
-    /// across within its width, along between the hinge and the free edge, and within a character's height above its slope.
+    /// Whether the point <paramref name="local"/> of the ramp's own frame (<see cref="RampDefinition.ToRamp"/>) stands on the plate whose free
+    /// edge's middle is <paramref name="edge"/> (the same frame): across within its width, along between the hinge and the free edge, and within a
+    /// character's height above its slope.
     /// </summary>
     static bool OnPlate(RampDefinition ramp, Vector3 edge, Vector3 local)
     {
-        float along = (local.Z - ramp.Hinge.Z) * ramp.Out, length = (edge.Z - ramp.Hinge.Z) * ramp.Out;
-        if (MathF.Abs(local.X - ramp.Hinge.X) > ramp.Width / 2 || along < 0 || along > length || length <= 0) return false;
+        float along = -local.Z, length = -edge.Z;
+        if (MathF.Abs(local.X) > ramp.Width / 2 || along < 0 || along > length || length <= 0) return false;
 
-        float surface = ramp.Hinge.Y + (edge.Y - ramp.Hinge.Y) * along / length;
+        float surface = edge.Y * along / length;
         return local.Y > surface - PlateBelow && local.Y < surface + PlateAbove;
     }
 

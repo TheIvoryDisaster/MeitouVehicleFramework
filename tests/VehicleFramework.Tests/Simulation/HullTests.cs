@@ -182,6 +182,26 @@ public class HullTests
     }
 
     [Fact]
+    public void AHullSlowToGatherWayIsNotCountedStuckBeforeItMoves()
+    {
+        // A ship's: its screw takes many seconds to come up, and it gathers way slowly after that.
+        var ship = Drifting with { Hull = Drifting.Hull! with { Response = 12 } };
+        var (sim, boat) = Crewed(-1200, ship);
+        using var _ = sim;
+        Assert.True(HullDynamics.Gathering(ship, boat.Mass, boat.Watts, 3) > 4 * 2.5f, "it gathers way quickly: nothing to test");
+        sim.Vehicles.DriveTo(boat.Id, boat.Position + Vector3.UnitZ * 2000);
+        float fastest = 0;
+        for (int tick = 0; tick < 40 / sim.World.TickSeconds && boat.Route.Goal is not null; tick++)
+        {
+            sim.Run(1);
+            fastest = MathF.Max(fastest, boat.Speed);
+            Assert.True(boat.Route.Retries == 0, $"counted stuck at {boat.Speed} after {tick * sim.World.TickSeconds} s");
+        }
+
+        Assert.True(fastest > 10, $"only {fastest}");
+    }
+
+    [Fact]
     public void AHullThatKeepsItsWayStopsAtItsGoalNotPastIt()
     {
         var (sim, boat) = Crewed(-1200, Drifting);

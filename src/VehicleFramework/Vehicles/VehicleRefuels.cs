@@ -15,7 +15,8 @@ namespace VehicleFramework.Vehicles;
 /// tank before regular ones as near; the target's own too, so a vehicle's store feeds its other tanks). Tanks with both switches on are filled
 /// only with spare fuel (<see cref="Work.Spare"/>): once no vehicle in range has takes-only room this worker could fill, from fuel items or a
 /// gives-only tank, never from another both-on tank, so fuel never goes round.</para>
-/// <para>A pool has one worker at a time (pouring into it, or fetching or drawing for it, or drawing from it), unless it is shared
+/// <para>A pool has one worker at a time (pouring into it, or fetching or drawing for it, or drawing from it), one per named built-in tank
+/// where its chassis has several (<see cref="VehicleDefinition.BuiltInTanks"/>, <see cref="FuelTanks.Places"/>), unless it is shared
 /// (<see cref="VehicleDefinition.FuelShared"/>, <see cref="VehicleDefinition.FuelCargoShared"/>): then any number at once, each tick's litres
 /// moved worker by worker in a fixed order, so a pool never goes under empty or over its limit. A character with the framework's Refuelling job
 /// (<see cref="Type"/>, <see cref="RefuelJobOrder"/>) does the same by itself for the nearest standing vehicle in the job's range with room it
@@ -36,9 +37,9 @@ internal sealed class VehicleRefuels(VehicleSystem vehicles) : Ai.IJobSource
     /// </summary>
     const string WorkClip = "medic";
     /// <summary>
-    /// Game seconds a litre takes to pour or draw (2 s for the game's 10 l item).
+    /// Game seconds a litre takes to pour or draw (2 s for the game's 40 l item).
     /// </summary>
-    public const float SecondsPerLitre = 0.2f;
+    public const float SecondsPerLitre = 0.05f;
     /// <summary>
     /// The litres a vehicle's tanks of a kind must lack to be refuelled, and hold to be drawn from; and under which they count as full (or a
     /// need as met) once the work started.
@@ -163,10 +164,11 @@ internal sealed class VehicleRefuels(VehicleSystem vehicles) : Ai.IJobSource
 
     /// <summary>
     /// Whether somebody other than <paramref name="character"/> works at <paramref name="pool"/> of <paramref name="v"/> (fills it, fetches or
-    /// draws for it, or draws from it) while it takes one worker at a time.
+    /// draws for it, or draws from it) as many as it takes at once (<see cref="FuelTanks.Places"/>).
     /// </summary>
     bool Claimed(Vehicle v, FuelPool pool, CharacterId character) => !Shared(v.Definition, pool)
-        && _jobs.Exists(j => j.Character != character && (j.Target == v.Id && j.Pool == pool || j.Source == v.Id && j.From == pool));
+        && _jobs.Count(j => j.Character != character && (j.Target == v.Id && j.Pool == pool || j.Source == v.Id && j.From == pool))
+            >= FuelTanks.Places(v.Definition, pool);
 
     /// <summary>
     /// The first fuel item in <paramref name="inventory"/> (its backpack's too), a part-used one first; with <paramref name="used"/> only a

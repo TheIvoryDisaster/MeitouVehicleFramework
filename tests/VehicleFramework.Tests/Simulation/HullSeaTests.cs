@@ -396,6 +396,64 @@ public class HullSeaTests
         Assert.True(boat.RampDown);
     }
 
+    /// <summary>
+    /// A ferry with a deck and a ramp at each side, as a barge loading side-on has.
+    /// </summary>
+    static readonly VehicleDefinition Ferry = TestVehicles.BoatDefinition with
+    {
+        Size = new Vector3(40, 10, 80), Mass = 20_000, Health = 2000, Power = VehiclePower.Engine(200_000), Hull = new WaterHull { Draft = 6 },
+        Deck = new DeckDefinition(new Vector2(-19, -38), new Vector2(19, 38), 5),
+        Ramps =
+        [
+            new RampDefinition(new Vector3(20, 4.5f, 0), 30, 60) { Side = RampSide.Port, Seconds = 1 },
+            new RampDefinition(new Vector3(-20, 4.5f, 0), 30, 60) { Side = RampSide.Starboard, Seconds = 1 },
+        ],
+    };
+
+    static void SideRamp(SimWorld sim, Vehicle boat, bool lower, int ramp)
+    {
+        sim.Send(tick => new RampOrder(boat.Id, lower) { Ramp = ramp, Tick = tick });
+        sim.RunSeconds(2);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void AFerryWithEitherSideRampDownLiesCalmAndItsEdgeIsAMetreUnderTheWater(int ramp)
+    {
+        using var sim = Sea(new Swell(0.05f), Ferry);
+        var boat = sim.Get(sim.Spawn(TestVehicles.Boat));
+        sim.RunSeconds(10);
+
+        SideRamp(sim, boat, lower: true, ramp);
+        Assert.True(boat.Ramps[ramp].Open);
+        Assert.Equal(0, boat.Ramps[1 - ramp].Lowered);
+        sim.RunSeconds(3);
+        Assert.Equal(0, boat.SeaShare);
+
+        var edge = boat.Position + Vector3.Transform(Ferry.Ramps[ramp].Edge(1, boat.Ramps[ramp].Fit), boat.Rotation);
+        Assert.Equal(WorldWater.Height - 10, edge.Y, 2f);
+        Assert.True(MathF.Abs(Vector3.Transform(edge - boat.Position, Quaternion.Conjugate(boat.Rotation)).X) > 40, "the ramp does not go out sideways");
+
+        SideRamp(sim, boat, lower: false, ramp);
+        sim.RunSeconds(3);
+        Assert.Equal(1, boat.SeaShare);
+    }
+
+    [Fact]
+    public void AFerrysSideRampIsNotLoweredOnARoughSea()
+    {
+        using var sim = Sea(new Swell(1), Ferry);
+        var boat = sim.Get(sim.Spawn(TestVehicles.Boat));
+        sim.RunSeconds(10);
+        sim.World.TakeMessages();
+
+        Assert.True(HullSea.TooRough(boat));
+        SideRamp(sim, boat, lower: true, 1);
+        Assert.False(boat.Ramps[1].Down);
+        Assert.Contains(TooRough, sim.World.TakeMessages());
+    }
+
     [Fact]
     public void OnFlatWaterAStandingHullIsHeldAsEver()
     {

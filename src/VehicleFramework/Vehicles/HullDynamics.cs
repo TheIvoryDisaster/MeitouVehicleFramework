@@ -5,22 +5,21 @@ using Meitou.Data.World;
 namespace VehicleFramework.Vehicles;
 
 /// <summary>
-/// The forces on a water vehicle's hull, one physics step at a time, after Kerner's water interaction model (Just Cause 3): its closed hull
-/// (<see cref="HullShape"/>) is clipped at the water's surface each step (the sea's waves at the step's time, <see cref="HullSea.Water"/>), and
-/// on each wet piece act: the water's pressure at its depth at its centre of pressure (it floats, rights itself and is pushed along a wave's
-/// slope); the pressure of the water it moves into, and the pull of the water it leaves, by the square of its speed across it (what damps its
-/// motion, holds it across and lifts a bow driven into a wave); the slam of the water a face crossing the surface strikes, harder the flatter
-/// the face (an impact stops the hull but never throws it back: what the faces' pressure does in a step is bounded by what stops them); and
-/// the waves its bobbing makes (radiation damping, linear: a settled hull stops bobbing). Its way along its length is resisted as the
-/// water resists it on calm water (<see cref="Resistance"/>, which its top speed is worked out with), not by the faces' pressure, which its
-/// way only lifts (a bow raised by its rake, a planing bottom trimmed up). The water moves with the waves (their rate of rising), so the hull is
-/// carried on them, not held back. The water is taken as dense as floats the design mass at the draft (<see cref="HullShape.Density"/>). The
-/// water it moves with it (<see cref="HullInertia.Added"/>) is worked out of its wet part each step.
-/// The screw (<see cref="HullScrew"/>) pushes and brakes at its place by how deep it is in the water (<see cref="Immersed"/>): out of it,
-/// nothing but the air holds a hull. In the water the screw pushes either way at once: a throttle or a brake against the way it goes is the
-/// drive's push against it (on top of the resistance; astern <see cref="WaterHull.Astern"/> of it), so a hull stops under power and goes on the
-/// other way with no coasting first. Its keel holds it across, and its rudder turns it (<see cref="Turn"/>). Aground, only the body's collision
-/// holds it.
+/// The forces on a water vehicle's hull, one physics step at a time. Up and down, roll and pitch after Kerner's water interaction model
+/// (Just Cause 3): its closed hull (<see cref="HullShape"/>) is clipped at the water's surface each step (the sea's waves at the step's time,
+/// <see cref="HullSea.Water"/>), and on each wet piece act: the water's pressure at its depth at its centre of pressure (it floats, rights itself
+/// and is pushed along a wave's slope); the pressure of the water it moves into, and the pull of the water it leaves, by the square of its
+/// speed across it (what damps its heave, roll and pitch and lifts a bow driven into a wave); the slam of the water a face crossing the surface
+/// strikes, harder the flatter the face (an impact stops the hull but never throws it back: what the faces' pressure does in a step is bounded
+/// by what stops them); and the waves its bobbing makes (radiation damping, linear: a settled hull stops bobbing). Its motion in the water's
+/// plane, along, across and its turn, is not the faces': that is one rigid body's under the forces of its screws, rudders, thrusters and the
+/// water's hold, each at its place (<see cref="HullPlane"/>), its way resisted as the water resists it on calm water (<see cref="Resistance"/>,
+/// which its top speed is worked out with). The water moves with the waves (their rate of rising), so the hull is carried on them, not held
+/// back. The water is taken as dense as floats the design mass at the draft (<see cref="HullShape.Density"/>). The water it moves with it
+/// (<see cref="HullInertia.Added"/>) is worked out of its wet part each step. Its screws push and brake by how deep the stern is in the water
+/// (<see cref="Immersed"/>): out of it, nothing but the air holds a hull. In the water a screw pushes either way at once: a throttle or a brake
+/// against the way it goes is the drive's push against it (on top of the resistance; astern <see cref="WaterHull.Astern"/> of it), so a hull
+/// stops under power and goes on the other way with no coasting first. Aground, only the body's collision holds it.
 /// </summary>
 internal static class HullDynamics
 {
@@ -49,10 +48,6 @@ internal static class HullDynamics
     /// </summary>
     const float LeastResponse = 1, MostResponse = 15, PaddleResponse = 0.5f;
     /// <summary>
-    /// A flat side's drag across (its full ½ρ on its lateral area) is a keel's <see cref="WaterHull.SideDrag"/> of this.
-    /// </summary>
-    const float FullSide = 40;
-    /// <summary>
     /// The pressure on a face moving into the water and the pull on one leaving it, as shares of the water's dynamic pressure on its speed across
     /// the face (½ρv²).
     /// </summary>
@@ -67,31 +62,14 @@ internal static class HullDynamics
     /// </summary>
     const float MostSlam = 20;
     /// <summary>
-    /// The speed from which the keel holds the hull at its pivot point in full (units per second; 0.5 m/s).
+    /// The throttle from which the screw's wash turns the hull in full, and the share of that wash going astern (the screw then pulls the water
+    /// off the rudder).
     /// </summary>
-    const float PivotSpeed = 5;
-    /// <summary>
-    /// How fast the turn rate follows the steering (per second).
-    /// </summary>
-    const float TurnResponse = 3;
-    /// <summary>
-    /// How far from its middle the hull's pivot point lies (a share of its length), the throttle from which the screw's wash turns it
-    /// in full, and the share of that wash going astern (the screw then pulls the water off the rudder).
-    /// </summary>
-    const float PivotShare = 0.25f, WashThrottle = 0.04f, AsternWash = 0.35f;
-    /// <summary>
-    /// The rudder's area as a share of the hull's lateral area under the water (its length by its draft), the most it lifts (its lift
-    /// coefficient) and the least lever it turns the hull with, as a share of its length.
-    /// </summary>
-    const float RudderShare = 0.04f, RudderLift = 1.2f, LeastLever = 0.25f;
+    const float WashThrottle = 0.04f, AsternWash = 0.35f;
     /// <summary>
     /// The speed (units per second) above which the hull's way is its motion's direction, not its throttle's.
     /// </summary>
     const float MovingSpeed = 1;
-    /// <summary>
-    /// How fast the keel kills the sideways speed on top of the drag (per second).
-    /// </summary>
-    const float SideHold = 0.5f;
     /// <summary>
     /// The least <see cref="WaterHull.TurnLengths"/> the turn rate is worked out with.
     /// </summary>
@@ -114,6 +92,16 @@ internal static class HullDynamics
     /// second).
     /// </summary>
     const float RunOn = 10, RunOnSpeed = 5;
+    /// <summary>
+    /// A hull coming to rest on the still water (<see cref="Settle"/>): how much harder than critically its heave, roll and pitch are damped
+    /// then, and the most it may still rise or sink (units a second) and roll or pitch (radians a second) to count as lying still on it
+    /// (<see cref="Still"/>): a few millimetres and a few hundredths of a degree off where it floats.
+    /// </summary>
+    const float SettleDamping = 0.5f, SettleRise = 0.1f, SettleRoll = 0.002f;
+    /// <summary>
+    /// How far off the middle line two screws must be (a share of the beam) to turn the hull one ahead and one astern.
+    /// </summary>
+    const float ApartShare = 0.1f;
 
     [ThreadStatic] static Vector3[]? t_points;
     [ThreadStatic] static float[]? t_depths, t_rates;
@@ -121,8 +109,8 @@ internal static class HullDynamics
 
     /// <summary>
     /// One step of <paramref name="dt"/> seconds in <paramref name="water"/>: the water's forces on the hull's wet part (its buoyancy
-    /// <paramref name="afloat"/> of it: a wreck's hull fills); then, with any of it under the water, the drive and the brake by the screw's
-    /// immersion (<see cref="Vehicle.Immersion"/>), the resistance, the keel and the turn.
+    /// <paramref name="afloat"/> of it: a wreck's hull fills); then, with any of it under the water, its motion in the water's plane by its
+    /// screws' immersion (<see cref="Vehicle.Immersion"/>), its rudders, thrusters and the water's hold (<see cref="HullPlane"/>).
     /// </summary>
     public static void Step(Vehicle v, VehiclePhysics physics, DriveInput input, float watts, float dt, float afloat = 1, HullSea.Water water = default)
     {
@@ -145,11 +133,15 @@ internal static class HullDynamics
         }
 
         var forward = Vector3.Transform(Vector3.UnitZ, pose.Orientation);
-        var across = Vector3.Transform(Vector3.UnitX, pose.Orientation);
-        var up = Vector3.Transform(Vector3.UnitY, pose.Orientation);
+        // What moves the hull along its length, across in the water's plane and turns it about the up is the plane's (HullPlane), not the
+        // faces'. Its way is taken along its own length, as tilted: a hull pitched on its way drives its bottom into the water, which lifts it
+        // (taken level, a planing skiff no longer hopped off a crest).
+        var beside = Vector3.Normalize(new Vector3(forward.Z, 0, -forward.X) + new Vector3(1e-6f, 0, 0));
         var velocity = body.Velocity.Linear;
         var spin = body.Velocity.Angular;
-        float along = Vector3.Dot(velocity, forward), yaw = Vector3.Dot(spin, up);
+        float along = Vector3.Dot(velocity, forward);
+        var plane = forward * along + beside * Vector3.Dot(velocity, beside);
+        var turning = new Vector3(0, spin.Y, 0);
         float density = shape.Density, mass = v.Mass;
         float area = 0;
         foreach (var f in wet) area += f.Area.Length();
@@ -159,7 +151,6 @@ internal static class HullDynamics
         float stops = 2 * mass / (dt * shape.Surface);
         float radiation = Radiation * density * MathF.Sqrt(VehiclePhysics.Gravity * MathF.Max(hull.Draft, MinDraft));
         var forces = new Forces();
-        var middle = Vector3.Zero;
         float buoyancy = 0, depth = 0;
         var (low, high) = (new Vector3(float.MaxValue), new Vector3(float.MinValue));
         foreach (var f in wet)
@@ -171,15 +162,14 @@ internal static class HullDynamics
             var normal = vector / size;
             var centre = f.Middle;
             var r = centre - pose.Position;
-            middle += centre * size;
 
             // The water's pressure at its depth, at its centre of pressure.
             var lift = -density * VehiclePhysics.Gravity * f.Depth * afloat * vector;
             buoyancy += lift.Y;
             forces.Add(lift, f.Pressure - pose.Position);
 
-            // Its motion across the water, the water rising with the waves, less the hull's way along its length and its turn.
-            var moving = velocity + Vector3.Cross(spin, r) - new Vector3(0, f.Rate, 0) - forward * along - Vector3.Cross(up * yaw, r);
+            // Its motion across the water, the water rising with the waves, less the hull's motion in the water's plane.
+            var moving = velocity + Vector3.Cross(spin, r) - new Vector3(0, f.Rate, 0) - plane - Vector3.Cross(turning, r);
             float into = Vector3.Dot(moving, normal);
             float dynamic = density * into * into / 2;
             float pressure = into > 0 ? PressureDrag * dynamic + (f.Crossing ? Slam(normal) * dynamic : 0) : -SuctionDrag * dynamic;
@@ -195,39 +185,47 @@ internal static class HullDynamics
             depth = MathF.Max(depth, MathF.Max(f.DepthA, MathF.Max(f.DepthB, f.DepthC)));
         }
 
-        middle /= area;
         float share = MathF.Min(1, area / MathF.Max(shape.WetArea, LeastArea));
         var inertia = body.LocalInertia.InverseInertiaTensor;
         v.Added = HullInertia.Added(high.Z - low.Z, high.X - low.X, depth, buoyancy / VehiclePhysics.Gravity, density, inertia.ZZ > 0 ? 1 / inertia.ZZ : 0);
-
-        // The keel holds the hull at its pivot point, a quarter of its length toward the end it moves to, not at its middle: turning,
-        // the other end swings out, as a ship's stern does.
-        float way = MathF.Abs(along) > MovingSpeed ? MathF.Sign(along) : MathF.Sign(input.Throttle);
-        var pivot = forward * (PivotShare * d.Size.Z * Math.Clamp(MathF.Abs(along) / PivotSpeed, MathF.Abs(input.Throttle), 1) * way);
-        float side = Vector3.Dot(velocity + Vector3.Cross(spin, pivot), across);
-        float screwing = Follow(v, d, input, along, dt);
-        float push = Drive(d, hull, screwing, along, watts) * v.Immersion;
-
-        // The driver's brake beyond the screw: the least the definition gives (all of it with the engine stopped), never past a stop.
-        if (input.Brake > 0 && MathF.Abs(along) > 0 && !(v.Adrift > 0))
-        {
-            float against = MathF.Max(0, -push * MathF.Sign(along)), least = input.Brake * d.Braking * mass * v.Immersion;
-            if (least > against) push -= MathF.Sign(along) * MathF.Min(least - against, MathF.Abs(along) / dt * HullInertia.Along(mass));
-        }
-
-        var screw = Vector3.Transform(HullScrew.Position(d) - d.CentreOfMass, pose.Orientation);
-        forces.Add(forward * push, screw);
-        // On the hull's middle plane: at the heeled wet centroid it yawed the hull into its heel, and a fast hull wove ever wider.
-        var drag = middle - pose.Position;
-        // Resisted in full while half its wetted surface is in: a planing hull runs on a part of it, which its resistance law already counts.
-        forces.Add(-forward * (Resistance(d, MathF.Abs(along), mass) * MathF.Sign(along) * MathF.Min(1, 2 * share)), drag - across * Vector3.Dot(drag, across));
-        float keel = hull.SideDrag / FullSide * Water * d.Size.Z * hull.Draft / 2;
-        forces.Add(across * ((-keel * side * MathF.Abs(side) - side * mass * SideHold) * share), pivot);
-
         if (v.Anchor is { } anchor) forces.Add(Held(anchor, pose.Position, velocity, mass), Vector3.Zero);
 
         HullInertia.Apply(body, forces.Force, forces.Torque, v.Added, dt, carried);
-        Turn(v, body, d, hull, input with { Throttle = screwing }, push, dt);
+        HullPlane.Step(v, body, d, hull, input, watts, share, dt, v.Anchor is not null || v.Adrift > 0);
+        if (v.Anchor is not null) Settle(v, body, Draft(d, hull, mass), dt);
+    }
+
+    /// <summary>
+    /// A hull nothing drives (<see cref="Moor"/>) comes to rest on the still water as its share of the waves goes (<see cref="Vehicle.SeaShare"/>):
+    /// its heave, roll and pitch are damped critically for its draft's period (√(g/T), a box's), so its buoyancy brings it to its draft, level,
+    /// without bobbing, eased as a kneeling vehicle is lowered on its springs; only then it is held (<see cref="Still"/>). Held at the moment
+    /// it stood still, a hull in a trough stayed there, a metre deep, and one shoved across froze in its roll. Its turn about its up is the
+    /// plane's (<see cref="HullPlane"/>).
+    /// </summary>
+    static void Settle(Vehicle v, BodyReference body, float draft, float dt)
+    {
+        float calm = 1 - v.SeaShare;
+        if (!(calm > 0)) return;
+
+        float rate = calm * SettleDamping * 2 * MathF.Sqrt(VehiclePhysics.Gravity / MathF.Max(draft, MinDraft)), keep = 1 / (1 + rate * dt);
+        var up = Vector3.Transform(Vector3.UnitY, body.Pose.Orientation);
+        var spin = body.Velocity.Angular;
+        float yaw = Vector3.Dot(spin, up);
+        body.Velocity.Angular = up * yaw + (spin - up * yaw) * keep;
+        // Its rise as the scene will have it, after gravity's step: damped before it, the hull settled deeper than it floats.
+        float fall = VehiclePhysics.Gravity * dt;
+        body.Velocity.Linear.Y = (body.Velocity.Linear.Y - fall) * keep + fall;
+    }
+
+    /// <summary>
+    /// Whether hull <paramref name="v"/> moving at <paramref name="velocity"/> lies still on the water: neither rising nor sinking, rolling nor
+    /// pitching more than a settled hull does (<see cref="SettleRise"/>, <see cref="SettleRoll"/>). What it must be before it is held.
+    /// </summary>
+    internal static bool Still(Vehicle v, BodyVelocity velocity)
+    {
+        var up = Vector3.Transform(Vector3.UnitY, v.Rotation);
+        var spin = velocity.Angular;
+        return MathF.Abs(velocity.Linear.Y) < SettleRise && (spin - up * Vector3.Dot(spin, up)).Length() < SettleRoll;
     }
 
     /// <summary>
@@ -354,29 +352,129 @@ internal static class HullDynamics
     }
 
     /// <summary>
-    /// The screw's share of its full push now (<see cref="Vehicle.ScrewShare"/>, signed: ahead or astern), moved for one step toward what its
-    /// driver asks (<see cref="Asked"/>) at its response's rate (<see cref="ResponseOf"/>): to go the other way it first comes back to idle,
-    /// where its gear is shifted. With the engine stopped it runs down to idle.
+    /// Moves screw <paramref name="i"/> of hull <paramref name="v"/> (0: its main one, <see cref="Vehicle.ScrewShare"/>; the others
+    /// <see cref="Vehicle.MoreScrewShares"/>) for one step toward <paramref name="asked"/> at its response's rate (<see cref="ResponseOf"/>):
+    /// to go the other way it first comes back to idle, where its gear is shifted. With the engine stopped it runs down to idle. Its share
+    /// now, signed: ahead or astern.
     /// </summary>
-    static float Follow(Vehicle v, VehicleDefinition d, DriveInput input, float along, float dt)
+    internal static float Follow(Vehicle v, VehicleDefinition d, int i, float asked, float dt)
     {
-        float asked = v.EngineRuns || d.Power.Source == PowerSource.Manual ? Asked(input, along, v.Anchor is not null || v.Adrift > 0) : 0;
-        float now = v.ScrewShare, step = dt / ResponseOf(d);
+        if (!(v.EngineRuns || d.Power.Source == PowerSource.Manual)) asked = 0;
+        float now = i == 0 ? v.ScrewShare : v.MoreScrewShares[i - 1], step = dt / ResponseOf(d);
         float toward = now * asked < 0 ? 0 : asked;
         now = now < toward ? MathF.Min(toward, now + step) : MathF.Max(toward, now - step);
-        return v.ScrewShare = now;
+        if (i == 0) v.ScrewShare = now;
+        else v.MoreScrewShares[i - 1] = now;
+        return now;
     }
 
     /// <summary>
-    /// What a driver's <paramref name="input"/> asks of the screw on a hull going <paramref name="along"/>: its throttle, else its brake as the
-    /// screw turned against its way. A hull that is <paramref name="moored"/> (<see cref="Moor"/>, or running on to its place) leaves that to its hold and its least
-    /// brake, and idles its screw: braked by it against every surge of the waves, a parked hull's engine worked to and fro with them.
+    /// What a driver's <paramref name="input"/> asks of the screws of hull <paramref name="v"/> going <paramref name="along"/>: its throttle,
+    /// else its brake as the screws turned against its way. A hull that is <paramref name="moored"/> (<see cref="Moor"/>, or running on to its
+    /// place) leaves that to its hold and its least brake, and idles its screws: braked by them against every surge of the waves, a parked
+    /// hull's engine worked to and fro with them.
     /// </summary>
-    static float Asked(DriveInput input, float along, bool moored)
+    internal static float Asked(Vehicle v, VehicleDefinition d, DriveInput input, float along, bool moored)
     {
         if (input.Throttle != 0) return Math.Clamp(input.Throttle, -1, 1);
 
         return input.Brake > 0 && !moored && MathF.Abs(along) > MovingSpeed ? -MathF.Sign(along) * MathF.Min(1, input.Brake) : 0;
+    }
+
+    /// <summary>
+    /// The push of screw <paramref name="i"/> of <paramref name="d"/> at <paramref name="share"/> of it (<see cref="HullScrew"/>; astern
+    /// <see cref="WaterHull.Astern"/> of it), whichever way the hull goes <paramref name="along"/> (against its way, its push from rest), a force
+    /// in the world's units along the hull. Nothing holds it to the top speed: the water does. Paddlers keep the pace given them (a paddled hull's
+    /// <see cref="VehicleDefinition.TopSpeed"/>, and <see cref="TopSpeeds.Astern"/> astern).
+    /// </summary>
+    internal static float Drive(VehicleDefinition d, WaterHull hull, int i, float share, float along, float watts)
+    {
+        if (share == 0) return 0;
+        float scale = share * (share < 0 ? hull.Astern : 1);
+        if (along * share < 0) return scale * HullScrew.Thrust(d, i, watts, 0);
+        if (d.Power.Source == PowerSource.Manual && MathF.Abs(along) > (share < 0 ? TopSpeeds.Astern(d) : d.TopSpeed)) return 0;
+
+        return scale * HullScrew.Thrust(d, i, watts, MathF.Abs(along));
+    }
+
+    /// <summary>
+    /// Whether <paramref name="d"/> has screws off its middle line on both sides (<see cref="ApartShare"/> of its beam): its helmsman turns it
+    /// with one ahead and one astern.
+    /// </summary>
+    internal static bool ScrewsApart(VehicleDefinition d)
+    {
+        bool left = false, right = false;
+        float apart = ApartShare * d.Size.X;
+        for (int i = 0; i < HullScrew.Count(d); i++)
+        {
+            float x = HullScrew.Of(d, i).Position.X - d.CentreOfMass.X;
+            (left, right) = (left || x < -apart, right || x > apart);
+        }
+
+        return left && right && d.Power.Source != PowerSource.Manual;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="d"/> goes sideways (side thrusters fitted).
+    /// </summary>
+    internal static bool Strafes(VehicleDefinition d) => d.Medium == VehicleMedium.Water && HullThrust.Fitted(d);
+
+    /// <summary>
+    /// The steady sideways speed (units a second) of a hull of <paramref name="d"/> weighing <paramref name="mass"/> kilograms on calm water
+    /// with its thrusters full across, its heading held (0: it does not go sideways).
+    /// </summary>
+    internal static float StrafeSpeed(VehicleDefinition d, float mass) => Strafes(d) ? HullPlane.Strafe(d, mass) : 0;
+
+    /// <summary>
+    /// Whether <paramref name="d"/> turns lying still with no way on: by its thrusters, or its screws apart.
+    /// </summary>
+    internal static bool TurnsOnSpot(VehicleDefinition d) => d.Medium == VehicleMedium.Water && (HullThrust.Fitted(d) || ScrewsApart(d));
+
+    /// <summary>
+    /// The steady turn (radians a second) of a hull of <paramref name="d"/> weighing <paramref name="mass"/> kilograms on
+    /// <paramref name="watts"/> lying still (0: it does not turn so), no faster than its helmsman asks.
+    /// </summary>
+    internal static float SpotTurn(VehicleDefinition d, float mass, float watts)
+    {
+        if (!TurnsOnSpot(d)) return 0;
+        var hull = d.Hull ?? new WaterHull();
+        return MathF.Min(hull.TurnRate * hull.Wash, HullPlane.Spot(d, mass, watts));
+    }
+
+    /// <summary>
+    /// The screws' share of their full push now, signed by the way they push the hull on the whole (1: full ahead, -1: full astern;
+    /// <see cref="Vehicle.ScrewShare"/>, following its driver at its response's rate): their mean. What its sound goes by.
+    /// </summary>
+    public static float Screw(Vehicle v)
+    {
+        float sum = v.ScrewShare;
+        foreach (var share in v.MoreScrewShares) sum += share;
+        return sum / (1 + v.MoreScrewShares.Length);
+    }
+
+    /// <summary>
+    /// How hard the screws work now, ahead or astern (0 to 1): their shares' mean size. What its engine burns by.
+    /// </summary>
+    public static float Work(Vehicle v)
+    {
+        float sum = MathF.Abs(v.ScrewShare);
+        foreach (var share in v.MoreScrewShares) sum += MathF.Abs(share);
+        return sum / (1 + v.MoreScrewShares.Length);
+    }
+
+    /// <summary>
+    /// The turn rate (radians a second, unsigned) a hull of <paramref name="d"/> is described with going <paramref name="along"/> on
+    /// <paramref name="throttle"/>: its way through the water turns it on an arc <see cref="WaterHull.TurnLengths"/> of its lengths wide, the
+    /// screw's wash on its rudder by <see cref="WaterHull.Wash"/> of its <see cref="WaterHull.TurnRate"/> (a third of that astern), and as much
+    /// lying still where it turns on the spot (<see cref="TurnsOnSpot"/>), whichever is more, and never faster than its turn rate. What its
+    /// helmsman asks of the rudder, not what the rudder makes (<see cref="SteadyTurn"/>).
+    /// </summary>
+    internal static float Described(VehicleDefinition d, WaterHull hull, float along, float throttle)
+    {
+        float flow = MathF.Min(hull.TurnRate, MathF.Abs(along) / (MathF.Max(hull.TurnLengths, MinTurnLengths) * d.Size.Z));
+        float wash = hull.TurnRate * hull.Wash * MathF.Min(1, MathF.Abs(throttle) / WashThrottle) * (throttle < 0 ? AsternWash : 1);
+        float spot = TurnsOnSpot(d) ? hull.TurnRate * hull.Wash : 0;
+        return MathF.Max(flow, MathF.Max(wash, spot));
     }
 
     /// <summary>
@@ -389,21 +487,6 @@ internal static class HullDynamics
         if (d.Power.Source == PowerSource.Manual) return PaddleResponse;
 
         return Math.Clamp(MathF.Sqrt(d.DesignMass / 1000), LeastResponse, MostResponse);
-    }
-
-    /// <summary>
-    /// The drive: the screw's push at <paramref name="share"/> of it (<see cref="HullScrew"/>; astern <see cref="WaterHull.Astern"/> of it),
-    /// whichever way the hull goes (against its way, its push from rest). Nothing holds it to the top speed: the water does. Paddlers keep the
-    /// pace given them (a paddled hull's <see cref="VehicleDefinition.TopSpeed"/>, and <see cref="TopSpeeds.Astern"/> astern).
-    /// </summary>
-    static float Drive(VehicleDefinition d, WaterHull hull, float share, float along, float watts)
-    {
-        if (share == 0) return 0;
-        float scale = share * (share < 0 ? hull.Astern : 1);
-        if (along * share < 0) return scale * HullScrew.Thrust(d, watts, 0);
-        if (d.Power.Source == PowerSource.Manual && MathF.Abs(along) > (share < 0 ? TopSpeeds.Astern(d) : d.TopSpeed)) return 0;
-
-        return scale * HullScrew.Thrust(d, watts, MathF.Abs(along));
     }
 
     /// <summary>
@@ -430,9 +513,9 @@ internal static class HullDynamics
 
     /// <summary>
     /// The least deceleration (units per second squared) a hull of <paramref name="mass"/> kilograms on <paramref name="watts"/> stops
-    /// from any speed up to its top speed going <paramref name="way"/> (1 ahead, -1 astern) with its brake full on: its screw's push from rest
+    /// from any speed up to its top speed going <paramref name="way"/> (1 ahead, -1 astern) with its brake full on: its screws' push from rest
     /// against that way, with the water it moves along with it, the least at the end of the stop where the resistance is gone; no less than its
-    /// <see cref="VehicleDefinition.Braking"/>. Its screw comes to it only after <see cref="StopLag"/>. What the drivers plan its stops by.
+    /// <see cref="VehicleDefinition.Braking"/>. Its screws come to it only after <see cref="StopLag"/>. What the drivers plan its stops by.
     /// </summary>
     public static float Stopping(VehicleDefinition d, float mass, float watts, float way)
     {
@@ -449,6 +532,28 @@ internal static class HullDynamics
     public static float StopLag(VehicleDefinition d) => 1.5f * ResponseOf(d);
 
     /// <summary>
+    /// How far (units) a hull of <paramref name="d"/> weighing <paramref name="mass"/> kilograms on <paramref name="watts"/> going
+    /// <paramref name="speed"/> ahead goes on with its screws put full astern: on at its speed while they come round (<see cref="StopLag"/>),
+    /// then at its least deceleration (<see cref="Stopping"/>); its resistance shortens it.
+    /// </summary>
+    internal static float StopDistance(VehicleDefinition d, float mass, float watts, float speed)
+    {
+        float a = Stopping(d, mass, watts, 1);
+        return MathF.Abs(speed) * StopLag(d) + speed * speed / (2 * MathF.Max(a, 1e-3f));
+    }
+
+    /// <summary>
+    /// The seconds a hull of <paramref name="d"/> weighing <paramref name="mass"/> kilograms on <paramref name="watts"/> takes from rest to
+    /// <paramref name="speed"/> (units per second) at full throttle, at most: its screws coming up to full, then their push from rest against the
+    /// water it moves along with it. What its driver waits before it counts it stuck.
+    /// </summary>
+    public static float Gathering(VehicleDefinition d, float mass, float watts, float speed)
+    {
+        float push = watts > 0 && mass > 0 ? HullScrew.Thrust(d, watts, 0) / HullInertia.Along(mass) : 0;
+        return ResponseOf(d) + (push > 0 ? speed / push : 0);
+    }
+
+    /// <summary>
     /// How much of a screw under a stern <paramref name="depth"/> units deep in the water pushes, for a hull of <paramref name="draft"/>: all of it
     /// from <see cref="ScrewShare"/> of the draft down, none out of the water, in a straight line between.
     /// </summary>
@@ -460,41 +565,26 @@ internal static class HullDynamics
     internal static float Draft(VehicleDefinition d, WaterHull hull, float mass) => MathF.Max(hull.Draft * mass / MathF.Max(d.DesignMass, 1), MinDraft);
 
     /// <summary>
-    /// The screw's share of its full push now, signed by the way it pushes the hull (1: full ahead, -1: full astern;
-    /// <see cref="Vehicle.ScrewShare"/>, following its driver at its response's rate). What its engine's work and sound go by.
+    /// The steady turn rate (radians a second) of a hull of <paramref name="d"/> weighing <paramref name="mass"/> kilograms going
+    /// <paramref name="speed"/> (units a second) with its helm hard over and its screws holding that speed, no faster than its helmsman asks
+    /// (<see cref="Described"/>): its rudders against the water's hold on its sway and turn (<see cref="HullPlane"/>). What its arcs are planned
+    /// with.
     /// </summary>
-    public static float Screw(Vehicle v) => v.ScrewShare;
+    public static float SteadyTurn(VehicleDefinition d, float mass, float speed) => HullPlane.Turning(d, mass, speed).Rate;
 
     /// <summary>
-    /// The rudder turns the hull by the water that passes it: the hull's own way through the water (the turn rate that keeps its arc's radius
-    /// at <see cref="WaterHull.TurnLengths"/> body lengths, no more than its turn rate), or the screw's wash on it while the engine pushes
-    /// (<see cref="WaterHull.Wash"/> of its turn rate from <see cref="WashThrottle"/> on, a third of that astern), whichever is more: a ship
-    /// turns short with a kick of the engine, slowly, and not at all lying still with it idle. Positive steering swings the nose toward the
-    /// hull's +x going ahead and the other way going astern. The turn rate asked is followed at <see cref="TurnResponse"/>, but no faster
-    /// than the rudder's moment turns the hull with the water it moves (its lift on the water passing it, the way and the screw's wash, at its
-    /// lever from the centre of mass): a ship takes seconds to start and stop a turn, a boat swings at once. The spin about the other axes is kept.
+    /// The radius (units) of the steady turn of a hull of <paramref name="d"/> weighing <paramref name="mass"/> kilograms going
+    /// <paramref name="speed"/> (<see cref="SteadyTurn"/>; infinite: it does not turn).
     /// </summary>
-    static void Turn(Vehicle v, BodyReference body, VehicleDefinition d, WaterHull hull, DriveInput input, float push, float dt)
-    {
-        var up = Vector3.Transform(Vector3.UnitY, body.Pose.Orientation);
-        var forward = Vector3.Transform(Vector3.UnitZ, body.Pose.Orientation);
-        float along = Vector3.Dot(body.Velocity.Linear, forward);
-        float way = MathF.Abs(along) > MovingSpeed ? MathF.Sign(along) : MathF.Sign(input.Throttle);
-        var spin = body.Velocity.Angular;
-        float now = Vector3.Dot(spin, up);
-        float flow = MathF.Min(hull.TurnRate, MathF.Abs(along) / (MathF.Max(hull.TurnLengths, MinTurnLengths) * d.Size.Z));
-        float wash = hull.TurnRate * hull.Wash * MathF.Min(1, MathF.Abs(input.Throttle) / WashThrottle) * (input.Throttle < 0 ? AsternWash : 1);
-        float wanted = Math.Clamp(input.Steer, -1, 1) * way * MathF.Max(flow, wash);
-        float change = (wanted - now) * MathF.Min(1, TurnResponse * dt);
+    internal static float TurnRadius(VehicleDefinition d, float mass, float speed) =>
+        SteadyTurn(d, mass, speed) is var rate && rate > 0 ? speed / rate : float.PositiveInfinity;
 
-        float swept = HullScrew.Wash(d, MathF.Max(push, 0), MathF.Abs(along)) / 10;
-        float rudder = RudderShare * d.Size.Z * hull.Draft / 100, lever = MathF.Max(MathF.Abs(HullScrew.Position(d).Z - d.CentreOfMass.Z), LeastLever * d.Size.Z) / 10;
-        float moment = 1000 * Water * rudder * RudderLift * swept * swept / 2 * lever * 100;
-        float inverse = body.LocalInertia.InverseInertiaTensor.YY;
-        float turning = inverse > 0 ? 1 / inverse + v.Added.Angular.Y : 0;
-        if (turning > 0) change = Math.Clamp(change, -moment / turning * dt, moment / turning * dt);
-        body.Velocity.Angular = spin + up * change;
-    }
+    /// <summary>
+    /// The seconds a hull of <paramref name="d"/> weighing <paramref name="mass"/> kilograms going <paramref name="speed"/> (units a second:
+    /// what it makes, <see cref="Attainable"/>) takes to come round a half turn with its helm hard over, from a straight run (its turn
+    /// growing to its steady one, <see cref="SteadyTurn"/>). What its driver waits before it counts an order astern as getting nowhere.
+    /// </summary>
+    public static float HalfTurn(VehicleDefinition d, float mass, float speed) => HullPlane.Turning(d, mass, speed).Half;
 
     /// <summary>
     /// The speed the hull makes at full throttle on <paramref name="watts"/> weighing <paramref name="mass"/> kilograms (units per second): where

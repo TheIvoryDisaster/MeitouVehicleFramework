@@ -171,6 +171,8 @@ internal sealed class VehiclePaths(IWalkability walkability, Ragdolls.IRagdollEn
 
         if (v.Definition.Medium == VehicleMedium.Water)
         {
+            // Sliding or backing to a point close by: straight there (VehicleDriver.Manoeuvre).
+            if (VehicleDriver.Helmed(v, goal, TerrainAt) is Helm.Strafe or Helm.Astern) return;
             if (route.Trailing || route.Request != 0 || route.Path.Count > 0 && !(route.Stale && route.SinceAsk >= AskGap)) return;
 
             (route.Asked, route.SinceAsk) = (goal, 0);
@@ -485,6 +487,8 @@ internal sealed class VehiclePaths(IWalkability walkability, Ragdolls.IRagdollEn
 
     static void Fail(Vehicle v, RouteFailure why)
     {
+        if (why == RouteFailure.NoWay && VehicleDeckRoutes.Closer(v)) return;
+
         v.Route.Set(null);
         v.Route.Failure = why;
     }
@@ -587,10 +591,9 @@ internal sealed class VehiclePaths(IWalkability walkability, Ragdolls.IRagdollEn
     {
         var d = v.Definition;
         float draught = Draught(v);
-        // The radius it turns on at its own speed: its way through the water over its turn rate there (HullDynamics.Turn).
-        var hull = d.Hull ?? new WaterHull();
+        // The radius it turns on at its own speed: its way through the water over the turn it holds there (HullDynamics.SteadyTurn).
         float speed = v.Attainable > 0 ? v.Attainable : d.TopSpeed;
-        float rate = MathF.Min(hull.TurnRate, speed / (MathF.Max(hull.TurnLengths, 0.1f) * d.Size.Z));
+        float rate = HullDynamics.SteadyTurn(d, v.Mass, speed);
         return new WaterPaths.Hold(draught * (1 + DraftShare) + HullMargin, d.Size.X * (0.5f + BeamShare) + BeamMargin, d.Size.Y - draught, EasyTurn * speed / MathF.Max(rate, 0.01f));
     }
 

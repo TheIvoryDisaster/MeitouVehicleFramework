@@ -29,11 +29,12 @@ public sealed class VehicleFrameworkMod : IMod, IModDataPhase
     public IReadOnlyDictionary<string, ComponentDefinition> Components => _components;
 
     /// <summary>
-    /// The game's own fuel item (its ITEM record "Fuel"), the litres it holds and its charges, one a litre (<see cref="EditData"/>): registered
-    /// as fuel from the start.
+    /// The game's own fuel item (its ITEM record "Fuel"), the litres it holds and its charges, 4 l each (<see cref="EditData"/>): registered
+    /// as fuel from the start. 40 l a unit: the game's fuel generators burn a unit in some 220 game minutes at full load, which makes its small
+    /// generator (40 of its power) burn what a real 40 kW generator set does, about 11 l an hour.
     /// </summary>
     public const string GameFuel = "1514-gamedata.base";
-    public const float GameFuelLitres = 10, GameFuelCharges = 10;
+    public const float GameFuelLitres = 40, GameFuelCharges = 10;
 
     /// <summary>
     /// The record field of an item's charges.

@@ -20,7 +20,7 @@ public class TransportTankTests
 {
     const string Tanker = "test-tanker", Lorry = "test-cargo-lorry", Barge = "test-barge", Bowser = "test-bowser", Thirsty = "test-thirsty",
         Small = "test-small-lorry", Feeder = "test-feeder";
-    const float Cargo = 200, Can = VehicleFrameworkMod.GameFuelLitres;
+    const float Can = VehicleFrameworkMod.GameFuelLitres, Cargo = 20 * Can, SmallCargo = 5 * Can;
 
     /// <summary>
     /// A rack carrying fuel cargo with both switches on that workers work at together (a fuel truck's), one carrying it with the usual switches,
@@ -29,7 +29,7 @@ public class TransportTankTests
     static readonly ComponentDefinition TankerRack = TestVehicles.Rack with { Id = "test-tanker-rack", FuelCargo = Cargo, FuelGives = true, FuelShared = true };
     static readonly ComponentDefinition CargoRack = TestVehicles.Rack with { Id = "test-cargo-rack", FuelCargo = Cargo };
     static readonly ComponentDefinition BowserRack = TestVehicles.Rack with { Id = "test-bowser-rack", FuelCargo = Cargo, FuelGives = true, FuelTakes = false };
-    static readonly ComponentDefinition SmallCargoRack = TestVehicles.Rack with { Id = "test-small-cargo-rack", FuelCargo = 50 };
+    static readonly ComponentDefinition SmallCargoRack = TestVehicles.Rack with { Id = "test-small-cargo-rack", FuelCargo = SmallCargo };
     static readonly ComponentDefinition DrawnTank = FuelTests.Tank with { Id = "test-drawn-tank", FuelGives = true };
     static readonly ComponentDefinition FeederTank = FuelTests.Tank with { Id = "test-feeder-tank", FuelGives = true, FuelTakes = false };
 
@@ -41,7 +41,7 @@ public class TransportTankTests
     static readonly VehicleDefinition[] Definitions =
     [
         Racked(Tanker, TankerRack), Racked(Lorry, CargoRack), Racked(Bowser, BowserRack), Racked(Barge, DrawnTank), Racked(Small, SmallCargoRack),
-        Racked(Feeder, FeederTank), FuelTests.FuelCarDefinition with { Id = Thirsty, FuelCapacity = 500 },
+        Racked(Feeder, FeederTank), FuelTests.FuelCarDefinition with { Id = Thirsty, FuelCapacity = 50 * Can },
     ];
 
     static SimWorld World(byte[]? save = null) => new(
@@ -321,11 +321,11 @@ public class TransportTankTests
         Assert.Equal(0, tanker.FuelCargo);
         Assert.Equal(150, FuelTanks.Litres(rack, Cargo), 0.01f);
         sim.Fit(tanker.Id, TestVehicles.RackSlot, SmallCargoRack);
-        Assert.Equal(50, tanker.FuelCargo);
+        Assert.Equal(SmallCargo, tanker.FuelCargo);
         Set(sim, small.Id, 10, cargo: true);
         var smallRack = sim.Swap(small.Id, TestVehicles.RackSlot, rack)!;
         Assert.Equal(150, small.FuelCargo, 0.01f);
-        Assert.Equal(10, FuelTanks.Litres(smallRack, 50), 0.01f);
+        Assert.Equal(10, FuelTanks.Litres(smallRack, SmallCargo), 0.01f);
 
         var other = sim.Get(sim.Spawn(Lorry, 600, 0));
         Set(sim, other.Id, 150, cargo: true);
@@ -491,7 +491,7 @@ public class TransportTankTests
     {
         using var sim = World();
         var tanker = sim.Get(sim.Spawn(Tanker));
-        Set(sim, tanker.Id, Cargo - 10, cargo: true);
+        Set(sim, tanker.Id, Cargo - Can, cargo: true);
         var worker = sim.AddCharacter(-tanker.Definition.Size.X, 0, player: true);
         var own = RefuelTests.Carried(sim, worker);
         RefuelTests.Give(sim, own, 3, share: 0.5f);
@@ -500,7 +500,7 @@ public class TransportTankTests
         Work(sim);
 
         Assert.Equal(Cargo, tanker.FuelCargo, 0.01f);
-        Assert.Equal(15, RefuelTests.Litres(own), 0.01f);
+        Assert.Equal(1.5f * Can, RefuelTests.Litres(own), 0.01f);
         Assert.Equal(2, RefuelTests.Cans(own));
     }
 
@@ -630,7 +630,7 @@ public class TransportTankTests
         Refuel(sim, barge, worker);
         Work(sim);
         Assert.Equal(FuelTests.Full, barge.Fuel, 0.01f);
-        Assert.Equal(Cargo - 30 - FuelTests.RackTank, bowser.FuelCargo, 0.01f);
+        Assert.Equal(Cargo - (FuelTests.Full - 30) - FuelTests.RackTank, bowser.FuelCargo, 0.01f);
         Assert.Null(Pick(sim, worker));
 
         (Vehicle, FuelPool, bool, VehicleId) Picked() => Pick(sim, worker) is { } w ? (w.Target, w.Pool, w.Spare, w.Source) : throw new InvalidOperationException("nothing picked");

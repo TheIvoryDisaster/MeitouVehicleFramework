@@ -31,7 +31,7 @@ internal static class VehicleCargo
     {
         if (v.Definition is not { Deck: { } deck, Ramp: not null }) return;
 
-        bool closed = !(v.RampDown && v.RampLowered >= 1);
+        bool closed = !v.DeckOpen;
         if (closed && !v.DeckClosed || world.Tick % LookTicks == 0) Load(world, v, deck);
         if (closed == v.DeckClosed) return;
 

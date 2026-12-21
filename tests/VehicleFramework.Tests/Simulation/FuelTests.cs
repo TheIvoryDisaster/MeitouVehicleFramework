@@ -12,7 +12,8 @@ namespace VehicleFramework.Tests.Simulation;
 public class FuelTests
 {
     public const string FuelCar = "test-fuel-car", FuelHeli = "test-fuel-heli";
-    public const float Burn = 12, ChassisTank = 20, RackTank = 40, Full = ChassisTank + RackTank;
+    // The tanks hold two and four of the game's fuel items.
+    public const float Burn = 12, ChassisTank = 2 * VehicleFrameworkMod.GameFuelLitres, RackTank = 4 * VehicleFrameworkMod.GameFuelLitres, Full = ChassisTank + RackTank;
 
     public static readonly ComponentDefinition Thirsty = TestVehicles.WeakEngine with { Id = "test-engine-fuel", Burn = Burn };
     public static readonly ComponentDefinition Tank = TestVehicles.Rack with { Id = "test-tank", Fuel = RackTank };
@@ -261,15 +262,15 @@ public class FuelTests
         // As the pooled save wrote it: a level per kind, no litres of the chassis' own.
         var entry = save["Vehicles"]!.AsArray().First(v => v!["Definition"]!.GetValue<string>() == FuelCar)!.AsObject();
         entry.Remove("OwnFuel");
-        entry["Fuel"] = 25;
+        entry["Fuel"] = ChassisTank + 5;
 
         using var loaded = World(System.Text.Encoding.UTF8.GetBytes(save.ToJsonString()));
         Assert.Equal((ChassisTank, 5f), (loaded.Get(id).OwnFuel, Rack(loaded.Get(id))));
-        Assert.Equal(25, loaded.Get(id).Fuel, 0.01f);
+        Assert.Equal(ChassisTank + 5, loaded.Get(id).Fuel, 0.01f);
         Assert.False(loaded.Get(tanker).Definition.Fuelled);
 
         // Saved again, it is a save of tanks of their own.
-        Assert.DoesNotContain("\"Fuel\":25", System.Text.Encoding.UTF8.GetString(loaded.Save()));
+        Assert.DoesNotContain($"\"Fuel\":{ChassisTank + 5}", System.Text.Encoding.UTF8.GetString(loaded.Save()));
     }
 
     [Fact]

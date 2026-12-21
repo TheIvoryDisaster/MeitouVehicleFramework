@@ -21,7 +21,7 @@ public class RefuelTests
     const float PourSeconds = CanLitres * VehicleRefuels.SecondsPerLitre;
 
     /// <summary>
-    /// A stack of the game's Fuel as the game makes it with the framework's data edit (10 charges, one a litre): <paramref name="quantity"/>
+    /// A stack of the game's Fuel as the game makes it with the framework's data edit (10 charges, 4 l each): <paramref name="quantity"/>
     /// units, the last holding <paramref name="share"/> of a full one.
     /// </summary>
     internal static ItemInstance Can(int quantity = 1, float share = 1)
@@ -63,8 +63,8 @@ public class RefuelTests
         var (sim, car, worker) = Beside(FuelTests.Full);
         using var _ = sim;
         // As an older save loads them: one charge each, a unit worth a whole one then.
-        var old = Can(3, share: 1 / CanLitres);
-        var stored = Can(2, share: 1 / CanLitres);
+        var old = Can(3, share: 1 / VehicleFrameworkMod.GameFuelCharges);
+        var stored = Can(2, share: 1 / VehicleFrameworkMod.GameFuelCharges);
         sim.InTick(_ =>
         {
             Assert.True(Carried(sim, worker).Add(old));
@@ -122,7 +122,7 @@ public class RefuelTests
         Assert.Equal(3 * CanLitres - 4, Litres(own), 0.01f);
         // The can drained stays in its stack, as a kit's charges do: two full units and the one partly used.
         var stack = Assert.Single(own.Items);
-        Assert.Equal((3, CanLitres - 4), (stack.Quantity, stack.Charges), new ToleranceComparer());
+        Assert.Equal((3, (CanLitres - 4) / CanLitres * VehicleFrameworkMod.GameFuelCharges), (stack.Quantity, stack.Charges), new ToleranceComparer());
     }
 
     [Fact]

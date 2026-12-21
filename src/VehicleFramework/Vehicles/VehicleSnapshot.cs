@@ -93,18 +93,35 @@ public sealed record VehicleSnapshot(VehicleId Id, VehicleDefinition Definition,
     /// </summary>
     public bool Held { get; init; }
     /// <summary>
-    /// How far its ramp is lowered (0 raised, 1 lowered).
+    /// How far its first ramp is lowered (0 raised, 1 lowered).
     /// </summary>
     public float RampLowered { get; init; }
     /// <summary>
-    /// Whether its ramp is going down or down.
+    /// Whether its first ramp is going down or down.
     /// </summary>
     public bool RampDown { get; init; }
     /// <summary>
-    /// Its ramp's fit to the ground: a plate that only tilts, how many times its definition's length it is when lowered; a sliding one, its
+    /// Its first ramp's fit to the ground: a plate that only tilts, how many times its definition's length it is when lowered; a sliding one, its
     /// lowered angle (radians).
     /// </summary>
     public float RampFit { get; init; } = 1;
+    /// <summary>
+    /// Each of its ramps, in the order of its definition's <see cref="VehicleDefinition.Ramps"/>.
+    /// </summary>
+    public IReadOnlyList<RampView> Ramps { get; init; } = [];
+    /// <summary>
+    /// Whether its deck is open: any of its ramps is fully down and staying down.
+    /// </summary>
+    public bool DeckOpen
+    {
+        get
+        {
+            foreach (var r in Ramps)
+                if (r.Open) return true;
+
+            return false;
+        }
+    }
     /// <summary>
     /// Its slots in the definition's order, each with what is installed in it: what a window of slots shows (each slot's kind,
     /// size and places on <see cref="VehicleDefinition.Picture"/> are the slot's own).
@@ -230,6 +247,16 @@ public sealed record VehicleSnapshot(VehicleId Id, VehicleDefinition Definition,
     /// Its driver's steering (-1 left .. 1 right) this tick (diagnostics).
     /// </summary>
     public float Steer { get; init; }
+    /// <summary>
+    /// A hull's screws as they turn now, each a signed share of full ahead (-1 full astern .. 1), its main one first (none for any other
+    /// vehicle). What their moving parts are drawn by (<see cref="PartInput.Screw"/>).
+    /// </summary>
+    public IReadOnlyList<float> Screws { get; init; } = [];
+    /// <summary>
+    /// A hull's rudder angle now (radians, a turn about the vehicle's up: positive takes its trailing edge toward -x; 0 for any other vehicle). What its
+    /// moving parts are drawn by (<see cref="PartInput.Rudder"/>).
+    /// </summary>
+    public float Rudder { get; init; }
     /// <summary>
     /// How many items its inventories hold, all grids together (0 without one).
     /// </summary>
@@ -413,6 +440,18 @@ public static class VehicleSnapshots
 public readonly record struct SlotView(SlotDefinition Slot, ComponentDefinition? Component);
 
 /// <summary>
+/// One of a vehicle's ramps as the display reads it: how far it is lowered (0 raised, 1 lowered), whether it is going down or down, and its fit
+/// to the ground (<see cref="VehicleSnapshot.RampFit"/>).
+/// </summary>
+public readonly record struct RampView(float Lowered, bool Down, float Fit)
+{
+    /// <summary>
+    /// Whether it is fully down and staying down.
+    /// </summary>
+    public bool Open => Down && Lowered >= 1;
+}
+
+/// <summary>
 /// One of a vehicle's tanks as the display reads it: its fuel slot's index (negative: the chassis' own), whether it is a transport tank, the
 /// litres it holds when full and now, and its switches.
 /// </summary>
@@ -447,6 +486,10 @@ internal readonly record struct SavedVehicle(string Definition, Vector3 Position
     /// </summary>
     public string? Ammo { get; init; }
     /// <summary>
+    /// Whether each of its ramps is down (null: one ramp or none, whose state is <see cref="RampDown"/>).
+    /// </summary>
+    public bool[]? RampsDown { get; init; }
+    /// <summary>
     /// Who holds each seat as a job, by seat (null: nobody).
     /// </summary>
     public LastingId[]? SeatJobs { get; init; }
@@ -476,6 +519,10 @@ internal readonly record struct SavedVehicle(string Definition, Vector3 Position
     /// </summary>
     public float? Screw { get; init; }
     /// <summary>
+    /// A hull's further screws as they turn (<see cref="Vehicle.MoreScrewShares"/>; null: all idle).
+    /// </summary>
+    public float[]? Screws { get; init; }
+    /// <summary>
     /// Where a hull holds its place (<see cref="Vehicle.Anchor"/>; null: none).
     /// </summary>
     public Vector2? Anchor { get; init; }
@@ -488,6 +535,10 @@ internal readonly record struct SavedVehicle(string Definition, Vector3 Position
     /// </summary>
     public float? OwnFuel { get; init; }
     public float? OwnCargo { get; init; }
+    /// <summary>
+    /// The litres in each of its built-in tanks (<see cref="Vehicle.BuiltIn"/>; null: none, or a save from before them).
+    /// </summary>
+    public float[]? BuiltIn { get; init; }
     /// <summary>
     /// The litres in all its regular tanks and in all its transport tanks, as a save of the unreleased pooled fuel had them (null: a save of
     /// tanks of their own): put into the tanks once, in their order (<see cref="FuelTanks.Fill"/>).

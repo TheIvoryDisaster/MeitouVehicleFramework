@@ -62,6 +62,12 @@ public sealed record FuelSlot(string Slot, string Component, float Fuel, float C
 public readonly record struct FuelTap(bool Use, bool Gives, bool Takes);
 
 /// <summary>
+/// One of the tanks a chassis' own regular fuel is split into (<see cref="VehicleDefinition.BuiltInTanks"/>): its name (the mod's text, shown
+/// through <see cref="VehicleDefinition.Text"/>), the litres it holds and where it lies in the vehicle's space.
+/// </summary>
+public sealed record BuiltInTank(string Name, float Capacity, Vector3 Position);
+
+/// <summary>
 /// A ground vehicle's gearing (a gearbox's): no simulated gears, only what they make of the drive. <see cref="TopSpeed"/> caps the
 /// vehicle's top speed (the engine at its fastest in top gear); under <see cref="PullSpeed"/> the drive no longer grows as power over
 /// speed (first gear's: the lower, the harder it pulls from rest and up a slope); <see cref="Gears"/> are heard only.
@@ -189,6 +195,17 @@ public enum PartInput : byte
     /// The engine's turning (crank turns, growing without end while it runs, at the speed the engine is heard at): a fan, a flywheel.
     /// </summary>
     Engine,
+    /// <summary>
+    /// A hull's screw's shaft (turns, growing ahead and falling astern, without end): screw <see cref="PartMotion.Screw"/> turning as it works
+    /// (<see cref="VehicleSnapshot.Screws"/>), at <see cref="PartMotion.Rpm"/> full ahead and no slower than its idle while in gear; standing
+    /// with the engine stopped or out of gear, and running up and down rather than at once.
+    /// </summary>
+    Screw,
+    /// <summary>
+    /// A hull's rudder (radians, a turn about the vehicle's up: positive takes its trailing edge toward -x): the angle it is
+    /// at (<see cref="VehicleSnapshot.Rudder"/>), an outboard motor's or a long-tail's swing too.
+    /// </summary>
+    Rudder,
 }
 
 /// <summary>
@@ -213,6 +230,29 @@ public sealed record PartMotion(PartInput Input)
     /// The move for one unit of the input, in the vehicle's space (units).
     /// </summary>
     public Vector3 Slide { get; init; }
+    /// <summary>
+    /// For <see cref="PartInput.Ramp"/>: which of the vehicle's ramps drives it (an index into <see cref="VehicleDefinition.Ramps"/>).
+    /// </summary>
+    public int Ramp { get; init; }
+    /// <summary>
+    /// For <see cref="PartInput.Screw"/>: which of the hull's screws turns it (0 its main one, <see cref="WaterHull.Screw"/>, then the
+    /// others in their order), and how fast its shaft turns at full ahead (turns a minute: a big screw turns slowly, a small one fast).
+    /// </summary>
+    public int Screw { get; init; }
+    public float Rpm { get; init; }
+    /// <summary>
+    /// How many times the part repeats itself round its turn (a screw's blades; 0: not counted): it is drawn turning no more than a share
+    /// of that a frame, past which it would seem to stand or turn backwards.
+    /// </summary>
+    public int Blades { get; init; }
+    /// <summary>
+    /// The fastest the part follows its input (units of the input a second; 0: at once): a rudder's steering gear.
+    /// </summary>
+    public float Rate { get; init; }
+    /// <summary>
+    /// A motion that carries the part after this one (null: none): a screw turning on its shaft and swung with its outboard motor.
+    /// </summary>
+    public PartMotion? Then { get; init; }
 }
 
 /// <summary>
@@ -495,11 +535,12 @@ public sealed record WaterHull
     /// </summary>
     public float SideDrag { get; init; } = 40;
     /// <summary>
-    /// The fastest the hull turns (radians per second), with its way on or under the screw's wash; never lying still with the engine idle.
+    /// The fastest its helmsman turns the hull (radians per second), with its way on or under the screw's wash; never lying still with the engine
+    /// idle. Only a ceiling: what it makes is its rudder against the water and its inertia (<see cref="HullDynamics"/>).
     /// </summary>
     public float TurnRate { get; init; } = 0.8f;
     /// <summary>
-    /// The radius of the tightest arc its own way through the water turns it on, in body lengths (the screw's wash turns it tighter).
+    /// The radius of the tightest arc its helmsman asks for by its way through the water, in body lengths (the screw's wash turns it tighter).
     /// </summary>
     public float TurnLengths { get; init; } = 1;
     /// <summary>
@@ -556,6 +597,17 @@ public sealed record WaterHull
     /// </summary>
     public float? Response { get; init; }
     /// <summary>
+    /// Its screws beside the main one (<see cref="Screw"/>, <see cref="ScrewDiameter"/>, <see cref="ScrewPitch"/>), each pushing at its own
+    /// place; the engine's power is shared equally among all of them. Two screws off the middle line turn the hull on the spot, one ahead
+    /// and one astern.
+    /// </summary>
+    public IReadOnlyList<ScrewDefinition> MoreScrews { get; init; } = [];
+    /// <summary>
+    /// Its side thrusters (null: none): what lets it go sideways, turn on the spot with no way on and hold its side against a shore.
+    /// A component gives them.
+    /// </summary>
+    public HullThrusters? Thrusters { get; init; }
+    /// <summary>
     /// The shape of the hull the water acts on (<see cref="HullShape"/>), made over the body box: what floats it, rights it, slows its
     /// motion through the water and lifts its bow.
     /// </summary>
@@ -571,6 +623,37 @@ public sealed record WaterHull
     /// at the default wave scale; a hull of 9 m or more never is at any.
     /// </summary>
     public const float DefaultSeaKeeping = 0.8f;
+}
+
+/// <summary>
+/// A hull's screw beside its main one (<see cref="WaterHull.MoreScrews"/>): where it is in the vehicle's space and its diameter (units), and
+/// the speed it is pitched for (units per second; null: one matched to any speed, <see cref="WaterHull.ScrewPitch"/>).
+/// </summary>
+public sealed record ScrewDefinition(Vector3 Position, float Diameter)
+{
+    public float? Pitch { get; init; }
+}
+
+/// <summary>
+/// A hull's side (tunnel) thrusters (<see cref="WaterHull.Thrusters"/>): one at the bow and one at the stern, pushing across, driven by
+/// <paramref name="Watts"/> together (a motor of their own: not taken off the drive; they work while the engine runs). Their push is the
+/// screw's actuator-disc rule on the tunnel's disc with the tunnel's losses, strong at rest and fading as the hull gathers way (half at
+/// about 2 knots, little past 4), as a tunnel thruster's does.
+/// </summary>
+public sealed record HullThrusters(float Watts)
+{
+    /// <summary>
+    /// Where the bow thruster is (null: on the middle line 0.4 of the length ahead of the middle, half the draft under the water).
+    /// </summary>
+    public Vector3? Bow { get; init; }
+    /// <summary>
+    /// Where the stern thruster is (null: as the bow's, astern).
+    /// </summary>
+    public Vector3? Stern { get; init; }
+    /// <summary>
+    /// The tunnels' diameter (units; null: <see cref="HullThrust.DraftShare"/> of the draft).
+    /// </summary>
+    public float? Diameter { get; init; }
 }
 
 /// <summary>
@@ -1311,9 +1394,13 @@ public sealed record SlotDefinition(string Id)
     {
         Offset = Place(part.Offset),
         Rotation = Rotation * part.Rotation,
-        Motion = part.Motion is { } motion
-            ? motion with { Pivot = Place(motion.Pivot), Axis = Vector3.Transform(motion.Axis, Rotation), Slide = Vector3.Transform(motion.Slide, Rotation) }
-            : null,
+        Motion = Place(part.Motion),
+    };
+
+    PartMotion? Place(PartMotion? motion) => motion is null ? null : motion with
+    {
+        Pivot = Place(motion.Pivot), Axis = Vector3.Transform(motion.Axis, Rotation), Slide = Vector3.Transform(motion.Slide, Rotation),
+        Then = Place(motion.Then),
     };
 
     /// <summary>
@@ -1511,15 +1598,38 @@ public sealed record BodyBox(Vector3 Centre, Vector3 Size)
 }
 
 /// <summary>
-/// A ramp at the back: a plate hinged along the vehicle's x at <see cref="Hinge"/>, standing up behind the deck when
-/// raised and sloping down backwards at <see cref="Lowered"/> when lowered, made longer then until both of its free corners reach the ground (the
-/// one over the deeper ground on it, the other a little into the ground; it stays a rectangle). With <see cref="Slides"/> it is stowed flat inside
-/// the body instead and slides out before it tilts down; a <see cref="Gate"/> closes the deck's gap while it is stowed, and with
-/// <see cref="Kneel"/> the body sinks on its springs as it lowers. Its driver raises and lowers it; the vehicle drives only with it fully raised,
-/// and it lowers only while the vehicle stands.
+/// The side of a vehicle's deck a ramp is hinged at and lowered from (<see cref="RampDefinition.Side"/>).
 /// </summary>
-/// <param name="Hinge">The middle of the hinge line in the vehicle's space (the deck's back edge, its front edge for a ramp at the front).</param>
-/// <param name="Width">The plate's width along x (units).</param>
+public enum RampSide : byte
+{
+    /// <summary>
+    /// The deck's back edge, lowered backwards (the default).
+    /// </summary>
+    Back,
+    /// <summary>
+    /// The deck's front edge, lowered forwards (a landing craft's bow ramp).
+    /// </summary>
+    Front,
+    /// <summary>
+    /// The deck's left edge (+x), lowered outwards to port.
+    /// </summary>
+    Port,
+    /// <summary>
+    /// The deck's right edge (-x), lowered outwards to starboard.
+    /// </summary>
+    Starboard,
+}
+
+/// <summary>
+/// A ramp: a plate hinged along the deck's edge at <see cref="Hinge"/> (its <see cref="Side"/>: the back by default), standing up over the
+/// deck's edge when raised and sloping down outwards at <see cref="Lowered"/> when lowered, made longer then until both of its free corners reach
+/// the ground (the one over the deeper ground on it, the other a little into the ground; it stays a rectangle). With <see cref="Slides"/> it is
+/// stowed flat inside the body instead and slides out before it tilts down; a <see cref="Gate"/> closes the deck's gap while it is stowed, and with
+/// <see cref="Kneel"/> the body sinks on its springs as it lowers. Its driver raises and lowers it; the vehicle drives only with all of its ramps
+/// fully raised, and a ramp lowers only while the vehicle stands. Its geometry is a back ramp's turned about its hinge by <see cref="Yaw"/>.
+/// </summary>
+/// <param name="Hinge">The middle of the hinge line in the vehicle's space (on the deck's edge at its side).</param>
+/// <param name="Width">The plate's width along its hinge (units).</param>
 /// <param name="Length">The plate's length from the hinge to its free edge (units): before it is made longer to reach the ground, or a sliding
 /// plate's whole length.</param>
 public sealed record RampDefinition(Vector3 Hinge, float Width, float Length)
@@ -1530,8 +1640,8 @@ public sealed record RampDefinition(Vector3 Hinge, float Width, float Length)
     const float GateShare = 0.15f, SlideShare = 0.45f;
 
     /// <summary>
-    /// The plate's angle below the deck when lowered (radians; it slopes down backwards); a sliding plate's steepest (it tilts only as far as
-    /// the ground needs).
+    /// The plate's angle below the deck when lowered (radians; it slopes down outwards); a sliding plate's steepest (it tilts only as far as the
+    /// ground needs).
     /// </summary>
     public float Lowered { get; init; } = 0.5f;
     /// <summary>
@@ -1544,19 +1654,40 @@ public sealed record RampDefinition(Vector3 Hinge, float Width, float Length)
     public float Seconds { get; init; } = 4;
     /// <summary>
     /// The mesh drawn as the plate, its origin on the hinge line's middle, lying along -z when flat, <see cref="Length"/> long (null: none drawn;
-    /// turned round for a ramp <see cref="AtFront"/>).
+    /// turned to the ramp's side). With an <see cref="Extension"/>, the outer section only.
     /// </summary>
     public string? Mesh { get; init; }
     /// <summary>
-    /// Whether the ramp is at the front (a landing craft's bow ramp): hinged at the deck's front edge, lowered forwards.
+    /// The side of the deck it is at.
     /// </summary>
-    public bool AtFront { get; init; }
+    public RampSide Side { get; init; }
+    /// <summary>
+    /// Whether the ramp is at the front (<see cref="RampSide.Front"/>): kept for mods written before <see cref="Side"/>; setting it true sets the
+    /// side to the front.
+    /// </summary>
+    public bool AtFront { get => Side == RampSide.Front; init => Side = value ? RampSide.Front : Side; }
+    /// <summary>
+    /// The ramp's id among the vehicle's, used by orders, the console and saves' readers (null or empty: its side's name in lower case,
+    /// <c>back</c>, <c>front</c>, <c>port</c> or <c>starboard</c>).
+    /// </summary>
+    public string Id { get => _id is { Length: > 0 } id ? id : IdOf(Side); init => _id = value; }
+    string? _id;
+    /// <summary>
+    /// Its name as the player sees it, in English (shown through <see cref="VehicleDefinition.Text"/>): the menu's verbs name it. Empty: the plain
+    /// Lower ramp / Raise ramp of a vehicle with one ramp.
+    /// </summary>
+    public string Name { get; init; } = "";
     /// <summary>
     /// Whether the plate is stowed flat inside the body, its free edge at the hinge (raised: <see cref="Raised"/> unused), slides out its whole
     /// <see cref="Length"/> and then tilts down about the hinge until its free edge reaches the ground (at most <see cref="Lowered"/>): a long,
     /// gentle ramp that does not stand up over the vehicle. Its mesh is drawn at its own length.
     /// </summary>
     public bool Slides { get; init; }
+    /// <summary>
+    /// A sliding plate drawn in two telescoping sections (null: drawn whole by <see cref="Mesh"/>). Drawn only: the simulated plate stays one
+    /// box of its whole length.
+    /// </summary>
+    public RampExtension? Extension { get; init; }
     /// <summary>
     /// The gate closing the deck's gap at the hinge while the ramp is up (null: none); it sinks into the body before the plate moves.
     /// </summary>
@@ -1568,9 +1699,80 @@ public sealed record RampDefinition(Vector3 Hinge, float Width, float Length)
     public float Kneel { get; init; }
 
     /// <summary>
-    /// The way along the vehicle's z the plate lies from its hinge when flat: -1 at the back, +1 at the front.
+    /// The default <see cref="Id"/> of a ramp at <paramref name="side"/>.
     /// </summary>
-    public float Out => AtFront ? 1 : -1;
+    public static string IdOf(RampSide side) => side switch
+    {
+        RampSide.Front => "front",
+        RampSide.Port => "port",
+        RampSide.Starboard => "starboard",
+        _ => "back",
+    };
+
+    /// <summary>
+    /// The way along the vehicle's z the plate lies from its hinge when flat: -1 at the back, +1 at the front, 0 at a side (use
+    /// <see cref="Outward"/>).
+    /// </summary>
+    public float Out => Side switch { RampSide.Front => 1, RampSide.Back => -1, _ => 0 };
+
+    /// <summary>
+    /// The turn about y (radians) from a back ramp's frame to this one's: back 0, front a half turn, port -π/2, starboard +π/2.
+    /// </summary>
+    public float Yaw => Side switch
+    {
+        RampSide.Front => MathF.PI,
+        RampSide.Port => -MathF.PI / 2,
+        RampSide.Starboard => MathF.PI / 2,
+        _ => 0,
+    };
+
+    /// <summary>
+    /// The unit vector in the vehicle's space the flat plate lies along from its hinge (outwards).
+    /// </summary>
+    public Vector3 Outward => Turned(-Vector3.UnitZ);
+
+    /// <summary>
+    /// The unit vector along its hinge line: a back ramp's +x turned with it (<see cref="Across"/> × <see cref="Outward"/> is up).
+    /// </summary>
+    public Vector3 Across => Turned(Vector3.UnitX);
+
+    /// <summary>
+    /// The turn from a back ramp's frame to this one's (<see cref="Yaw"/> about y).
+    /// </summary>
+    internal Quaternion Facing => Side == RampSide.Back ? Quaternion.Identity : Quaternion.CreateFromAxisAngle(Vector3.UnitY, Yaw);
+
+    /// <summary>
+    /// A vector of a back ramp's frame turned into this ramp's (exact: the quarter turns only swap and negate).
+    /// </summary>
+    internal Vector3 Turned(Vector3 v) => Side switch
+    {
+        RampSide.Front => new Vector3(-v.X, v.Y, -v.Z),
+        RampSide.Port => new Vector3(-v.Z, v.Y, v.X),
+        RampSide.Starboard => new Vector3(v.Z, v.Y, -v.X),
+        _ => v,
+    };
+
+    /// <summary>
+    /// A vector of this ramp's frame turned back into a back ramp's (<see cref="Turned"/> undone).
+    /// </summary>
+    internal Vector3 Unturned(Vector3 v) => Side switch
+    {
+        RampSide.Front => new Vector3(-v.X, v.Y, -v.Z),
+        RampSide.Port => new Vector3(v.Z, v.Y, -v.X),
+        RampSide.Starboard => new Vector3(-v.Z, v.Y, v.X),
+        _ => v,
+    };
+
+    /// <summary>
+    /// A point of the vehicle's space in the ramp's own frame: across its hinge (x), up (y), and how far out from the hinge (-z inwards
+    /// positive, as a back ramp's).
+    /// </summary>
+    internal Vector3 ToRamp(Vector3 local) => Unturned(local - Hinge);
+
+    /// <summary>
+    /// A point of the ramp's own frame (<see cref="ToRamp"/>) in the vehicle's space.
+    /// </summary>
+    internal Vector3 FromRamp(Vector3 frame) => Hinge + Turned(frame);
 
     /// <summary>
     /// The share of the ramp's travel (0 raised, 1 lowered) by which its gate has sunk.
@@ -1581,6 +1783,12 @@ public sealed record RampDefinition(Vector3 Hinge, float Width, float Length)
     /// The share of the ramp's travel at which the plate starts tilting: after its gate and its slide.
     /// </summary>
     public float TiltStart => Slides ? GateEnd + SlideShare : GateEnd;
+
+    /// <summary>
+    /// How far a sliding plate has slid out at <paramref name="lowered"/> (units, 0 stowed to <see cref="Length"/>); a plate that only tilts is
+    /// always out.
+    /// </summary>
+    public float Extended(float lowered) => Slides ? Length * Math.Clamp((Math.Clamp(lowered, 0, 1) - GateEnd) / SlideShare, 0, 1) : Length;
 
     /// <summary>
     /// How far the body has sunk at <paramref name="lowered"/> (units): <see cref="Kneel"/> by the time the plate starts tilting (over the
@@ -1597,7 +1805,7 @@ public sealed record RampDefinition(Vector3 Hinge, float Width, float Length)
     /// <summary>
     /// The plate at <paramref name="lowered"/> (0 raised, 1 lowered) for its fit (<paramref name="fit"/>: a plate that only tilts, its length as a
     /// share of <see cref="Length"/> when lowered; a sliding one, its lowered angle): its origin (the hinge's end of it, vehicle space), its turn
-    /// (positive about x tips its free edge up; a ramp <see cref="AtFront"/> turned round after) and its length now.
+    /// (positive about x tips its free edge up; then turned to its side, <see cref="Facing"/>) and its length now.
     /// </summary>
     public (Vector3 Origin, Quaternion Turn, float Length) Plate(float lowered, float fit)
     {
@@ -1608,7 +1816,7 @@ public sealed record RampDefinition(Vector3 Hinge, float Width, float Length)
         {
             float slid = Math.Clamp((t - GateEnd) / SlideShare, 0, 1);
             float tilted = Math.Clamp((t - TiltStart) / (1 - TiltStart), 0, 1);
-            origin += new Vector3(0, 0, -Out * Length * (1 - slid));
+            origin += Turned(new Vector3(0, 0, Length * (1 - slid)));
             angle = -fit * tilted;
             length = Length;
         }
@@ -1620,7 +1828,7 @@ public sealed record RampDefinition(Vector3 Hinge, float Width, float Length)
         }
 
         var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitX, angle);
-        if (AtFront) turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI) * turn;
+        if (Side != RampSide.Back) turn = Facing * turn;
         return (origin, turn, length);
     }
 
@@ -1642,7 +1850,58 @@ public sealed record RampDefinition(Vector3 Hinge, float Width, float Length)
         if (Gate is not { } gate) return null;
 
         float sunk = Math.Clamp(lowered / GateShare, 0, 1);
-        return Hinge + new Vector3(0, -gate.Sink * sunk, Out * gate.Thickness / 2);
+        return Hinge + Turned(new Vector3(0, -gate.Sink * sunk, -gate.Thickness / 2));
+    }
+
+    /// <summary>
+    /// What is wrong with the ramp on its own, or null.
+    /// </summary>
+    internal string? Problem()
+    {
+        if (!(Width > 0 && Length > 0 && Seconds > 0)) return "A ramp needs a positive width, length and time.";
+        if (!(Kneel >= 0) || Slides && !(Lowered > 0) || Gate is { } g && !(g.Height > 0 && g.Thickness > 0 && g.Sink > 0))
+            return "A ramp's kneel cannot be negative, a sliding one needs a positive steepest angle, and a gate a positive height, thickness and sink.";
+        if (Extension is { } e && (!Slides || !(e.Overlap >= 0 && e.Drop >= 0 && e.OuterLength > e.Overlap && e.OuterLength < Length)))
+            return "A ramp's sections need a sliding plate, an outer section longer than their overlap and shorter than the ramp, and no negative overlap or drop.";
+
+        return null;
+    }
+}
+
+/// <summary>
+/// A sliding plate's two telescoping sections as drawn (<see cref="RampDefinition.Extension"/>): the outer one at the free edge
+/// (<see cref="RampDefinition.Mesh"/>, <see cref="OuterLength"/> long) and the inner one (<see cref="Mesh"/>, the rest of the ramp's length and
+/// the <see cref="Overlap"/>) under it. Both slide out together until the inner one is out of the slot, then the outer one goes on alone.
+/// Drawn only: the simulated plate is one box.
+/// </summary>
+/// <param name="Mesh">The inner section's mesh, as the ramp's (its origin on its hinge-side end's middle, top surface, lying along -z).</param>
+/// <param name="OuterLength">The outer section's length (units).</param>
+public sealed record RampExtension(string Mesh, float OuterLength)
+{
+    /// <summary>
+    /// How far the sections overlap fully out (units).
+    /// </summary>
+    public float Overlap { get; init; } = 8;
+    /// <summary>
+    /// How far under the outer section the inner one is drawn (units).
+    /// </summary>
+    public float Drop { get; init; } = 3;
+
+    /// <summary>
+    /// The inner section's length for a ramp <paramref name="length"/> long.
+    /// </summary>
+    public float InnerLength(float length) => length - OuterLength + Overlap;
+
+    /// <summary>
+    /// Each section's hinge-side end and its free end, as distances from the hinge out along the plate (negative: inside the slot), for the plate
+    /// slid <paramref name="extended"/> out (0 to <paramref name="length"/>): the outer's free end at <paramref name="extended"/>; the inner's
+    /// with it until the inner is fully out, then its hinge-side end at the hinge.
+    /// </summary>
+    public ((float From, float To) Outer, (float From, float To) Inner) Sections(float extended, float length)
+    {
+        float e = Math.Clamp(extended, 0, length), inner = InnerLength(length);
+        var outer = (e - OuterLength, e);
+        return (outer, e <= inner ? (e - inner, e) : (0, inner));
     }
 }
 
@@ -1654,7 +1913,7 @@ public sealed record RampDefinition(Vector3 Hinge, float Width, float Length)
 public sealed record RampGate(float Height)
 {
     /// <summary>
-    /// Its thickness along z (units).
+    /// Its thickness along the ramp's way out (units).
     /// </summary>
     public float Thickness { get; init; } = 2;
     /// <summary>
@@ -1662,14 +1921,14 @@ public sealed record RampGate(float Height)
     /// </summary>
     public float Sink { get; init; }
     /// <summary>
-    /// Its mesh, its origin at its bottom's middle, standing up along y, the ramp's width across x (null: none drawn).
+    /// Its mesh, its origin at its bottom's middle, standing up along y, the ramp's width across x (turned to the ramp's side; null: none drawn).
     /// </summary>
     public string? Mesh { get; init; }
 }
 
 /// <summary>
 /// The deck characters stand and walk on: a rectangle of the vehicle's space at <see cref="Height"/>, fenced round but
-/// for the ramp's gap. Body boxes standing on it (a cabin) are kept clear.
+/// for the ramps' gaps, with raised parts of its own (<see cref="Levels"/>). Body boxes standing on it (a cabin) are kept clear.
 /// </summary>
 /// <param name="Min">The rectangle's least x and z (units).</param>
 /// <param name="Max">The rectangle's greatest x and z (units).</param>
@@ -1695,19 +1954,84 @@ public sealed record DeckDefinition(Vector2 Min, Vector2 Max, float Height)
     /// Whether the point <paramref name="local"/> of the vehicle's space stands on the deck: within its rectangle or one of its pockets and within
     /// <paramref name="reach"/> of its height.
     /// </summary>
-    public bool Holds(Vector3 local, float reach = 6)
-    {
-        if (MathF.Abs(local.Y - Height) > reach) return false;
+    public bool Holds(Vector3 local, float reach = 6) => FloorAt(new Vector2(local.X, local.Z)) is { } floor && MathF.Abs(local.Y - floor) <= reach;
 
-        var flat = new Vector2(local.X, local.Z);
-        return new DeckArea(Min, Max).Holds(flat) || Pockets.Any(p => p.Holds(flat));
+    /// <summary>
+    /// The deck's raised parts and the slopes up to them (empty: one flat deck at <see cref="Height"/>). Each replaces the floor under it (a later
+    /// one the earlier ones); together with the rectangle and the pockets they are the deck. A vehicle ordered onto a raised part drives up the
+    /// slope when it fits there (<see cref="VehicleDeckRoutes"/>).
+    /// </summary>
+    public IReadOnlyList<DeckLevel> Levels { get; init; } = [];
+    /// <summary>
+    /// The largest step between neighbouring floors walked and driven over without a rail (units).
+    /// </summary>
+    public float Step { get; init; } = 3;
+
+    /// <summary>
+    /// The floor's height at the point (x, z) of the vehicle's space: the last level holding it, else <see cref="Height"/> in the rectangle or a
+    /// pocket; null off the deck.
+    /// </summary>
+    public float? FloorAt(Vector2 xz)
+    {
+        for (int i = Levels.Count - 1; i >= 0; i--)
+            if (Levels[i].Contains(xz)) return Levels[i].HeightAt(xz.Y);
+
+        return new DeckArea(Min, Max).Holds(xz) || Pockets.Any(p => p.Holds(xz)) ? Height : null;
     }
+
+    /// <summary>
+    /// The floor's height at the point (x, z), or the main deck's height off it.
+    /// </summary>
+    internal float FloorOr(Vector2 xz) => FloorAt(xz) ?? Height;
+
+    /// <summary>
+    /// The least and greatest x and z of everything that is deck: the rectangle, its pockets and its levels.
+    /// </summary>
+    internal (Vector2 Min, Vector2 Max) Bounds()
+    {
+        var (min, max) = (Min, Max);
+        foreach (var p in Pockets) (min, max) = (Vector2.Min(min, p.Min), Vector2.Max(max, p.Max));
+        foreach (var l in Levels) (min, max) = (Vector2.Min(min, l.Min), Vector2.Max(max, l.Max));
+        return (min, max);
+    }
+
+    /// <summary>
+    /// The highest floor anywhere on the deck.
+    /// </summary>
+    internal float Top => Levels.Count == 0 ? Height : MathF.Max(Height, Levels.Max(l => MathF.Max(l.Aft, l.Fore)));
 
     /// <summary>
     /// Whether <paramref name="pocket"/> touches the rectangle's side: -1 its left, 1 its right, 0 neither.
     /// </summary>
     public int SideOf(DeckArea pocket) =>
         MathF.Abs(pocket.Max.X - Min.X) < 0.5f ? -1 : MathF.Abs(pocket.Min.X - Max.X) < 0.5f ? 1 : 0;
+}
+
+/// <summary>
+/// A raised part of a deck (<see cref="DeckDefinition.Levels"/>): a rectangle of the vehicle's x and z whose floor rises evenly from its back
+/// edge (<see cref="Aft"/>, at its least z) to its front edge (<see cref="Fore"/>; equal: flat). A slope up to a raised deck is a level too.
+/// The vehicle's body under it is solid up to its floor.
+/// </summary>
+/// <param name="Min">Its least x and z (units).</param>
+/// <param name="Max">Its greatest x and z (units).</param>
+/// <param name="Aft">The floor's height at its back edge (the vehicle's space).</param>
+/// <param name="Fore">The floor's height at its front edge.</param>
+public sealed record DeckLevel(Vector2 Min, Vector2 Max, float Aft, float Fore)
+{
+    /// <summary>
+    /// The floor's height at <paramref name="z"/> (clamped to the rectangle).
+    /// </summary>
+    public float HeightAt(float z) => Max.Y > Min.Y ? Aft + (Fore - Aft) * Math.Clamp((z - Min.Y) / (Max.Y - Min.Y), 0, 1) : Aft;
+
+    /// <summary>
+    /// Whether the point (x, z) lies in its rectangle.
+    /// </summary>
+    public bool Contains(Vector2 xz) => xz.X >= Min.X && xz.X <= Max.X && xz.Y >= Min.Y && xz.Y <= Max.Y;
+
+    /// <summary>
+    /// The floor's slope along z (radians; positive rises forward).
+    /// </summary>
+    public float Slope => MathF.Atan2(Fore - Aft, Max.Y - Min.Y);
 }
 
 /// <summary>
@@ -1966,6 +2290,14 @@ public sealed record VehicleDefinition(string Id)
     /// chassis' own tank is no slot's and has no item: refuelled, never drawn from, burnt last (<see cref="FuelTanks"/>).
     /// </summary>
     public IReadOnlyList<FuelSlot> FuelSlots { get; init; } = [];
+    /// <summary>
+    /// The tanks the chassis' own regular fuel lies in, named and placed (none: one tank, unnamed): their litres add up to its own
+    /// <see cref="FuelCapacity"/>. Each is a tank of its own, with its litres and its switches (<see cref="Vehicle.BuiltIn"/>,
+    /// <see cref="Vehicle.BuiltInTaps"/>: used, taking, not giving to start with), shown on the window's Fuel tab as a fuel slot's tank is; the
+    /// ones worked together (burnt, filled or drawn from) share the litres by what each holds or has room for, so tanks equally full stay so
+    /// (<see cref="FuelTanks"/>). Their pool takes one worker per tank at once (<see cref="VehicleRefuels"/>).
+    /// </summary>
+    public IReadOnlyList<BuiltInTank> BuiltInTanks { get; init; } = [];
     /// <summary>
     /// The centre of mass in the vehicle's space (lower is steadier).
     /// </summary>
@@ -2539,9 +2871,14 @@ public sealed record VehicleDefinition(string Id)
     /// </summary>
     VehicleDefinition? Plain { get; init; }
     /// <summary>
-    /// The ramp at the back (null: none).
+    /// The vehicle's ramps (empty: none), each at a side of its deck (<see cref="RampDefinition.Side"/>), lowered and raised one by one. The
+    /// first is the one a single-ramp vehicle's orders, saves and moving parts mean.
     /// </summary>
-    public RampDefinition? Ramp { get; init; }
+    public IReadOnlyList<RampDefinition> Ramps { get; init; } = [];
+    /// <summary>
+    /// Its one ramp: the first of <see cref="Ramps"/> (null: none); setting it makes it the only one.
+    /// </summary>
+    public RampDefinition? Ramp { get => Ramps.Count > 0 ? Ramps[0] : null; init => Ramps = value is null ? [] : [value]; }
     /// <summary>
     /// The deck characters stand and walk on (null: none; they only ride in seats).
     /// </summary>
@@ -2651,9 +2988,7 @@ public sealed record VehicleDefinition(string Id)
         if (!(Mass > 0) || !(Size.X > 0 && Size.Y > 0 && Size.Z > 0)) return "The mass and the size must be positive.";
         if (Size != bare.Size) return "A component may not change the body's size.";
         if (MassSize is { } spread && !(spread.X > 0 && spread.Y > 0 && spread.Z > 0)) return "The box the mass is spread over must have a positive size.";
-        if (Ramp is { } ramp && !(ramp.Width > 0 && ramp.Length > 0 && ramp.Seconds > 0)) return "A ramp needs a positive width, length and time.";
-        if (Ramp is { } r && (!(r.Kneel >= 0) || r.Slides && !(r.Lowered > 0) || r.Gate is { } g && !(g.Height > 0 && g.Thickness > 0 && g.Sink > 0)))
-            return "A ramp's kneel cannot be negative, a sliding one needs a positive steepest angle, and a gate a positive height, thickness and sink.";
+        if (Ramps.Select(r => r.Problem()).FirstOrDefault(p => p is not null) is { } rampProblem) return rampProblem;
         if (DeckProblem() is { } deckProblem) return deckProblem;
         if (EquipmentProblem() is { } equipmentProblem) return equipmentProblem;
         if (Boxes.Any(b => !(b.Size.X > 0 && b.Size.Y > 0 && b.Size.Z > 0))) return "Every body box needs a positive size.";
@@ -2709,8 +3044,18 @@ public sealed record VehicleDefinition(string Id)
     /// </summary>
     string? DeckProblem()
     {
-        if (Deck is not { } deck) return Mounts.Count > 0 ? "Mount nodes need a deck." : null;
+        if (Ramps.Select(r => r.Id).Distinct().Count() != Ramps.Count) return "Every ramp needs an id of its own.";
+        if (Deck is not { } deck)
+            return Mounts.Count > 0 ? "Mount nodes need a deck." : Ramps.Any(r => r.Side is RampSide.Port or RampSide.Starboard) ? "A ramp at a side needs a deck." : null;
         if (!(deck.TiltLimit > 0 && deck.KnockOutSeconds >= 0)) return "A deck needs a positive tilt limit.";
+        if (!(deck.Step > 0)) return "A deck's step must be positive.";
+        var half = Size / 2;
+        if (deck.Levels.Any(l => !(l.Max.X > l.Min.X && l.Max.Y > l.Min.Y) || l.Min.X < -half.X || l.Max.X > half.X || l.Min.Y < -half.Z || l.Max.Y > half.Z))
+            return "A deck level needs a positive size inside the body's box.";
+        if (deck.Levels.Any(l => !(l.Aft >= deck.Height && l.Fore >= deck.Height && float.IsFinite(l.Aft) && float.IsFinite(l.Fore))))
+            return "A deck level's floor may not lie under the deck's height.";
+        if (Ramps.FirstOrDefault(r => r.Side is RampSide.Port or RampSide.Starboard && !VehicleDeckNav.OnSideEdge(deck, r)) is { } off)
+            return $"The ramp '{off.Id}' must be hinged on its side's edge of the deck, its width within the deck's length.";
         if (deck.Pockets.Any(p => deck.SideOf(p) == 0 || !(p.Max.X > p.Min.X && p.Max.Y > p.Min.Y)))
             return "A deck pocket needs a positive size and must touch the deck's left or right side.";
         if (Mounts.Any(m => !deck.Holds(m.Position))) return "Every mount node must stand on the deck or one of its pockets.";
@@ -2730,6 +3075,10 @@ public sealed record VehicleDefinition(string Id)
             || !float.IsFinite(Burn))
             return "The fuel capacity, the fuel cargo capacity and the burn cannot be negative.";
         if (!(FuelUse > 0) || !float.IsFinite(FuelUse)) return "The fuel use must be positive.";
+        if (BuiltInTanks.Count > 0 && (BuiltInTanks.Any(t => string.IsNullOrWhiteSpace(t.Name) || !(t.Capacity > 0) || !float.IsFinite(t.Capacity)
+                || !float.IsFinite(t.Position.LengthSquared()))
+            || !(MathF.Abs(BuiltInTanks.Sum(t => t.Capacity) - FuelTanks.Own(this, FuelPool.Tanks)) < 0.5f)))
+            return "Built-in tanks need a name, a positive capacity and a finite place, and their litres must add up to the chassis' own fuel capacity.";
         if (EngineSound?.Problem() is { } soundProblem) return soundProblem;
         if (Horn is { } horn && !(horn.Pitch is > 20 and < 4000 && horn.Interval is >= 1 and <= 4 && horn.Harmonics is >= 1 and <= 32 && horn.Reach > 0))
             return "A horn needs a pitch from 20 to 4000 Hz, an interval from 1 to 4, 1 to 32 harmonics and a positive reach.";

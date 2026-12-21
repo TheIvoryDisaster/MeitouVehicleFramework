@@ -82,6 +82,10 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
 
     VehiclePaths? _paths;
     /// <summary>
+    /// The bed's height at a point (<see cref="VehiclePaths.TerrainAt"/>), for the hulls' drivers.
+    /// </summary>
+    Func<float, float, float>? _bed;
+    /// <summary>
     /// Whether the path searches answer at once (the determinism tests).
     /// </summary>
     readonly bool _synchronousPaths;
@@ -462,11 +466,14 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         SeatJobs.Forget(id);
         _collisions.Forget(world.Tick, id);
         _legs.Forget(world, id);
-        VehicleObstacles.Remove(world, id);
+        VehicleObstacles.Remove(world, id, v.Ramps.Length);
         v.Limbs?.Remove(_physics!);
         _physics!.RemoveBody(v.Body);
-        if (v.Plate is { } plate) _physics.RemoveBody(plate.Body);
-        if (v.Gate is { } gate) _physics.RemoveBody(gate.Body);
+        foreach (var ramp in v.Ramps)
+        {
+            if (ramp.Plate is { } plate) _physics.RemoveBody(plate.Body);
+            if (ramp.Gate is { } gate) _physics.RemoveBody(gate.Body);
+        }
         _vehicles.Remove(v);
     }
 
@@ -556,7 +563,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         {
             if (command is SpawnVehicle spawn) Spawned(world, spawn);
             else if (command is RemoveVehicle remove) Remove(world, remove.Vehicle);
-            else if (command is RampOrder ramp && Find(ramp.Vehicle) is { } rampVehicle) VehicleRamps.Order(world, rampVehicle, ramp.Lower);
+            else if (command is RampOrder ramp && Find(ramp.Vehicle) is { } rampVehicle) VehicleRamps.Order(world, rampVehicle, ramp.Lower, ramp.Ramp);
             else if (command is VehicleLightsOrder lights && Find(lights.Vehicle) is { } lit) lit.LightsOff = lights.Off;
             else if (command is FlightModeOrder mode && Find(mode.Vehicle) is { Flight: { } flight } flown)
             {
@@ -573,6 +580,9 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
                 && tapped.Definition.FuelSlots.ToList().FindIndex(s => s.Slot == tap.Slot) is >= 0 and var at
                 && (tap.Switch != FuelSwitch.Use || tapped.Definition.FuelSlots[at].Fuel > 0))
                 tapped.Taps[at] = tapped.Taps[at].With(tap.Switch, tap.On);
+            else if (command is SetFuelTap builtInTap && Find(builtInTap.Vehicle) is { Destroyed: false } builtInTapped
+                && FuelTanks.BuiltInOf(builtInTapped.Definition, builtInTap.Slot) is >= 0 and var tank && tank < builtInTapped.BuiltInTaps.Length)
+                builtInTapped.BuiltInTaps[tank] = builtInTapped.BuiltInTaps[tank].With(builtInTap.Switch, builtInTap.On);
             else if (command is StowVehicleItems stow && Find(stow.Vehicle) is { Destroyed: false } stowed) Stow(stowed, stow);
             else if (command is RecoverVehicle recover && Find(recover.Vehicle) is { } flipped) Recover(world, flipped, recover.At);
             else if (command is PlaceVehicle place && Find(place.Vehicle) is { } placed) Place(placed, place);
@@ -890,21 +900,28 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         bool runs = VehicleEngines.Step(world, v);
         VehicleElectrics.Step(world, v, runs, Night(world));
         v.Attainable = v.Definition.Medium == VehicleMedium.Water ? HullDynamics.Attainable(v.Definition, v.Watts, v.Mass) : TopSpeeds.Attainable(v.Definition, v.Mass, v.Watts);
+        VehicleDeckRoutes.Follow(world, this, v);
         v.Input = v.Flight is not null ? FlightPilot.Fly(world, this, _physics, v, world.TickSeconds)
-            : v.Driver.IsNone || v.Broken || !v.Definition.Operable || !runs || !VehicleRamps.Up(v) ? DriveInput.Hold : VehicleDriver.Drive(v, world.TickSeconds, map);
+            : v.Driver.IsNone || v.Broken || !v.Definition.Operable || !runs || !VehicleRamps.Up(v) ? DriveInput.Hold
+            : HullAground.Refloat(world, v, Grounded) ?? v.Manual ?? VehicleDriver.Drive(v, world.TickSeconds, map, v.Definition.Medium == VehicleMedium.Water ? _bed ??= _paths!.TerrainAt : null);
         VehicleFuel.Step(world, v);
         VehicleExits.Stamp(world, v);
-        if (v.Route.Goal is null && v.Route.Final is not null) VehicleDeckRoutes.Plan(this, v);   // a stage ended: the next one
+        if (v.Route.Goal is null && v.Route.Final is not null) VehicleDeckRoutes.Plan(world, this, v);   // a stage ended (or waits for its turn): the next one
         _paths!.Ask(v, _vehicles, world.Tick);
         if (v.Route.Failure != RouteFailure.None) GiveUp(world, v);
 
         // A walker that has not set its feet down yet, or is asked to kick, is not parked.
         bool going = v.Route.Goal is not null && !v.Driver.IsNone || v.Airborne || v.Walk is { Settled: false } or { StrikeAsk: not null };
         // A kneeling ramp on the move keeps the body free: held, it would not sink or rise on its springs.
-        bool kneeling = v.Definition.Ramp is { Kneel: > 0 } && v.RampLowered is > 0 and < 1;
-        // A hull riding waves is never held (they move it standing), and settles on flat water first when they go.
-        v.StillTicks = going || kneeling || Riding(v) || MathF.Abs(v.Speed) > MovingSpeed ? 0 : v.StillTicks + 1;
-        bool open = v.RampDown && v.RampLowered >= 1;   // a building while its ramp is down: it does not drift off its navmesh
+        bool kneeling = false;
+        for (int i = 0; i < v.Ramps.Length && i < v.Definition.Ramps.Count; i++)
+            kneeling |= v.Definition.Ramps[i] is { Kneel: > 0 } && v.Ramps[i].Lowered is > 0 and < 1;
+        // A hull riding waves is never held (they move it standing), and one afloat only lying still on the still water, settled to its draft
+        // and level (HullDynamics.Settle): held as soon as it stood still, one in a trough stayed there and one shoved across froze sliding.
+        bool bobbing = v.Definition.Medium == VehicleMedium.Water && !v.Destroyed && !v.Held
+            && (v.GroundSpeed > MovingSpeed || !HullDynamics.Still(v, _physics!.Simulation.Bodies[v.Body].Velocity));
+        v.StillTicks = going || kneeling || Riding(v) || bobbing || MathF.Abs(v.Speed) > MovingSpeed ? 0 : v.StillTicks + 1;
+        bool open = v.DeckOpen;   // a building while its ramp is down: it does not drift off its navmesh
         bool parked = v.StillTicks > ParkTicks && UnderParked(v);
         if (v.Tilt is { Done: true }) v.Tilt = null;
         bool moved = v.Tilt is not null || v.Carrier is not null;   // put where a test or a carrier has it
@@ -918,7 +935,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         bool uncovered = !high && !_physics.Tiles.Covered(v.Position, reach), away = DriverAway(world, v);
         // A blast's push is the body's own for a while: a parked one, a deck open as a building.
         // So is a wreck's hull until it lies on the bed: afloat with its ramp down it would hang there as a building.
-        bool hold = moved || uncovered || Stowing(world, v) || world.Tick >= v.ThrownUntil && !Sinking(world, v) && (parked || open || away);
+        bool hold = moved || uncovered || Stowing(world, v) || world.Tick >= v.ThrownUntil && !Sinking(world, v) && (parked || (open || away) && !bobbing && !Riding(v));
         if (RouteTrace.On && hold != v.Held && (v.Route.Goal is not null || v.GroundSpeed > TraceHoldSpeed || v.Destroyed))
         {
             RouteTrace.Write(string.Create(System.Globalization.CultureInfo.InvariantCulture,
@@ -966,14 +983,20 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         : Texts.Tr("{1} can't move: it is out of fuel.", d.Text(d.Name));
 
     /// <summary>
+    /// The terrain's ground type a wheel finds at (x, z) where it is <paramref name="steepness"/> steep (dirt while its maps load).
+    /// </summary>
+    internal GroundType GroundAt(float x, float z, float steepness) => _ground.Terrain(x, z, steepness) ?? GroundType.Dirt;
+
+    /// <summary>
     /// <paramref name="v"/> was sent somewhere and does not move (as fitted, or out of fuel), however the goal came: it is dropped,
     /// and a player's driver is told <paramref name="why"/>. A grounded vehicle only: one in the air keeps flying on what it has, or
     /// comes down as its pilot has it (<see cref="FlightPilot"/>).
     /// </summary>
-    void Refuse(World world, Vehicle v, string why)
+    internal void Refuse(World world, Vehicle v, string why)
     {
         if (v.Airborne) return;
 
+        RouteTrace.Refused(v, why);
         Stopped(world, v);
         if (world.Characters.TryResolveNext(v.Driver, out int slot) && world.Characters.Cold(slot) is { IsPlayer: true }) world.Post(why);
     }
@@ -1562,22 +1585,27 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     }
 
     /// <summary>
-    /// The ramp's plate in the physics scene where it is drawn now, moving with the body: the other vehicles drive up it and are swept by it.
+    /// The ramps' plates in the physics scene where they are drawn now, moving with the body: the other vehicles drive up them and are swept by
+    /// them.
     /// </summary>
     void Plate(Vehicle v, BepuPhysics.BodyReference body)
     {
         var motion = body.Velocity;
-        if (VehicleRamps.PlateBox(v) is { } plate)
+        for (int i = 0; i < v.Ramps.Length; i++)
         {
-            var moving = new BepuPhysics.BodyVelocity(motion.Linear + Vector3.Cross(motion.Angular, plate.Centre - body.Pose.Position), motion.Angular);
-            _physics!.SetPlate(ref v.Plate, v.Id.Value, plate.Size, new BepuPhysics.RigidPose(plate.Centre, plate.Rotation), moving);
-        }
+            var state = v.Ramps[i];
+            if (VehicleRamps.PlateBox(v, i) is { } plate)
+            {
+                var moving = new BepuPhysics.BodyVelocity(motion.Linear + Vector3.Cross(motion.Angular, plate.Centre - body.Pose.Position), motion.Angular);
+                _physics!.SetPlate(ref state.Plate, v.Id.Value, plate.Size, new BepuPhysics.RigidPose(plate.Centre, plate.Rotation), moving);
+            }
 
-        // The ramp's gate, a box of the same kind: it closes the deck's gap to the other vehicles while it stands.
-        if (VehicleRamps.GateBox(v) is { } gate)
-        {
-            var moving = new BepuPhysics.BodyVelocity(motion.Linear + Vector3.Cross(motion.Angular, gate.Centre - body.Pose.Position), motion.Angular);
-            _physics!.SetPlate(ref v.Gate, v.Id.Value, gate.Size, new BepuPhysics.RigidPose(gate.Centre, gate.Rotation), moving);
+            // The ramp's gate, a box of the same kind: it closes the deck's gap to the other vehicles while it stands.
+            if (VehicleRamps.GateBox(v, i) is { } gate)
+            {
+                var moving = new BepuPhysics.BodyVelocity(motion.Linear + Vector3.Cross(motion.Angular, gate.Centre - body.Pose.Position), motion.Angular);
+                _physics!.SetPlate(ref state.Gate, v.Id.Value, gate.Size, new BepuPhysics.RigidPose(gate.Centre, gate.Rotation), moving);
+            }
         }
     }
 
@@ -1852,6 +1880,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             RampLowered = v.RampLowered,
             RampDown = v.RampDown,
             RampFit = v.RampFit,
+            Ramps = [.. v.Ramps.Select(r => new RampView(r.Lowered, r.Down, r.Fit))],
             LightsOff = v.LightsOff,
             Aboard = [.. v.Aboard],
             Health = Math.Clamp(1 - v.Damage / v.Definition.Health, 0, 1),
@@ -1894,6 +1923,8 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             Throttle = v.Definition.Medium == VehicleMedium.Water ? HullDynamics.Screw(v) : v.Input.Throttle,
             Brake = v.Input.Brake,
             Steer = Steered(v),
+            Screws = v.Definition.Medium == VehicleMedium.Water ? [v.ScrewShare, .. v.MoreScrewShares] : [],
+            Rudder = v.Definition.Medium == VehicleMedium.Water ? Ruddered(v) : 0,
             HornTick = v.HornTick,
             BrokeTick = v.BrokeTick,
             BlastTick = v.BlastTick,
@@ -1919,6 +1950,17 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
 
         return v.Input.Steer;
     }
+
+    /// <summary>
+    /// A hull's rudder as it is drawn (radians, <see cref="VehicleSnapshot.Rudder"/>): the angle its helmsman puts it at (<see cref="Vehicle.Rudder"/>, <see cref="HullPlane"/>), its
+    /// trailing edge toward the side a positive helm swings the nose to going ahead (the same blade turns it the other way going astern).
+    /// </summary>
+    internal static float Ruddered(Vehicle v) => -v.Rudder;
+
+    /// <summary>
+    /// A rudder hard over (radians): a ship's 35 degrees.
+    /// </summary>
+    internal const float HardOver = 35 * MathF.PI / 180;
 
     #endregion
 
@@ -1969,6 +2011,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
 
             yield return new SavedVehicle(v.Definition.Id, v.Position, v.Rotation, riders, v.RampDown, v.Damage)
             {
+                RampsDown = v.Ramps.Length > 1 ? [.. v.Ramps.Select(r => r.Down)] : null,
                 Components = v.Components.Items.GroupBy(i => i.Section).ToDictionary(g => g.Key, g => g.First().Record),
                 ComponentItems = Locks.ContainerSave.Write(v.Components),
                 Inventories = v.Inventories,
@@ -1988,18 +2031,29 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
                 Walk = v.Walk is { } walk ? WalkerSave.Write(walk) : null,
                 Tilted = v.TiltedTicks > 0 ? v.TiltedTicks : null,
                 Screw = v.ScrewShare != 0 ? v.ScrewShare : null,
+                Screws = v.MoreScrewShares.Any(share => share != 0) ? [.. v.MoreScrewShares] : null,
                 Anchor = v.Anchor,
                 Adrift = v.Adrift > 0 ? v.Adrift : null,
-                OwnFuel = v.OwnFuel < FuelTanks.Own(v.Definition, FuelPool.Tanks) ? v.OwnFuel : null,
+                OwnFuel = v.Definition.BuiltInTanks.Count == 0 && v.OwnFuel < FuelTanks.Own(v.Definition, FuelPool.Tanks) ? v.OwnFuel : null,
+                BuiltIn = v.BuiltIn.Length > 0 ? [.. v.BuiltIn] : null,
                 OwnCargo = v.OwnCargo > 0 ? v.OwnCargo : null,
-                Uses = v.Definition.FuelSlots.Count > 0 ? [.. v.Definition.FuelSlots.Where((_, i) => v.Taps[i].Use).Select(s => s.Slot)] : null,
-                Gives = v.Definition.FuelSlots.Count > 0 ? [.. v.Definition.FuelSlots.Where((_, i) => v.Taps[i].Gives).Select(s => s.Slot)] : null,
-                Takes = v.Definition.FuelSlots.Count > 0 ? [.. v.Definition.FuelSlots.Where((_, i) => v.Taps[i].Takes).Select(s => s.Slot)] : null,
+                Uses = Switched(v, FuelSwitch.Use),
+                Gives = Switched(v, FuelSwitch.Gives),
+                Takes = Switched(v, FuelSwitch.Takes),
                 Weapons = VehicleWeapons.Saved(v),
                 WeaponTargets = v.TargetsWaiting ?? VehicleWeapons.Targets(_world, v),
             };
         }
     }
+
+    /// <summary>
+    /// The fuel slots' ids and built-in tanks' keys (<see cref="FuelTanks.BuiltInKey"/>) of <paramref name="v"/>'s tanks with the switch
+    /// <paramref name="which"/> on (null: it has neither).
+    /// </summary>
+    static string[]? Switched(Vehicle v, FuelSwitch which) => v.Definition.FuelSlots.Count + v.BuiltInTaps.Length > 0
+        ? [.. v.Definition.FuelSlots.Where((_, i) => v.Taps[i].Is(which)).Select(s => s.Slot),
+            .. Enumerable.Range(0, v.BuiltInTaps.Length).Where(i => v.BuiltInTaps[i].Is(which)).Select(FuelTanks.BuiltInKey)]
+        : null;
 
     /// <summary>
     /// A body's velocity to save, linear then angular (null: at rest or held).
@@ -2085,13 +2139,27 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         var v = new Vehicle(id, d, _physics.AddBody(d, saved.Position, saved.Rotation, id.Value)) { Position = saved.Position, Rotation = saved.Rotation };
         Restock(v, saved);
         v.Waiting = saved.Riders.Length == v.Riders.Length ? saved.Riders : null;
-        (v.RampDown, v.RampLowered) = d.Ramp is null ? (false, 0) : (saved.RampDown, saved.RampDown ? 1 : 0);
+        // Several ramps' states when written, else the first's alone; one missing stays up, one more than the vehicle has is dropped.
+        for (int i = 0; i < v.Ramps.Length; i++)
+        {
+            bool down = saved.RampsDown is { } all ? i < all.Length && all[i] : i == 0 && saved.RampDown;
+            (v.Ramps[i].Down, v.Ramps[i].Lowered) = (down, down ? 1 : 0);
+        }
         (v.Damage, v.Broken) = (Math.Clamp(saved.Damage, 0, d.Health), saved.Damage >= d.BrokenAt * d.Health);
         v.Destroyed = saved.Damage >= d.Health;
         if (v.Destroyed) (v.Inventories, v.AmmoStore) = ([], null);
         v.LightsOff = saved.LightsOff;
         // Absent: the chassis' own regular tank full, its transport tank empty.
-        if (saved.OwnFuel is { } own && float.IsFinite(own)) v.OwnFuel = Math.Clamp(own, 0, FuelTanks.Own(d, FuelPool.Tanks));
+        // Built-in tanks: their own litres, else (another layout's, or an older save's single figure) their sum spread over them by size.
+        bool builtInSaved = saved.BuiltIn is { } savedBuiltIn && savedBuiltIn.All(float.IsFinite);
+        if (d.BuiltInTanks.Count > 0)
+        {
+            if (builtInSaved && saved.BuiltIn!.Length == v.BuiltIn.Length)
+                for (int i = 0; i < v.BuiltIn.Length; i++) v.BuiltIn[i] = Math.Clamp(saved.BuiltIn[i], 0, d.BuiltInTanks[i].Capacity);
+            else if ((builtInSaved ? saved.BuiltIn!.Sum() : saved.OwnFuel) is { } spread && float.IsFinite(spread)) v.BuiltIn = FuelTanks.Spread(d.BuiltInTanks, spread);
+        }
+        else if ((saved.OwnFuel ?? (builtInSaved ? saved.BuiltIn!.Sum() : (float?)null)) is { } own && float.IsFinite(own))
+            v.OwnFuel = Math.Clamp(own, 0, FuelTanks.Own(d, FuelPool.Tanks));
         if (saved.OwnCargo is { } ownCargo && float.IsFinite(ownCargo)) v.OwnCargo = Math.Clamp(ownCargo, 0, FuelTanks.Own(d, FuelPool.Cargo));
         // Absent: as the components say.
         for (int i = 0; i < d.FuelSlots.Count; i++)
@@ -2100,6 +2168,14 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             if (saved.Uses is { } uses) v.Taps[i] = v.Taps[i] with { Use = d.FuelSlots[i].Fuel > 0 && uses.Contains(slot) };
             if (saved.Gives is { } gives) v.Taps[i] = v.Taps[i] with { Gives = gives.Contains(slot) };
             if (saved.Takes is { } takes) v.Taps[i] = v.Taps[i] with { Takes = takes.Contains(slot) };
+        }
+        // A save written with built-in tanks has their litres (always) and their switches; an older one keeps the defaults.
+        for (int i = 0; i < (builtInSaved ? v.BuiltInTaps.Length : 0); i++)
+        {
+            string key = FuelTanks.BuiltInKey(i);
+            if (saved.Uses is { } uses) v.BuiltInTaps[i] = v.BuiltInTaps[i] with { Use = uses.Contains(key) };
+            if (saved.Gives is { } gives) v.BuiltInTaps[i] = v.BuiltInTaps[i] with { Gives = gives.Contains(key) };
+            if (saved.Takes is { } takes) v.BuiltInTaps[i] = v.BuiltInTaps[i] with { Takes = takes.Contains(key) };
         }
         Unpool(v, saved);
         VehicleWeapons.Restore(v, saved.Weapons);
@@ -2136,6 +2212,8 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         {
             v.TiltedTicks = Math.Max(0, saved.Tilted ?? 0);
             v.ScrewShare = saved.Screw is { } screw && float.IsFinite(screw) ? Math.Clamp(screw, -1, 1) : 0;
+            var more = saved.Screws ?? [];
+            v.MoreScrewShares = [.. Enumerable.Range(0, HullScrew.Count(v.Definition) - 1).Select(i => i < more.Length ? Math.Clamp(more[i], -1, 1) : 0)];
             v.Anchor = saved.Anchor;
             v.Adrift = saved.Adrift is { } adrift && float.IsFinite(adrift) ? MathF.Max(0, adrift) : 0;
         }
@@ -2193,6 +2271,11 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             hasher.Add(v.Held);
             hasher.Add(v.RampLowered);
             hasher.Add(v.RampDown);
+            for (int i = 1; i < v.Ramps.Length; i++)
+            {
+                hasher.Add(v.Ramps[i].Lowered);
+                hasher.Add(v.Ramps[i].Down);
+            }
             hasher.Add(v.LightsOff);
             foreach (var w in v.Wheels) hasher.Add(w.Compression);
             foreach (var r in v.Riders) hasher.Add(r);
@@ -2214,7 +2297,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             hasher.Add(v.EngineOn);
             hasher.Add(v.EngineIdle);
             foreach (var tank in FuelTanks.Of(v)) hasher.Add(FuelTanks.Litres(v, tank));
-            foreach (var tap in v.Taps)
+            foreach (var tap in v.Taps.Concat(v.BuiltInTaps))
             {
                 hasher.Add(tap.Use);
                 hasher.Add(tap.Gives);
@@ -2231,6 +2314,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             {
                 hasher.Add(v.TiltedTicks);
                 hasher.Add(v.ScrewShare);
+                foreach (float share in v.MoreScrewShares) hasher.Add(share);
                 hasher.Add(v.Adrift);
                 hasher.Add(v.Anchor.HasValue);
                 if (v.Anchor is { } anchor)

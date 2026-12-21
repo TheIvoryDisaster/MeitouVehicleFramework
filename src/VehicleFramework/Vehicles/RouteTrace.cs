@@ -144,6 +144,22 @@ internal static class RouteTrace
         if (text.Length > 0) Write("plan-detail\n" + text);
     }
 
+    /// <summary>
+    /// A leg on a carrier's deck starts (<see cref="VehicleDeckRoutes"/>): its stage, the way it is driven and its points in the world.
+    /// </summary>
+    public static void DeckLeg(Vehicle v, string stage, int way, IEnumerable<Vector3> points)
+    {
+        if (On) Write($"deck-leg {Name(v)} at={At(v.Position)} {stage} way={way} points={string.Join(" ", points.Select(At))}");
+    }
+
+    /// <summary>
+    /// An order refused with the reason the player is told.
+    /// </summary>
+    public static void Refused(Vehicle v, string why)
+    {
+        if (On) Write($"refused {Name(v)} at={At(v.Position)} why={why}");
+    }
+
     public static void NearFail(Vehicle v, Vector3 target, int fails)
     {
         if (On) Write($"near-fail {Name(v)} at={At(v.Position)} target={At(target)} fails={fails}");

@@ -37,14 +37,27 @@ internal enum FuelClass
 }
 
 /// <summary>
-/// One of a vehicle's tanks: a fuel slot's (its index in <see cref="VehicleDefinition.FuelSlots"/>) or the chassis' own of a kind
-/// (<see cref="OwnFuel"/>, <see cref="OwnCargo"/>), the kind, the litres it holds and its switches.
+/// One of a vehicle's tanks: a fuel slot's (its index in <see cref="VehicleDefinition.FuelSlots"/>), the chassis' own of a kind
+/// (<see cref="OwnFuel"/>, <see cref="OwnCargo"/>) or one of its named built-in tanks (<see cref="BuiltInSlot"/>), the kind, the litres it
+/// holds and its switches.
 /// </summary>
 internal readonly record struct FuelTank(int Slot, FuelPool Pool, float Capacity, FuelTap Tap)
 {
     public const int OwnFuel = -1, OwnCargo = -2;
 
+    /// <summary>
+    /// The chassis' built-in tank <paramref name="index"/> (<see cref="VehicleDefinition.BuiltInTanks"/>) as a tank's slot.
+    /// </summary>
+    public static int BuiltInSlot(int index) => -3 - index;
+
     public bool Own => Slot < 0;
+
+    public bool BuiltIn => Slot <= -3;
+
+    /// <summary>
+    /// Its index among the chassis' built-in tanks (for one that is).
+    /// </summary>
+    public int Index => -3 - Slot;
 
     public FuelClass Class => FuelTanks.ClassOf(Tap);
 }
@@ -58,7 +71,11 @@ internal readonly record struct FuelTank(int Slot, FuelPool Pool, float Capacity
 /// framework's own (<see cref="Mark"/>, one per tank) that keeps it out of every stack and join: the engine pools two charged items of a kind
 /// into one unit where their charges fit in one, and two half-empty tanks would have made one, the other gone. The chassis' own tank of each
 /// kind has no item: the vehicle keeps its litres (<see cref="Vehicle.OwnFuel"/>, <see cref="Vehicle.OwnCargo"/>); it takes fuel, has no
-/// switches and is burnt last.
+/// switches and is burnt last. A chassis with named built-in tanks (<see cref="VehicleDefinition.BuiltInTanks"/>) has them instead of its own
+/// regular tank: each holds its own litres (<see cref="Vehicle.BuiltIn"/>) and has its own switches (<see cref="Vehicle.BuiltInTaps"/>,
+/// starting used, taking and not giving), comes after the fuel slots' in their class, and where several of them are worked in a row
+/// (burnt, poured into, drawn from) the litres are shared among them by what each holds or has room for, so tanks equally full stay so
+/// (a pair port and starboard keeps the trim).
 /// <para>The engine burns only regular tanks that are used (<see cref="FuelTap.Use"/>): gives-only first, then both, neither and takes-only,
 /// slot order within a class, the chassis' own last, so what workers may draw goes first and the reserve last. Workers fill takes-only room
 /// from any fuel and both-on room only from spare fuel (<see cref="Room"/>), draw from giving tanks (<see cref="Drawable"/>), and leave
@@ -82,6 +99,43 @@ internal static class FuelTanks
     /// </summary>
     public static float Own(VehicleDefinition d, FuelPool pool) =>
         MathF.Max(0, Capacity(d, pool) - d.FuelSlots.Where(s => PoolOf(s) == pool).Sum(s => s.Capacity));
+
+    /// <summary>
+    /// The switches a built-in tank starts with: used, taking fuel, giving none (as a tank component's defaults).
+    /// </summary>
+    public static readonly FuelTap BuiltInDefault = new(Use: true, Gives: false, Takes: true);
+
+    /// <summary>
+    /// The key a built-in tank's switches go by in commands and saves, in place of a fuel slot's id (<see cref="SetFuelTap.Slot"/>).
+    /// </summary>
+    public static string BuiltInKey(int index) => FormattableString.Invariant($"built-in-{index}");
+
+    /// <summary>
+    /// The built-in tank <paramref name="key"/> names (<see cref="BuiltInKey"/>) of <paramref name="d"/>, or -1.
+    /// </summary>
+    public static int BuiltInOf(VehicleDefinition d, string key)
+    {
+        for (int i = 0; i < d.BuiltInTanks.Count; i++)
+            if (key == BuiltInKey(i)) return i;
+        return -1;
+    }
+
+    /// <summary>
+    /// <paramref name="litres"/> of a chassis' own regular fuel spread over its built-in tanks <paramref name="tanks"/> in proportion to what
+    /// each holds (an older save's single figure).
+    /// </summary>
+    public static float[] Spread(IReadOnlyList<BuiltInTank> tanks, float litres)
+    {
+        float all = tanks.Sum(t => t.Capacity);
+        return [.. tanks.Select(t => all > 0 ? Math.Clamp(litres * t.Capacity / all, 0, t.Capacity) : 0)];
+    }
+
+    /// <summary>
+    /// How many workers may work at <paramref name="pool"/> of <paramref name="d"/> at once: any number where it is shared, else one per named
+    /// built-in tank (one with none).
+    /// </summary>
+    public static int Places(VehicleDefinition d, FuelPool pool) =>
+        Shared(d, pool) ? int.MaxValue : pool == FuelPool.Tanks ? Math.Max(1, d.BuiltInTanks.Count) : 1;
 
     /// <summary>
     /// <paramref name="tap"/>'s switch <paramref name="which"/>, and the switches with it set to <paramref name="on"/>.
@@ -109,14 +163,19 @@ internal static class FuelTanks
     };
 
     /// <summary>
-    /// <paramref name="d"/>'s tanks: the chassis' own regular and transport ones (where it has them), then its fuel slots' in their order, each
-    /// with its switches from <paramref name="taps"/> (one per fuel slot; one missing is its component's default).
+    /// <paramref name="d"/>'s tanks: the chassis' own regular ones (its built-in tanks, each with its switches from
+    /// <paramref name="builtIn"/>, else its own tank) and transport one (where it has them), then its fuel slots' in their order, each with its
+    /// switches from <paramref name="taps"/> (one per fuel slot; one missing is its component's default).
     /// </summary>
-    public static List<FuelTank> Of(VehicleDefinition d, IReadOnlyList<FuelTap> taps)
+    public static List<FuelTank> Of(VehicleDefinition d, IReadOnlyList<FuelTap> taps, IReadOnlyList<FuelTap>? builtIn = null)
     {
-        var tanks = new List<FuelTank>(d.FuelSlots.Count + 2);
+        var tanks = new List<FuelTank>(d.FuelSlots.Count + d.BuiltInTanks.Count + 2);
         float fuel = Own(d, FuelPool.Tanks), cargo = Own(d, FuelPool.Cargo);
-        if (fuel > 0) tanks.Add(new FuelTank(FuelTank.OwnFuel, FuelPool.Tanks, fuel, new FuelTap(Use: true, Gives: false, Takes: true)));
+        if (d.BuiltInTanks.Count > 0)
+            for (int i = 0; i < d.BuiltInTanks.Count; i++)
+                tanks.Add(new FuelTank(FuelTank.BuiltInSlot(i), FuelPool.Tanks, d.BuiltInTanks[i].Capacity,
+                    builtIn is not null && i < builtIn.Count ? builtIn[i] : BuiltInDefault));
+        else if (fuel > 0) tanks.Add(new FuelTank(FuelTank.OwnFuel, FuelPool.Tanks, fuel, new FuelTap(Use: true, Gives: false, Takes: true)));
         if (cargo > 0) tanks.Add(new FuelTank(FuelTank.OwnCargo, FuelPool.Cargo, cargo, new FuelTap(Use: false, Gives: false, Takes: true)));
         for (int i = 0; i < d.FuelSlots.Count; i++)
         {
@@ -128,7 +187,7 @@ internal static class FuelTanks
         return tanks;
     }
 
-    public static List<FuelTank> Of(Vehicle v) => Of(v.Definition, v.Taps);
+    public static List<FuelTank> Of(Vehicle v) => Of(v.Definition, v.Taps, v.BuiltInTaps);
 
     /// <summary>
     /// The charges of a full item of a tank (its record's).
@@ -180,6 +239,7 @@ internal static class FuelTanks
     {
         FuelTank.OwnFuel => v.OwnFuel,
         FuelTank.OwnCargo => v.OwnCargo,
+        < FuelTank.OwnCargo => t.Index < v.BuiltIn.Length ? v.BuiltIn[t.Index] : 0,
         _ => Item(v, t.Slot) is { } item ? Litres(item, t.Capacity) : 0,
     };
 
@@ -191,6 +251,7 @@ internal static class FuelTanks
         litres = Math.Clamp(litres, 0, t.Capacity);
         if (t.Slot == FuelTank.OwnFuel) v.OwnFuel = litres;
         else if (t.Slot == FuelTank.OwnCargo) v.OwnCargo = litres;
+        else if (t.BuiltIn) { if (t.Index < v.BuiltIn.Length) v.BuiltIn[t.Index] = litres; }
         else if (Item(v, t.Slot) is { } item) Put(item, t.Capacity, litres, Mark(tick, v, t.Slot));
     }
 
@@ -215,17 +276,43 @@ internal static class FuelTanks
     /// <summary>
     /// Burns up to <paramref name="litres"/> out of <paramref name="v"/>'s used tanks in their order; the litres burnt.
     /// </summary>
-    public static float Burn(Vehicle v, float litres, long tick)
+    public static float Burn(Vehicle v, float litres, long tick) => Move(v, [.. Burnt(v)], litres, put: false, tick);
+
+    /// <summary>
+    /// Takes (or with <paramref name="put"/> pours) up to <paramref name="litres"/> out of (into) <paramref name="tanks"/> in their order, one
+    /// by one, built-in tanks in a row together, each by what it holds (or has room for); the litres moved.
+    /// </summary>
+    static float Move(Vehicle v, List<FuelTank> tanks, float litres, bool put, long tick)
     {
         float left = litres;
-        foreach (var t in Burnt(v))
+        for (int i = 0; i < tanks.Count;)
         {
             if (!(left > 0)) break;
-            float has = Litres(v, t), take = MathF.Min(has, left);
-            if (!(take > 0)) continue;
+            var t = tanks[i];
+            if (!t.BuiltIn)
+            {
+                i++;
+                float has = Litres(v, t), move = MathF.Min(put ? t.Capacity - has : has, left);
+                if (!(move > 0)) continue;
 
-            Set(v, t, has - take, tick);
-            left -= take;
+                Set(v, t, put ? has + move : has - move, tick);
+                left -= move;
+                continue;
+            }
+
+            int end = i;
+            while (end < tanks.Count && tanks[end].BuiltIn) end++;
+            float room = 0;
+            for (int k = i; k < end; k++) room += put ? tanks[k].Capacity - Litres(v, tanks[k]) : Litres(v, tanks[k]);
+            float share = room > 0 ? MathF.Min(left, room) / room : 0;
+            for (; i < end; i++)
+            {
+                float has = Litres(v, tanks[i]), move = (put ? tanks[i].Capacity - has : has) * share;
+                if (!(move > 0)) continue;
+
+                Set(v, tanks[i], put ? has + move : has - move, tick);
+                left -= MathF.Abs(Litres(v, tanks[i]) - has);
+            }
         }
 
         return litres - left;
@@ -258,55 +345,39 @@ internal static class FuelTanks
     /// Pours up to <paramref name="litres"/> into <paramref name="v"/>'s tanks that workers fill (<see cref="Filled"/>) in their order; the
     /// litres poured.
     /// </summary>
-    public static float Pour(Vehicle v, FuelPool pool, bool spare, float litres, long tick)
-    {
-        float left = litres;
-        foreach (var t in Filled(v, pool, spare))
-        {
-            if (!(left > 0)) break;
-            float has = Litres(v, t), put = MathF.Min(t.Capacity - has, left);
-            if (!(put > 0)) continue;
-
-            Set(v, t, has + put, tick);
-            left -= put;
-        }
-
-        return litres - left;
-    }
+    public static float Pour(Vehicle v, FuelPool pool, bool spare, float litres, long tick) =>
+        Move(v, [.. Filled(v, pool, spare)], litres, put: true, tick);
 
     /// <summary>
     /// Draws up to <paramref name="litres"/> out of <paramref name="v"/>'s giving tanks (<see cref="Drawn"/>) in their order; the litres drawn.
     /// </summary>
-    public static float Draw(Vehicle v, FuelPool pool, bool spare, float litres, long tick)
-    {
-        float left = litres;
-        foreach (var t in Drawn(v, pool, spare))
-        {
-            if (!(left > 0)) break;
-            float has = Litres(v, t), take = MathF.Min(has, left);
-            if (!(take > 0)) continue;
-
-            Set(v, t, has - take, tick);
-            left -= take;
-        }
-
-        return litres - left;
-    }
+    public static float Draw(Vehicle v, FuelPool pool, bool spare, float litres, long tick) =>
+        Move(v, [.. Drawn(v, pool, spare)], litres, put: false, tick);
 
     /// <summary>
-    /// Sets <paramref name="v"/>'s fuel to <paramref name="litres"/> (a test tool): into the fuel slot <paramref name="slot"/>'s tank, else
-    /// into its regular tanks in their order (the chassis' own first), the rest of them emptied.
+    /// Sets <paramref name="v"/>'s fuel to <paramref name="litres"/> (a test tool): into the fuel slot <paramref name="slot"/>'s tank (or the
+    /// built-in tank its key names, <see cref="BuiltInKey"/>), else into its regular tanks in their order (the chassis' own first, its built-in
+    /// tanks together, each by what it holds), the rest of them emptied.
     /// </summary>
     public static void Fill(Vehicle v, float litres, string? slot, long tick)
     {
+        var d = v.Definition;
+        float builtIn = d.BuiltInTanks.Count > 0 ? MathF.Min(Own(d, FuelPool.Tanks), MathF.Max(litres, 0)) : 0;
+        if (slot is null) litres -= builtIn;
+        float[] spread = Spread(d.BuiltInTanks, builtIn);
         foreach (var t in Of(v))
         {
             if (slot is not null)
             {
-                if (!t.Own && v.Definition.FuelSlots[t.Slot].Slot == slot) Set(v, t, litres, tick);
+                if (!t.Own && d.FuelSlots[t.Slot].Slot == slot || t.BuiltIn && BuiltInKey(t.Index) == slot) Set(v, t, litres, tick);
                 continue;
             }
             if (t.Pool != FuelPool.Tanks) continue;
+            if (t.BuiltIn)
+            {
+                Set(v, t, spread[t.Index], tick);
+                continue;
+            }
 
             float put = MathF.Min(t.Capacity, MathF.Max(litres, 0));
             Set(v, t, put, tick);

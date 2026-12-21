@@ -179,7 +179,10 @@ sealed class VehicleDrawing(ModContext mod, EngineRevs revs, DrawnMuzzles muzzle
                 continue;
             }
 
-            var (turn, origin) = Moved(part, motion, PartValue(now, before, alpha, motion, i));
+            var (turn, origin) = Moved(part, motion, PartValue(now, before, alpha, motion, (now.Id.Value, i, 0)));
+            int depth = 1;
+            for (var then = motion.Then; then is not null; then = then.Then, depth++)
+                (turn, origin) = Moved(part with { Offset = origin, Rotation = turn }, then, PartValue(now, before, alpha, then, (now.Id.Value, i, depth)));
             _pieces.Add(new Piece(part.Mesh, part.Scale, rotation * turn, position + Vector3.Transform(origin, rotation)));
         }
 
@@ -202,24 +205,45 @@ sealed class VehicleDrawing(ModContext mod, EngineRevs revs, DrawnMuzzles muzzle
         for (int k = bare; k < _pieces.Count && now.Destroyed; k++) _pieces[k] = new Piece(_pieces[k].Mesh, Gone, rotation, position);
         if (definition.Walker is { } walker) Legs(walker, now, before, alpha, position, rotation);
 
-        // The ramp's plate where its slide and tilt have it, a plate that only tilts made as long as its fit, and its gate.
-        if (definition.Ramp is { } ramp)
+        // Each ramp's plate where its slide and tilt have it, a plate that only tilts made as long as its fit, and its gate.
+        for (int i = 0; i < definition.Ramps.Count && i < now.Ramps.Count; i++)
         {
-            float lowered = before is null ? now.RampLowered : before.RampLowered + (now.RampLowered - before.RampLowered) * alpha;
-            if (ramp.Mesh is { } plate)
-            {
-                var (origin, turn, length) = ramp.Plate(lowered, now.RampFit);
-                _pieces.Add(new Piece(plate, 1, rotation * turn, position + Vector3.Transform(origin, rotation)) { Stretch = new Vector3(1, 1, length / ramp.Length) });
-            }
+            var ramp = definition.Ramps[i];
+            float was = before is { } then && i < then.Ramps.Count ? then.Ramps[i].Lowered : now.Ramps[i].Lowered;
+            float lowered = was + (now.Ramps[i].Lowered - was) * alpha;
+            if (ramp.Mesh is { } plate) Plate(ramp, plate, lowered, now.Ramps[i].Fit, position, rotation);
 
             if (ramp.Gate is { Mesh: { } gate } && ramp.GateAt(lowered) is { } at)
-            {
-                var facing = ramp.AtFront ? HalfTurn : Quaternion.Identity;
-                _pieces.Add(new Piece(gate, 1, rotation * facing, position + Vector3.Transform(at, rotation)));
-            }
+                _pieces.Add(new Piece(gate, 1, rotation * ramp.Facing, position + Vector3.Transform(at, rotation)));
         }
 
         return (position, rotation);
+    }
+
+    /// <summary>
+    /// A ramp's plate at <paramref name="lowered"/>: its mesh whole, a plate that only tilts stretched to its fit; with an extension its outer
+    /// section at the free edge and its inner one under it, each where the slide has it (<see cref="RampExtension.Sections"/>).
+    /// </summary>
+    void Plate(RampDefinition ramp, string mesh, float lowered, float fit, Vector3 position, Quaternion rotation)
+    {
+        var (origin, turn, length) = ramp.Plate(lowered, fit);
+        if (ramp.Extension is not { } extension)
+        {
+            _pieces.Add(new Piece(mesh, 1, rotation * turn, position + Vector3.Transform(origin, rotation)) { Stretch = new Vector3(1, 1, length / ramp.Length) });
+            return;
+        }
+
+        // The plate's origin lies at (extended - length) from the hinge along it; each section is drawn from its own hinge-side end.
+        float extended = ramp.Extended(lowered), start = extended - ramp.Length;
+        var (outer, inner) = extension.Sections(extended, ramp.Length);
+        Section(mesh, outer.From - start, 0);
+        Section(extension.Mesh, inner.From - start, extension.Drop);
+
+        void Section(string sectionMesh, float along, float drop)
+        {
+            var at = origin + Vector3.Transform(new Vector3(0, -drop, -along), turn);
+            _pieces.Add(new Piece(sectionMesh, 1, rotation * turn, position + Vector3.Transform(at, rotation)));
+        }
     }
 
     /// <summary>
@@ -360,29 +384,39 @@ sealed class VehicleDrawing(ModContext mod, EngineRevs revs, DrawnMuzzles muzzle
     /// How far each moving part's accumulated input has come (<see cref="PartInput.Travel"/> in units, <see cref="PartInput.Engine"/> in
     /// crank turns), by vehicle and part.
     /// </summary>
-    readonly Dictionary<(int Vehicle, int Part), double> _accumulated = [];
+    readonly Dictionary<(int Vehicle, int Part, int Depth), double> _accumulated = [];
+    /// <summary>
+    /// Where each moving part that follows its input at a rate (<see cref="PartMotion.Rate"/>) or runs up and down (a screw) was drawn,
+    /// by vehicle and part.
+    /// </summary>
+    readonly Dictionary<(int Vehicle, int Part, int Depth), float> _eased = [];
 
     /// <summary>
-    /// The value of <paramref name="motion"/>'s input this frame: the snapshots' own values between the two by the alpha, the
-    /// travelled way and the engine's crank turns accumulated here (0 for a wreck).
+    /// The value of <paramref name="motion"/>'s input this frame: the snapshots' own values between the two by the alpha (followed at its
+    /// rate, if it has one), the travelled way, the engine's crank turns and a screw's shaft turns accumulated here (0 for a wreck).
+    /// <paramref name="key"/> is the part's: the vehicle, its index and how deep in its motions' chain this one lies.
     /// </summary>
-    float PartValue(VehicleSnapshot now, VehicleSnapshot? before, float alpha, PartMotion motion, int part)
+    float PartValue(VehicleSnapshot now, VehicleSnapshot? before, float alpha, PartMotion motion, (int Vehicle, int Part, int Depth) key)
     {
         if (now.Destroyed) return 0;
 
         float Mixed(Func<VehicleSnapshot, float> of) => before is null ? of(now) : float.Lerp(of(before), of(now), alpha);
         switch (motion.Input)
         {
-            case PartInput.Steer: return Math.Clamp(Mixed(static s => s.Steer), -1, 1);
-            case PartInput.Throttle: return Math.Clamp(Mixed(static s => MathF.Abs(s.Throttle)), 0, 1);
-            case PartInput.Brake: return Math.Clamp(Mixed(static s => s.Brake), 0, 1);
-            case PartInput.Ramp: return Math.Clamp(Mixed(static s => s.RampLowered), 0, 1);
+            case PartInput.Steer: return Followed(key, motion, Math.Clamp(Mixed(static s => s.Steer), -1, 1));
+            case PartInput.Throttle: return Followed(key, motion, Math.Clamp(Mixed(static s => MathF.Abs(s.Throttle)), 0, 1));
+            case PartInput.Brake: return Followed(key, motion, Math.Clamp(Mixed(static s => s.Brake), 0, 1));
+            case PartInput.Ramp: return Followed(key, motion, Math.Clamp(Mixed(s => RampInput(s, motion.Ramp)), 0, 1));
+            case PartInput.Rudder: return Followed(key, motion, Mixed(static s => s.Rudder));
         }
 
-        double step = motion.Input == PartInput.Travel
-            ? now.Speed * _seconds
-            : revs.Of(now.Id) is { } engine ? engine.Rpm / SecondsPerMinute * _seconds : 0;
-        var key = (now.Id.Value, part);
+        double step = motion.Input switch
+        {
+            PartInput.Travel => now.Speed * _seconds,
+            PartInput.Screw => ScrewStep(key, motion, now),
+            _ => revs.Of(now.Id) is { } engine ? engine.Rpm / SecondsPerMinute * _seconds : 0,
+        };
+        step = Math.Clamp(step, -MostStep(motion), MostStep(motion));
         double value = _accumulated.GetValueOrDefault(key) + step;
         // A pure turn repeats after a whole one: keep the sum small.
         if (motion.Slide == Vector3.Zero && motion.Turn != 0) value %= Math.Tau / Math.Abs(motion.Turn);
@@ -391,6 +425,63 @@ sealed class VehicleDrawing(ModContext mod, EngineRevs revs, DrawnMuzzles muzzle
     }
 
     const float SecondsPerMinute = 60;
+
+    /// <summary>
+    /// <paramref name="asked"/> as part <paramref name="key"/> is drawn following it: at once, or at most its motion's
+    /// <see cref="PartMotion.Rate"/> a second from where it was last drawn.
+    /// </summary>
+    float Followed((int Vehicle, int Part, int Depth) key, PartMotion motion, float asked)
+    {
+        if (!(motion.Rate > 0)) return asked;
+
+        float was = _eased.TryGetValue(key, out float drawn) ? drawn : asked;
+        return _eased[key] = Toward(was, asked, motion.Rate * _seconds);
+    }
+
+    /// <summary>
+    /// <paramref name="from"/> moved toward <paramref name="to"/> by no more than <paramref name="most"/>.
+    /// </summary>
+    internal static float Toward(float from, float to, float most) => from + Math.Clamp(to - from, -most, most);
+
+    /// <summary>
+    /// The most an accumulated input moves in one frame (in the input's units): a share of the turn between two of its blades
+    /// (<see cref="PartMotion.Blades"/>, <see cref="RotorStep"/>), or no limit.
+    /// </summary>
+    internal static double MostStep(PartMotion motion) =>
+        motion.Blades > 0 && motion.Turn != 0 ? RotorStep * MathF.Tau / motion.Blades / MathF.Abs(motion.Turn) : double.PositiveInfinity;
+
+    /// <summary>
+    /// How far screw part <paramref name="key"/>'s shaft turns this frame (turns): at the speed its screw works at
+    /// (<see cref="ScrewTurning"/>), run up and down to it over <see cref="PropellerSeconds"/> for a whole range of it.
+    /// </summary>
+    double ScrewStep((int Vehicle, int Part, int Depth) key, PartMotion motion, VehicleSnapshot now)
+    {
+        float share = motion.Screw >= 0 && motion.Screw < now.Screws.Count ? now.Screws[motion.Screw] : 0;
+        float turning = Toward(_eased.GetValueOrDefault(key), ScrewTurning(share, now.EngineOn), _seconds / PropellerSeconds);
+        _eased[key] = turning;
+        return turning * motion.Rpm / SecondsPerMinute * _seconds;
+    }
+
+    /// <summary>
+    /// The share of its full speed a screw's shaft turns at (signed: negative astern) when it works at <paramref name="share"/> of its full
+    /// push: standing with the engine stopped or out of gear (a share under <see cref="ScrewGear"/>, as it reverses through idle), at
+    /// <see cref="ScrewIdle"/> at least in gear.
+    /// </summary>
+    internal static float ScrewTurning(float share, bool running)
+    {
+        float size = MathF.Abs(share);
+        return !running || !(size >= ScrewGear) ? 0 : MathF.Sign(share) * (ScrewIdle + (1 - ScrewIdle) * MathF.Min(1, size));
+    }
+
+    /// <summary>
+    /// The least share of its push at which a screw counts as in gear, and the share of its full speed its shaft turns at idle in gear.
+    /// </summary>
+    const float ScrewGear = 0.02f, ScrewIdle = 0.2f;
+
+    /// <summary>
+    /// How far ramp <paramref name="ramp"/> of <paramref name="v"/> is lowered (<see cref="PartMotion.Ramp"/>; 0 for a ramp it has not).
+    /// </summary>
+    internal static float RampInput(VehicleSnapshot v, int ramp) => ramp >= 0 && ramp < v.Ramps.Count ? v.Ramps[ramp].Lowered : 0;
 
     /// <summary>
     /// A moving part's turn and origin in the vehicle's space: its own pose turned about the motion's axis through its pivot by
@@ -573,6 +664,7 @@ sealed class VehicleDrawing(ModContext mod, EngineRevs revs, DrawnMuzzles muzzle
         foreach (var key in _kicks.Keys.Where(k => !now.Any(v => v.Id.Value == k.Vehicle)).ToArray()) _kicks.Remove(key);
         _glowing.RemoveWhere(k => !now.Any(v => v.Id.Value == k.Vehicle));
         foreach (var key in _accumulated.Keys.Where(k => !now.Any(v => v.Id.Value == k.Vehicle)).ToArray()) _accumulated.Remove(key);
+        foreach (var key in _eased.Keys.Where(k => !now.Any(v => v.Id.Value == k.Vehicle)).ToArray()) _eased.Remove(key);
         foreach (var key in _belts.Keys.Where(k => !now.Any(v => v.Id.Value == k.Vehicle)).ToArray()) _belts.Remove(key);
         foreach (var key in _turned.Keys.Where(k => !now.Any(v => v.Id.Value == k.Vehicle)).ToArray()) _turned.Remove(key);
         foreach (var key in _propellers.Keys.Where(k => !now.Any(v => v.Id.Value == k.Vehicle)).ToArray()) _propellers.Remove(key);

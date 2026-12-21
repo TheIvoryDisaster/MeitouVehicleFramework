@@ -74,7 +74,18 @@ public sealed record BoardOrder(IReadOnlyList<CharacterId> Characters, VehicleId
 /// The driver's Lower ramp / Raise ramp: the vehicle's ramp goes down (<see cref="Lower"/>) or up, when the rules let it
 /// (<see cref="VehicleRamps"/>); the player is told when they do not.
 /// </summary>
-public sealed record RampOrder(VehicleId Vehicle, bool Lower) : SimCommand;
+public sealed record RampOrder(VehicleId Vehicle, bool Lower) : SimCommand
+{
+    /// <summary>
+    /// Which ramp: an index into the definition's <see cref="VehicleDefinition.Ramps"/>, or <see cref="All"/> for every one of them.
+    /// </summary>
+    public int Ramp { get; init; }
+
+    /// <summary>
+    /// <see cref="Ramp"/> for every ramp of the vehicle.
+    /// </summary>
+    public const int All = -1;
+}
 
 /// <summary>
 /// A character carrying another (a person or an animal, awake or not) walks to the vehicle and puts it in <see cref="SeatIndex"/>: the first of
@@ -244,7 +255,8 @@ public sealed record RemoveComponent(VehicleId Vehicle, string Slot) : SimComman
 public sealed record VehicleLightsOrder(VehicleId Vehicle, bool Off) : SimCommand, IPausedCommand;
 
 /// <summary>
-/// Switches one of a vehicle's fuel slot's tank's switches on or off (Use only on a regular tank) (<see cref="FuelTap"/>, <see cref="Vehicle.Taps"/>): its Fuel tab's tick
+/// Switches one of a vehicle's fuel slot's tank's switches on or off (Use only on a regular tank) (<see cref="FuelTap"/>, <see cref="Vehicle.Taps"/>), or a
+/// built-in tank's (<see cref="Slot"/> its key, <c>built-in-0</c>..., <see cref="Vehicle.BuiltInTaps"/>): its Fuel tab's tick
 /// buttons, the console's <c>vehicle tap</c>. Taken while paused too.
 /// </summary>
 public sealed record SetFuelTap(VehicleId Vehicle, string Slot, FuelSwitch Switch, bool On) : SimCommand, IPausedCommand;

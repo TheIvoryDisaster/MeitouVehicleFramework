@@ -36,24 +36,49 @@ internal sealed class VehicleObstacles
         }
     }
 
-    public static void Remove(World world, VehicleId id)
+    public static void Remove(World world, VehicleId id, int ramps)
     {
         if (world.SystemOf<RagdollSystem>() is not { } ragdolls) return;
 
         ragdolls.Obstacles.Remove(id.Carrier);
+        for (int i = 1; i < ramps; i++) ragdolls.Obstacles.Remove(RampCarrier(id, i));
     }
 
     /// <summary>
-    /// The ramp's plate where it is drawn now, moving with the body (none without a ramp).
+    /// The most ramps a vehicle's obstacles are numbered for.
+    /// </summary>
+    const int MostRamps = 16;
+
+    /// <summary>
+    /// The obstacle of ramp <paramref name="index"/> past the first (the first is the body's shifting part): an obstacle of its own under a
+    /// carrier id no vehicle has, since the engine gives an obstacle one shifting part.
+    /// </summary>
+    static Meitou.Simulation.Carriers.CarrierId RampCarrier(VehicleId id, int index) => new(id.Carrier.Owner, int.MinValue + id.Value * MostRamps + index);
+
+    /// <summary>
+    /// The ramps' plates where they are drawn now, moving with the body (none without a ramp).
     /// </summary>
     static void Plate(MovingObstacles obstacles, Vehicle v, BepuPhysics.BodyReference body)
     {
-        if (VehicleRamps.PlateBox(v) is not { } plate) return;
+        for (int i = 0; i < v.Ramps.Length && i < MostRamps; i++)
+        {
+            if (VehicleRamps.PlateBox(v, i) is not { } plate) continue;
 
-        var motion = body.Velocity;
-        var linear = motion.Linear + Vector3.Cross(motion.Angular, plate.Centre - body.Pose.Position);
-        var parts = new[] { new MovingObstacles.Part(Vector3.Zero, plate.Size) };
-        obstacles.Set(v.Id.Carrier, parts, plate.Centre, plate.Rotation, linear, motion.Angular, shifting: true);
+            var motion = body.Velocity;
+            var linear = motion.Linear + Vector3.Cross(motion.Angular, plate.Centre - body.Pose.Position);
+            var parts = new[] { new MovingObstacles.Part(Vector3.Zero, plate.Size) };
+            if (i == 0)
+            {
+                obstacles.Set(v.Id.Carrier, parts, plate.Centre, plate.Rotation, linear, motion.Angular, shifting: true);
+                continue;
+            }
+
+            var own = RampCarrier(v.Id, i);
+            float lowered = v.Ramps[i].Lowered;
+            obstacles.Set(own, parts, plate.Centre, plate.Rotation, linear, motion.Angular);
+            obstacles.SetUnrest(own, new MovingObstacles.Unrest(v.Crash.Last, Vector3.Transform(Vector3.UnitY, v.Rotation).Y, lowered is > 0 and < 1,
+                !v.Held && v.GroundSpeed > MovingSpeed));
+        }
     }
 
     /// <summary>
@@ -68,19 +93,21 @@ internal sealed class VehicleObstacles
     static MovingObstacles.Unrest UnrestOf(Vehicle v)
     {
         float upY = Vector3.Transform(Vector3.UnitY, v.Rotation).Y;
-        bool ramp = v.Definition.Ramp is not null && v.RampLowered is > 0 and < 1;
+        bool ramp = false;
+        foreach (var r in v.Ramps) ramp |= r.Lowered is > 0 and < 1;
         return new MovingObstacles.Unrest(v.Crash.Last, upY, ramp, !v.Held && v.GroundSpeed > MovingSpeed);
     }
 
     /// <summary>
-    /// The boxes of <paramref name="d"/> the ragdolls meet: its main box, its other boxes (those that carry, <see cref="BodyBox.Carries"/>), its deck's fence and pocket floors (as its physics body
-    /// has them).
+    /// The boxes of <paramref name="d"/> the ragdolls meet: its main box, its other boxes (those that carry, <see cref="BodyBox.Carries"/>), its deck's fence, pocket floors and levels (as its physics body
+    /// has them, a sloped level in steps).
     /// </summary>
     MovingObstacles.Part[] PartsOf(VehicleDefinition d)
     {
         if (_parts.TryGetValue(d, out var known)) return known;
 
-        var boxes = d.Boxes.Where(b => b.Carries).Prepend(new BodyBox(Vector3.Zero, d.Size)).Concat(VehicleDeckNav.Fence(d)).Concat(VehicleDeckNav.PocketFloors(d));
+        var boxes = d.Boxes.Where(b => b.Carries).Prepend(new BodyBox(Vector3.Zero, d.Size)).Concat(VehicleDeckNav.Fence(d)).Concat(VehicleDeckNav.PocketFloors(d))
+            .Concat(VehicleDeckNav.LevelSteps(d));
         return _parts[d] = [.. boxes.Select(b => new MovingObstacles.Part(b.Centre, b.Size))];
     }
 }

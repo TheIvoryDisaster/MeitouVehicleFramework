@@ -3,8 +3,9 @@ using System.Numerics;
 namespace VehicleFramework.Vehicles;
 
 /// <summary>
-/// A closed deck's floor as its passengers walk it: a grid of the vehicle's x and z over the deck and its pockets, a cell free where one may
-/// stand (on the deck, clear of the body boxes standing on it and of the buildings it carries), and the ways round what stands on it. Derived from
+/// A closed deck's floor as its passengers walk it: a grid of the vehicle's x and z over the deck, its pockets and its levels, a cell free where one
+/// may stand (on the deck, clear of the body boxes standing on it and of the buildings it carries) with its floor's height, and the ways round what
+/// stands on it, from cell to cell only within the deck's step (up a slope, never off a raised level's edge). Derived from
 /// the definition and the cargo, made again when either changes (<see cref="Of"/>): not saved.
 /// </summary>
 internal sealed class DeckFloor
@@ -29,23 +30,38 @@ internal sealed class DeckFloor
     readonly Vector2 _origin;
     readonly int _width, _length;
     readonly bool[] _free;
+    /// <summary>
+    /// Each cell's floor height (the deck's levels; the deck's height without them), and the most two neighbouring cells may differ by.
+    /// </summary>
+    readonly float[] _floor;
+    readonly float _step;
     readonly Dictionary<int, int[]> _ways = [];
+    readonly List<Site> _sites;
 
     DeckFloor(World world, Vehicle v, DeckDefinition deck, int cargo)
     {
         (_definition, _cargo) = (v.Definition, cargo);
-        var min = deck.Min;
-        var max = deck.Max;
-        foreach (var p in deck.Pockets) (min, max) = (Vector2.Min(min, p.Min), Vector2.Max(max, p.Max));
+        var (min, max) = deck.Bounds();
 
         _origin = min;
         _width = Math.Max(1, (int)MathF.Ceiling((max.X - min.X) / Cell));
         _length = Math.Max(1, (int)MathF.Ceiling((max.Y - min.Y) / Cell));
         _free = new bool[_width * _length];
-        var sites = Sites(world, v, out _pending);
+        _floor = new float[_free.Length];
+        _step = deck.Step;
+        _sites = Sites(world, v, out _pending);
         for (int i = 0; i < _free.Length; i++)
-            _free[i] = OnDeck(deck, Middle(i)) && !InBox(v.Definition, deck, Middle(i)) && !sites.Any(s => s.Holds(Middle(i), deck.Height));
+        {
+            var at = Middle(i);
+            _floor[i] = deck.FloorOr(at);
+            _free[i] = OnDeck(deck, at) && !InBox(v.Definition, _floor[i], at) && !Built(at, _floor[i]);
+        }
     }
+
+    /// <summary>
+    /// Whether the point (x, z) of the vehicle's space at the floor's <paramref name="height"/> lies on or beside a building it carries.
+    /// </summary>
+    public bool Built(Vector2 at, float height) => _sites.Exists(s => s.Holds(at, height));
 
     #region Making
 
@@ -102,10 +118,12 @@ internal sealed class DeckFloor
     }
 
     /// <summary>
-    /// Whether (x, z) is on the deck with <see cref="Margin"/> to its edge: in its rectangle, or in a pocket reached from the rectangle's side.
+    /// Whether (x, z) is on the deck with <see cref="Margin"/> to its edge: in its rectangle, or in a pocket reached from the rectangle's side; on
+    /// a deck with levels, wherever the floor reaches <see cref="Margin"/> round it within the deck's step (no nearer an edge or a drop).
     /// </summary>
     static bool OnDeck(DeckDefinition deck, Vector2 at)
     {
+        if (deck.Levels.Count > 0) return WithinStep(deck, at);
         if (Inside(deck.Min, deck.Max, at)) return true;
 
         foreach (var pocket in deck.Pockets)
@@ -119,18 +137,36 @@ internal sealed class DeckFloor
         return false;
     }
 
+    /// <summary>
+    /// Whether the floor is there at (x, z) and at <see cref="Margin"/> from it every way, all within the deck's step of each other.
+    /// </summary>
+    static bool WithinStep(DeckDefinition deck, Vector2 at)
+    {
+        if (deck.FloorAt(at) is not { } here) return false;
+
+        for (int dz = -1; dz <= 1; dz++)
+        {
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                if (deck.FloorAt(at + new Vector2(dx, dz) * Margin) is not { } there || MathF.Abs(there - here) > deck.Step) return false;
+            }
+        }
+
+        return true;
+    }
+
     static bool Inside(Vector2 min, Vector2 max, Vector2 at) =>
         at.X >= min.X + Margin && at.X <= max.X - Margin && at.Y >= min.Y + Margin && at.Y <= max.Y - Margin;
 
     /// <summary>
-    /// Whether (x, z) is within <see cref="Margin"/> of a body box standing on the deck.
+    /// Whether (x, z) is within <see cref="Margin"/> of a body box standing on the deck's floor there (<paramref name="floor"/>).
     /// </summary>
-    static bool InBox(VehicleDefinition d, DeckDefinition deck, Vector2 at)
+    static bool InBox(VehicleDefinition d, float floor, Vector2 at)
     {
         foreach (var box in d.Boxes)
         {
             var half = box.Size / 2 + new Vector3(Margin);
-            if (MathF.Abs(box.Centre.Y - deck.Height) <= half.Y && MathF.Abs(at.X - box.Centre.X) < half.X && MathF.Abs(at.Y - box.Centre.Z) < half.Z)
+            if (MathF.Abs(box.Centre.Y - floor) <= half.Y && MathF.Abs(at.X - box.Centre.X) < half.X && MathF.Abs(at.Y - box.Centre.Z) < half.Z)
                 return true;
         }
 
@@ -222,7 +258,7 @@ internal sealed class DeckFloor
 
     /// <summary>
     /// The free cells one step from <paramref name="cell"/> with the step's cost: the four beside it and the diagonals whose both sides are free
-    /// (no corner is cut).
+    /// (no corner is cut), each whose floor is within the deck's step of this one's.
     /// </summary>
     IEnumerable<(int Cell, int Cost)> Steps(int cell)
     {
@@ -233,6 +269,7 @@ internal sealed class DeckFloor
             {
                 if (dx == 0 && dz == 0 || !IsFree(x + dx, z + dz)) continue;
                 if (dx != 0 && dz != 0 && !(IsFree(x + dx, z) && IsFree(x, z + dz))) continue;
+                if (MathF.Abs(_floor[(z + dz) * _width + x + dx] - _floor[cell]) > _step) continue;
 
                 yield return ((z + dz) * _width + x + dx, dx != 0 && dz != 0 ? Diagonal : Straight);
             }
@@ -240,13 +277,19 @@ internal sealed class DeckFloor
     }
 
     /// <summary>
-    /// Whether the straight line between two points crosses free cells only.
+    /// Whether the straight line between two points crosses free cells only, none a step higher or lower than the deck's step from the one before.
     /// </summary>
     bool Clear(Vector2 from, Vector2 to)
     {
         int steps = Math.Max(1, (int)MathF.Ceiling(Vector2.Distance(from, to) / (Cell / 2)));
+        float last = float.NaN;
         for (int k = 0; k <= steps; k++)
-            if (!Free(Vector2.Lerp(from, to, (float)k / steps))) return false;
+        {
+            if (CellAt(Vector2.Lerp(from, to, (float)k / steps)) is not int cell || !_free[cell]) return false;
+            if (MathF.Abs(_floor[cell] - last) > _step) return false;
+
+            last = _floor[cell];
+        }
 
         return true;
     }

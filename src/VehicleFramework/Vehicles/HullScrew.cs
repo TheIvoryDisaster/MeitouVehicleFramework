@@ -41,16 +41,49 @@ public static class HullScrew
     }
 
     /// <summary>
-    /// Where <paramref name="d"/>'s screw is in the vehicle's space.
+    /// Where <paramref name="d"/>'s main screw is in the vehicle's space.
     /// </summary>
     public static Vector3 Position(VehicleDefinition d) => (d.Hull ?? new WaterHull()).Screw ?? new Vector3(0, -d.Size.Y / 2, -d.Size.Z / 2);
 
     /// <summary>
-    /// What <paramref name="d"/>'s screw pushes with on <paramref name="watts"/> with the water coming into it at <paramref name="inflow"/>
-    /// (units per second, along the way it pushes; none or less: from rest), a force in the world's units.
+    /// How many screws <paramref name="d"/> has: its main one and its <see cref="WaterHull.MoreScrews"/>.
     /// </summary>
-    public static float Thrust(VehicleDefinition d, float watts, float inflow) =>
-        Thrust(Diameter(d), watts, inflow, pitch: (d.Hull ?? new WaterHull()).ScrewPitch ?? float.PositiveInfinity);
+    public static int Count(VehicleDefinition d) => 1 + (d.Hull?.MoreScrews.Count ?? 0);
+
+    /// <summary>
+    /// Screw <paramref name="i"/> of <paramref name="d"/> (0: the main one): where it is, its diameter (units) and the speed it is pitched for
+    /// (units a second; infinite: matched to any).
+    /// </summary>
+    public static (Vector3 Position, float Diameter, float Pitch) Of(VehicleDefinition d, int i)
+    {
+        var hull = d.Hull ?? new WaterHull();
+        if (i == 0) return (Position(d), Diameter(d), hull.ScrewPitch ?? float.PositiveInfinity);
+
+        var more = hull.MoreScrews[i - 1];
+        return (more.Position, MathF.Max(more.Diameter, 0), more.Pitch ?? float.PositiveInfinity);
+    }
+
+    /// <summary>
+    /// What all of <paramref name="d"/>'s screws push with together on <paramref name="watts"/> (shared equally among them) with the water
+    /// coming into them at <paramref name="inflow"/> (units per second, along the way they push; none or less: from rest), a force in the
+    /// world's units.
+    /// </summary>
+    public static float Thrust(VehicleDefinition d, float watts, float inflow)
+    {
+        int count = Count(d);
+        float sum = 0;
+        for (int i = 0; i < count; i++) sum += Thrust(d, i, watts, inflow);
+        return sum;
+    }
+
+    /// <summary>
+    /// What screw <paramref name="i"/> of <paramref name="d"/> pushes with on its share of <paramref name="watts"/> at <paramref name="inflow"/>.
+    /// </summary>
+    public static float Thrust(VehicleDefinition d, int i, float watts, float inflow)
+    {
+        var (_, diameter, pitch) = Of(d, i);
+        return Thrust(diameter, watts / Count(d), inflow, pitch: pitch);
+    }
 
     /// <summary>
     /// What a screw of <paramref name="diameter"/> units pushes with on <paramref name="watts"/> at <paramref name="inflow"/>, <paramref name="share"/>
@@ -85,9 +118,15 @@ public static class HullScrew
     /// The speed of the screw's wash behind it (units per second) while it pushes with <paramref name="thrust"/> (world units) at
     /// <paramref name="inflow"/>: the far wake's, what a rudder behind it is swept by.
     /// </summary>
-    public static float Wash(VehicleDefinition d, float thrust, float inflow)
+    public static float Wash(VehicleDefinition d, float thrust, float inflow) => Wash(Diameter(d), thrust, inflow);
+
+    /// <summary>
+    /// The wash of a screw of <paramref name="diameter"/> units (see <see cref="Wash(VehicleDefinition, float, float)"/>).
+    /// </summary>
+    public static float Wash(float diameter, float thrust, float inflow)
     {
-        float radius = Diameter(d) / Metre / 2, area = MathF.PI * radius * radius, speed = MathF.Max(0, inflow / Metre);
+        float radius = diameter / Metre / 2, area = MathF.PI * radius * radius, speed = MathF.Max(0, inflow / Metre);
+        if (!(area > 0)) return MathF.Max(0, inflow);
         float newtons = MathF.Abs(thrust) / UnitsPerNewton;
         return MathF.Sqrt(speed * speed + 2 * newtons / (Water * area)) * Metre;
     }

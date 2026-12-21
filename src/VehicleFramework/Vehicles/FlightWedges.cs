@@ -116,7 +116,7 @@ internal sealed class FlightWedges
                 var at = Flat(target) + right * (gap * (k - (count - 1) / 2f)) - ahead * (behind * row);
                 var place = row == 0 ? target : new Vector3(at.X, world.Walkability.GroundHeight(at.X, at.Y, target.Y), at.Y);
                 wedge.Places[v] = place;
-                VehicleDeckRoutes.Start(system, v, place);
+                VehicleDeckRoutes.Start(world, system, v, place);
                 v.Flight!.Together = target;
             }
         }

@@ -362,7 +362,7 @@ internal sealed class VehicleCombat(VehicleSystem vehicles)
             if (state.Engaged)
             {
                 Release(world, v, state, "calm");
-                Home(world, v, state);
+                Home(world, vehicles, v, state);
             }
 
             return;
@@ -377,6 +377,13 @@ internal sealed class VehicleCombat(VehicleSystem vehicles)
 
         // A player's order stands until it is done or given up: the AI takes the wheel only then (its gunners fight meanwhile).
         if (!state.Engaged && Ordered(v, state)) return;
+
+        // Parked on a carrier's deck it stays parked: the AI's ways know nothing of decks and ramps (its gunners fight meanwhile).
+        if (VehicleDeckRoutes.Aboard(vehicles, v))
+        {
+            if (state.Engaged) Release(world, v, state, "aboard");
+            return;
+        }
 
         if (!Eligible(v) && (!look || !TakeOver(world, v) || !Eligible(v)))
         {
@@ -814,14 +821,16 @@ internal sealed class VehicleCombat(VehicleSystem vehicles)
     /// aboard on the way (<see cref="VehicleExits.Committed"/>): left where the fight ended, its crew got out for their jobs there, 100-200 m
     /// from the others.
     /// </summary>
-    static void Home(World world, Vehicle v, CombatState state)
+    static void Home(World world, VehicleSystem vehicles, Vehicle v, CombatState state)
     {
         if (!state.HasHome || v.Flight is not null || v.Definition.Medium != VehicleMedium.Ground || v.Driver.IsNone) return;
 
         var at = new Vector2(v.Position.X, v.Position.Z);
         if (Vector2.Distance(at, new Vector2(state.Home.X, state.Home.Z)) <= HomeSlack) return;
 
-        v.Route.Set(state.Home);
+        // A place on a carrier's deck (or a way off one) is driven to as an order there is.
+        if (VehicleDeckRoutes.Aboard(vehicles, v) || VehicleDeckRoutes.Onto(vehicles, v, state.Home)) VehicleDeckRoutes.Start(world, vehicles, v, state.Home);
+        else v.Route.Set(state.Home);
         (v.Route.Placed, state.Homing) = (true, true);
         if (CombatTrace.On) CombatTrace.State(world, v, "ai-home", null);
     }

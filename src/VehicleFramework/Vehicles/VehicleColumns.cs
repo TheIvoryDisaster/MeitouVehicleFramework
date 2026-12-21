@@ -415,7 +415,7 @@ internal sealed class VehicleColumns
             // The leader's second goal of this order is no second order: it does not make it steer.
             var leader = column.Members[0];
             var (steering, steered) = (leader.Route.Steering, leader.Route.Steered);
-            VehicleDeckRoutes.Start(system, leader, target);
+            VehicleDeckRoutes.Start(world, system, leader, target);
             (leader.Route.Steering, leader.Route.Steered) = (steering, steered);
             column.Places[leader] = target;
 

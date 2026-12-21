@@ -240,7 +240,7 @@ internal static class VehicleDynamics
         // landing from the air) is no compression speed; read as one, it kicked a 40 t barge with 57 g on one wheel.
         float rate = state.Grounded ? Math.Clamp((compression - state.Compression) / dt, -MaxRate, MaxRate) : 0;
         // Kneeling for its ramp, the spring pushes as if that much less pressed: the body sinks by it.
-        float kneel = definition.Ramp?.Kneeled(v.RampLowered) ?? 0;
+        float kneel = VehicleRamps.Kneeled(definition, v.Ramps);
         float spring = Spring(definition, wheel, part, MathF.Min(compression, wheel.Travel) - kneel, rate);
         float load = MathF.Max(0, spring + BumpStop(definition, wheel, part, compression, rate));
         (state.Compression, state.Grounded) = (compression, true);

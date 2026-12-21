@@ -39,6 +39,9 @@ msgstr "{1} x {2}, предметов: {3}"
 msgid "Exit vehicle"
 msgstr "Выйти из транспорта"
 
+msgid "Lower: {1}"
+msgstr "Опустить: {1}"
+
 msgid "Lower ramp"
 msgstr "Опустить трап"
 
@@ -53,6 +56,9 @@ msgstr "Педальный привод"
 
 msgid "Power"
 msgstr "Мощность"
+
+msgid "Raise: {1}"
+msgstr "Поднять: {1}"
 
 msgid "Raise ramp"
 msgstr "Поднять трап"
@@ -89,6 +95,27 @@ msgstr "Нельзя поднять трап, пока машина не отр�
 
 msgid "The ramp can't be raised while strangers are on board."
 msgstr "Нельзя поднять трап, пока на борту чужаки."
+
+msgid "{1} can't drive aboard {2}: no ramp is down."
+msgstr "{1} не может заехать на {2}: ни одна аппарель не опущена."
+
+msgid "{1} can't get off {2}'s deck: its way to a ramp is blocked."
+msgstr "{1} не может съехать с палубы {2}: путь к аппарели перекрыт."
+
+msgid "{1} can't get off {2}'s deck: the ground past its ramp is too steep."
+msgstr "{1} не может съехать с палубы {2}: склон за аппарелью слишком крутой."
+
+msgid "{1} can't use {2}'s ramp: it ends in deep water."
+msgstr "{1} не может воспользоваться аппарелью {2}: она уходит в глубокую воду."
+
+msgid "{1} doesn't fit through any of {2}'s lowered ramps."
+msgstr "{1} не проходит ни в одну из опущенных аппарелей {2}."
+
+msgid "{1} stays on {2}'s deck: no ramp is down."
+msgstr "{1} остаётся на палубе {2}: ни одна аппарель не опущена."
+
+msgid "There is no room for {1} on {2}'s deck."
+msgstr "На палубе {2} нет места для {1}."
 
 msgid "The vehicle is broken and needs repair."
 msgstr "Машина сломана, нужен ремонт."

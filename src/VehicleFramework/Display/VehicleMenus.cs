@@ -105,7 +105,7 @@ sealed class VehicleMenus(ModContext mod, VehicleDisplay display, EngineRevs rev
         if (lead.Carrying.IsNone) Seats(verbs, vehicle, lead, tick, enqueue, shift);
         else PutIn(verbs, vehicle, lead.Id, shown?.Characters.FirstOrDefault(c => c.Id == lead.Carrying)?.Animal ?? false, tick, enqueue);
 
-        if (RampVerb(vehicle, selected, tick, enqueue) is { } ramp) verbs.Add(ramp);
+        RampVerbs(verbs, vehicle, selected, tick, enqueue);
 
         // Its lights: off, or back to auto.
         if (vehicle.Definition.Lights.Count > 0)
@@ -238,16 +238,25 @@ sealed class VehicleMenus(ModContext mod, VehicleDisplay display, EngineRevs rev
     }
 
     /// <summary>
-    /// Lower ramp / Raise ramp: offered when a selected character drives the vehicle and it has a ramp; the simulation says when
-    /// the rules refuse it. Null otherwise.
+    /// Lower ramp / Raise ramp: offered when a selected character drives the vehicle and it has a ramp, one for each of its ramps (a named ramp's
+    /// as Lower: and Raise: its name); the simulation says when the rules refuse it.
     /// </summary>
-    static UiMenuVerb? RampVerb(VehicleSnapshot vehicle, IReadOnlyList<CharacterId> selected, long tick, Action<SimCommand> enqueue)
+    static void RampVerbs(List<UiMenuVerb> verbs, VehicleSnapshot vehicle, IReadOnlyList<CharacterId> selected, long tick, Action<SimCommand> enqueue)
     {
         int driverSeat = vehicle.Definition.DriverSeat;
-        if (vehicle.Definition.Ramp is null || driverSeat < 0 || !selected.Contains(vehicle.Riders[driverSeat])) return null;
+        if (vehicle.Definition.Ramps.Count == 0 || driverSeat < 0 || !selected.Contains(vehicle.Riders[driverSeat])) return;
 
-        bool lower = !vehicle.RampDown;
-        void Give() => enqueue(new RampOrder(vehicle.Id, lower) { Tick = tick });
-        return new UiMenuVerb(lower ? Texts.Tr("Lower ramp") : Texts.Tr("Raise ramp"), Give);
+        for (int i = 0; i < vehicle.Definition.Ramps.Count; i++)
+        {
+            var ramp = vehicle.Definition.Ramps[i];
+            int index = i;
+            bool lower = !(i < vehicle.Ramps.Count ? vehicle.Ramps[i].Down : vehicle.RampDown);
+            void Give() => enqueue(new RampOrder(vehicle.Id, lower) { Ramp = index, Tick = tick });
+            string name = ramp.Name is { Length: > 0 } named ? vehicle.Definition.Text(named) : "";
+            string label = name.Length == 0
+                ? lower ? Texts.Tr("Lower ramp") : Texts.Tr("Raise ramp")
+                : lower ? Texts.Tr("Lower: {1}", name) : Texts.Tr("Raise: {1}", name);
+            verbs.Add(new UiMenuVerb(label, Give));
+        }
     }
 }

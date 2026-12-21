@@ -7,7 +7,7 @@ namespace VehicleFramework.Vehicles;
 /// <summary>
 /// The framework's part of the mod sidecar file (<see cref="VehicleSystem"/> is its <c>IModSaveData</c>): a JSON object with the number of the
 /// last notice read, whether the world's fuel items were given their charges (<see cref="FuelItems.TopUp"/>; absent in an older save) and the list of the vehicles (a save from before the notices' number is that list alone), each with its definition, pose, riders (by lasting id, seated again at the first step once they are in
-/// the world), ramp, damage, the chassis' own tanks' litres and the tanks' switches, components (each slot's component id, and their items as one container in the engine's format, each in its slot's section; a tank's litres are its item's charges), how it stood or moved (wheel compressions, velocity, parked), its inventory's items (the engine's container format; a storage of several grids
+/// the world), ramps (the first's down or not, and all of them only for a vehicle with several), damage, the chassis' own tanks' litres and the tanks' switches, components (each slot's component id, and their items as one container in the engine's format, each in its slot's section; a tank's litres are its item's charges), how it stood or moved (wheel compressions, velocity, parked), its inventory's items (the engine's container format; a storage of several grids
 /// the first's there and the others' in <c>MoreItems</c>, absent with one) and its ammo store's (<c>Ammo</c>, the same format; absent when empty). Those on its deck and its cargo are not kept:
 /// they are taken aboard again where they stand.
 /// </summary>
@@ -30,6 +30,11 @@ static class VehicleSave
         /// </summary>
         public string? Ammo { get; init; }
         public bool LightsOff { get; init; }
+        /// <summary>
+        /// Whether each of its ramps is down, in the definition's order (absent with one ramp or none: <see cref="RampDown"/> is the first's).
+        /// </summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public bool[]? RampsDown { get; init; }
         /// <summary>
         /// Its engine (null: off and not idling): whether it ran, the ticks since its last start began, the ticks it had idled and
         /// whether it had a driver.
@@ -63,6 +68,10 @@ static class VehicleSave
         /// </summary>
         public float? Screw { get; init; }
         /// <summary>
+        /// A hull's further screws as they turn (<see cref="Vehicle.MoreScrewShares"/>; absent: all idle).
+        /// </summary>
+        public float[]? Screws { get; init; }
+        /// <summary>
         /// Where a hull holds its place, x and z (<see cref="Vehicle.Anchor"/>; absent: none, or a save from before the anchors: dropped where it lies).
         /// </summary>
         public float[]? Anchor { get; init; }
@@ -75,6 +84,12 @@ static class VehicleSave
         /// </summary>
         public float? OwnFuel { get; init; }
         public float? OwnCargo { get; init; }
+        /// <summary>
+        /// The litres in each of its built-in tanks, always written when it has them (absent: a save from before them, which has their sum as
+        /// <see cref="OwnFuel"/> and no switches of theirs).
+        /// </summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public float[]? BuiltIn { get; init; }
         /// <summary>
         /// The litres of all its regular and all its transport tanks in a save of the unreleased pooled fuel (never written now).
         /// </summary>
@@ -147,6 +162,7 @@ static class VehicleSave
             ComponentItems = v.ComponentItems,
             Ammo = v.Ammo,
             LightsOff = v.LightsOff,
+            RampsDown = v.RampsDown,
             Engine = v.Engine,
             FlightMode = (int)v.FlightMode,
             Flying = v.Flying,
@@ -159,10 +175,12 @@ static class VehicleSave
             Walk = v.Walk,
             Tilted = v.Tilted,
             Screw = v.Screw,
+            Screws = v.Screws,
             Anchor = v.Anchor is { } anchor ? [anchor.X, anchor.Y] : null,
             Adrift = v.Adrift,
             OwnFuel = v.OwnFuel,
             OwnCargo = v.OwnCargo,
+            BuiltIn = v.BuiltIn,
             Uses = v.Uses,
             Gives = v.Gives,
             Takes = v.Takes,
@@ -218,6 +236,7 @@ static class VehicleSave
                 MoreItems = e.MoreItems,
                 Ammo = e.Ammo,
                 LightsOff = e.LightsOff,
+                RampsDown = e.RampsDown,
                 Engine = e.Engine,
                 FlightMode = e.FlightMode == (int)FlightMode.Hover ? FlightMode.Hover : FlightMode.Land,
                 Flying = e.Flying,
@@ -230,10 +249,12 @@ static class VehicleSave
                 Walk = e.Walk,
                 Tilted = e.Tilted,
                 Screw = e.Screw,
+                Screws = e.Screws is { } screws && screws.All(float.IsFinite) ? screws : null,
                 Anchor = e.Anchor is [float x, float z] && float.IsFinite(x) && float.IsFinite(z) ? new Vector2(x, z) : null,
                 Adrift = e.Adrift,
                 OwnFuel = e.OwnFuel,
                 OwnCargo = e.OwnCargo,
+                BuiltIn = e.BuiltIn,
                 Fuel = e.Fuel,
                 FuelCargo = e.FuelCargo,
                 Uses = e.Uses,

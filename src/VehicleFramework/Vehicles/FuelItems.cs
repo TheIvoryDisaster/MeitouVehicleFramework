@@ -6,7 +6,7 @@ namespace VehicleFramework.Vehicles;
 /// <summary>
 /// The fuel in a fuel item (<see cref="VehicleFrameworkMod.Fuels"/>), kept in its charges as a first aid kit's: a full unit holds its
 /// registered litres in its record's charges (<see cref="ItemInstance.MaxCharges"/>; the game's Fuel has 10 by the framework's data edit,
-/// one a litre), and a stack is full units and one partly used unit (its <see cref="ItemInstance.Charges"/>), which the engine's own
+/// 4 l each), and a stack is full units and one partly used unit (its <see cref="ItemInstance.Charges"/>), which the engine's own
 /// stacking pools (two parts that fit in one unit make one) and its splits keep, so it creates or loses no fuel. Drained by the litre out of
 /// that partly used unit. The game's own systems see an ordinary item: its generators, hauling and storage count units (a partly used
 /// unit as a whole one), and its trade prices a single partly used unit by its charges.

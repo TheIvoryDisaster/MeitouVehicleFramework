@@ -237,6 +237,10 @@ internal sealed class VehicleOrders(VehicleSystem vehicles)
         }
         else if (drives && command is MoveOrder && v.Definition.Powerless) world.Post(VehicleSystem.PowerlessText(v.Definition));
         else if (drives && command is MoveOrder && v.Dry) world.Post(VehicleSystem.DryText(v.Definition, FuelTanks.Of(v).Any(t => FuelTanks.Litres(v, t) > 0)));
+        else if (drives && command is MoveOrder onto && VehicleDeckRoutes.OwnDeck(v, onto.Target))
+        {
+            // A point on its own deck is where the order sends the others (its riders and cars on their way aboard, one selection): it stays.
+        }
         else if (drives && command is MoveOrder)
         {
             if (!moved.Contains(v)) moved.Add(v);   // several of a team told at once

@@ -87,7 +87,7 @@ internal static class VehicleLoads
     {
         if (carrier is not { Destroyed: false, Definition: { Deck: not null, Ramp: not null } }) return false;
 
-        bool open = carrier.RampDown && carrier.RampLowered >= 1;
+        bool open = carrier.DeckOpen;
         return !open && Upright(carrier);
     }
 
@@ -114,16 +114,17 @@ internal static class VehicleLoads
 
         var deck = carrier.Definition.Deck!;
         var local = Vector3.Transform(v.Position - carrier.Position, Quaternion.Conjugate(carrier.Rotation));
-        return deck.Holds(local with { Y = deck.Height });
+        return deck.Holds(local with { Y = deck.FloorOr(new Vector2(local.X, local.Z)) });
     }
 
     /// <summary>
-    /// Whether <paramref name="v"/>'s origin is at the height of something standing on <paramref name="carrier"/>'s deck: from the deck up to
+    /// Whether <paramref name="v"/>'s origin is at the height of something standing on <paramref name="carrier"/>'s deck: from its floor there up to
     /// its own body's height above it.
     /// </summary>
     static bool Over(Vehicle v, Vehicle carrier)
     {
-        float above = Vector3.Transform(v.Position - carrier.Position, Quaternion.Conjugate(carrier.Rotation)).Y - carrier.Definition.Deck!.Height;
+        var local = Vector3.Transform(v.Position - carrier.Position, Quaternion.Conjugate(carrier.Rotation));
+        float above = local.Y - carrier.Definition.Deck!.FloorOr(new Vector2(local.X, local.Z));
         return above >= -Reach && above <= v.Definition.Size.Y + Reach;
     }
 
@@ -136,7 +137,7 @@ internal static class VehicleLoads
         if (carrier.Definition.Deck is not { } deck || !Over(v, carrier)) return false;
 
         var local = Vector3.Transform(v.Position - carrier.Position, Quaternion.Conjugate(carrier.Rotation));
-        return deck.Holds(local with { Y = deck.Height });
+        return deck.Holds(local with { Y = deck.FloorOr(new Vector2(local.X, local.Z)) });
     }
 
     /// <summary>

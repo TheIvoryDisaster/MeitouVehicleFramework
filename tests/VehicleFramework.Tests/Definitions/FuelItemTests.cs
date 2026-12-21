@@ -75,10 +75,11 @@ public class FuelItemTests
         Assert.True(grid.Add(RefuelTests.Can(3, share: 0.4f)));
         var stack = grid.Items[0];
 
-        Assert.Equal(3, FuelItems.Drain(grid, stack, Litres, 3), 3);
-        Assert.Equal((3, 0.1f * VehicleFrameworkMod.GameFuelCharges), (stack.Quantity, stack.Charges));
+        Assert.Equal(0.3f * Litres, FuelItems.Drain(grid, stack, Litres, 0.3f * Litres), 3);
+        Assert.Equal(3, stack.Quantity);
+        Assert.Equal(0.1f * VehicleFrameworkMod.GameFuelCharges, stack.Charges, 3);
         // No more than the part: the unit emptied is gone and the next one is full.
-        Assert.Equal(1, FuelItems.Drain(grid, stack, Litres, 5), 3);
+        Assert.Equal(0.1f * Litres, FuelItems.Drain(grid, stack, Litres, 0.5f * Litres), 3);
         Assert.Equal((2, VehicleFrameworkMod.GameFuelCharges), (stack.Quantity, stack.Charges));
         Assert.Equal(2 * Litres, In(grid), 3);
 
