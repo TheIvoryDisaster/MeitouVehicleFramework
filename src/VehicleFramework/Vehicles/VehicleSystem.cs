@@ -374,7 +374,8 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     /// <summary>
     /// Puts a vehicle of <paramref name="definition"/> in the world facing <paramref name="yaw"/> (serial phases): a ground vehicle on the ground
     /// at <paramref name="at"/> (X, Z), its wheels resting at the middle of their travel; a water vehicle afloat at its draft on the nearest water
-    /// deep enough for it within 200 m. <see cref="VehicleId.None"/> for an unknown definition or no water.
+    /// deep enough for it within 200 m. <see cref="VehicleId.None"/> for an unknown definition or no water. Asked for while the vehicles are
+    /// stepped or a listener is told something, it comes once that is done (<see cref="Changes"/>), under the id given now.
     /// </summary>
     public VehicleId Spawn(World world, string definition, Vector3 at, float yaw, IReadOnlyDictionary<string, string>? components = null)
     {
@@ -385,14 +386,42 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         var d = Fitted(registered, components);
         if (Placed(world, d, at) is not { } origin) return VehicleId.None;
 
+        var id = new VehicleId(++_lastId);
+        if (Busy) _changes.Enqueue(() => Put(world, id, d, origin, yaw));
+        else
+        {
+            Put(world, id, d, origin, yaw);
+            Changes();
+        }
+
+        return id;
+    }
+
+    /// <summary>
+    /// The vehicles spawned and removed while the list of them was walked (a listener's doing), carried out in the order asked once it is
+    /// not: always within the tick, so nothing of them is ever saved.
+    /// </summary>
+    readonly Queue<Action> _changes = new();
+    bool _stepping;
+
+    bool Busy => _stepping || Listeners.Telling;
+
+    /// <summary>
+    /// Carries out the spawns and removals put off, with those their own listeners ask for; nothing while still busy.
+    /// </summary>
+    void Changes()
+    {
+        while (!Busy && _changes.TryDequeue(out var change)) change();
+    }
+
+    void Put(World world, VehicleId id, VehicleDefinition d, Vector3 origin, float yaw)
+    {
         var rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw);
         _physics ??= new VehiclePhysics();
-        var id = new VehicleId(++_lastId);
         var v = new Vehicle(id, d, _physics.AddBody(d, origin, rotation, id.Value)) { Position = origin, Rotation = rotation };
         VehicleFitting.Stock(this, v, world.Tick);
         _vehicles.Add(v);
         Listeners.Spawned(world, v.Id);
-        return v.Id;
     }
 
     /// <summary>
@@ -450,11 +479,24 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
 
     /// <summary>
     /// Takes vehicle <paramref name="id"/> out of the world for good, its components and its storage with what they hold (nothing is
-    /// dropped); its riders get out beside it, those on its deck and its cargo are let go (serial phases).
+    /// dropped); its riders get out beside it, those on its deck and its cargo are let go (serial phases). Put off as a
+    /// <see cref="Spawn"/> is while the vehicles are stepped or a listener is told something.
     /// </summary>
     public void Remove(World world, VehicleId id)
     {
         ArgumentNullException.ThrowIfNull(world);
+        if (Busy)
+        {
+            _changes.Enqueue(() => Take(world, id));
+            return;
+        }
+
+        Take(world, id);
+        Changes();
+    }
+
+    void Take(World world, VehicleId id)
+    {
         if (Find(id) is not { } v) return;
 
         Listeners.Removed(world, id);
@@ -487,7 +529,12 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     /// Seats <paramref name="character"/> in seat <paramref name="seat"/> of vehicle <paramref name="id"/> at once (-1: the first free one in the
     /// seats' order); false when the vehicle or seat is gone or taken, or the character cannot sit (serial phases).
     /// </summary>
-    public bool Seat(World world, VehicleId id, CharacterId character, int seat = -1) => Seat(world, id, character, seat, tell: true);
+    public bool Seat(World world, VehicleId id, CharacterId character, int seat = -1)
+    {
+        bool seated = Seat(world, id, character, seat, tell: true);
+        Changes();
+        return seated;
+    }
 
     /// <summary>
     /// <see cref="Seat(World, VehicleId, CharacterId, int)"/>, the listeners told only when <paramref name="tell"/> (not for a save's riders,
@@ -511,7 +558,12 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     /// <summary>
     /// Puts <paramref name="character"/> out of its seat, beside its vehicle (serial phases); false when it sits in none.
     /// </summary>
-    public bool Unseat(World world, CharacterId character) => Unseat(world, character, LeaveReason.Other);
+    public bool Unseat(World world, CharacterId character)
+    {
+        bool unseated = Unseat(world, character, LeaveReason.Other);
+        Changes();
+        return unseated;
+    }
 
     /// <summary>
     /// <see cref="Unseat(World, CharacterId)"/> for <paramref name="why"/>.
@@ -607,8 +659,19 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
 
         // The game's own commands move items too (a component dragged in or out of a slot), also while paused, when no tick follows.
         if (commands.Count > 0 && _physics is { } physics)
-            foreach (var v in _vehicles) VehicleFitting.Sync(world, this, physics, v);
+        {
+            _stepping = true;
+            try
+            {
+                foreach (var v in _vehicles) VehicleFitting.Sync(world, this, physics, v);
+            }
+            finally
+            {
+                _stepping = false;
+            }
+        }
 
+        Changes();
         _paths?.Answer(_vehicles);
     }
 
@@ -735,6 +798,21 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     /// </summary>
     public void SlowWorld(World world)
     {
+        _stepping = true;
+        try
+        {
+            Step(world);
+        }
+        finally
+        {
+            _stepping = false;
+        }
+
+        Changes();
+    }
+
+    void Step(World world)
+    {
         Orders.Step(world);
         SeatJobs.Step(world);
         Exits.Step(world, this);
@@ -765,10 +843,16 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         Combat.Step(world, _vehicles, v => v.Definition.Medium == VehicleMedium.Ground ? _paths.MapFor(v, _vehicles) : null);
         if (CombatTrace.On) CombatTrace.AiTime += System.Diagnostics.Stopwatch.GetTimestamp() - started;
 
-        foreach (var lost in Columns.Step(world, _vehicles, _paths.Map, _paths.TerrainAt, world.TickSeconds))
-            world.Post(Texts.Tr("The convoy stopped: {1} lost its driver.", lost.Definition.Text(lost.Definition.Name)));
+        foreach (var lost in VehicleConvoys.Check(_vehicles, Wedges))
+            if (Halt(world, lost, "can't go on")) world.Post(HaltText(world, lost));
+        Columns.Step(world, _vehicles, _paths.Map, _paths.TerrainAt, world.TickSeconds);
         VehicleConvoys.Step(world, _vehicles, Columns, Wedges);
-        foreach (string text in Wedges.Step(_vehicles, world.TickSeconds, v => Who(world, v))) world.Post(text);
+        foreach (var (lost, text) in Wedges.Step(_vehicles, world.TickSeconds, v => Who(world, v)))
+        {
+            world.Post(text);
+            Halt(world, lost, "its flight stopped");
+        }
+
         HullEvasion.Run(_vehicles, Columns, world.TickSeconds);
         GroundAvoidance.Run(_vehicles, v => v.Definition.Medium == VehicleMedium.Ground ? _paths.MapFor(v, _vehicles) : null, Columns, world.TickSeconds);
         foreach (var v in _vehicles) Prepare(world, v, ref budget);
@@ -1007,7 +1091,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         if (v.Airborne) return;
 
         RouteTrace.Refused(v, why);
-        Stopped(world, v);
+        Stopped(v);
         if (world.Characters.TryResolveNext(v.Driver, out int slot) && world.Characters.Cold(slot) is { IsPlayer: true }) world.Post(why);
     }
 
@@ -1019,7 +1103,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         var why = v.Route.Failure;
         if (CombatTrace.On) CombatTrace.State(world, v, "give-up", why.ToString());
         v.Route.Failure = RouteFailure.None;
-        bool convoy = Columns.Cancel(world, v, why.ToString());
+        bool convoy = Halt(world, v, why.ToString());
         // The combat AI's own near search (a walker's way to open ground) ends unheard: the AI asks again.
         if (why == RouteFailure.Cancelled || v.Combat is { Engaged: true, Seeking: true }) return;
         if (!world.Characters.TryResolveNext(v.Driver, out int slot) || world.Characters.Cold(slot) is not { IsPlayer: true }) return;
@@ -1034,6 +1118,25 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             (_, false) => Texts.Tr("{1} found no way on and stopped.", who),
             (_, true) => Texts.Tr("The convoy stopped: {1} found no way on.", who),
         });
+    }
+
+    /// <summary>
+    /// <paramref name="v"/>, on its way by an order, does not go on for <paramref name="why"/> (its own order is the caller's): everyone sent
+    /// with it stops. Whether it stopped any.
+    /// </summary>
+    internal bool Halt(World world, Vehicle v, string why) => Columns.Cancel(world, v, why) | VehicleConvoys.Halt(v, _vehicles);
+
+    /// <summary>
+    /// What the player is told of a convoy that stopped because <paramref name="v"/> can't go on (<see cref="Vehicle.Able"/>).
+    /// </summary>
+    internal static string HaltText(World world, Vehicle v)
+    {
+        string name = v.Definition.Text(v.Definition.Name);
+        return v.Broken ? Texts.Tr("The convoy stopped: {1} is broken.", name)
+            : v.Driver.IsNone ? Texts.Tr("The convoy stopped: {1} lost its driver.", name)
+            : v.Dry ? Texts.Tr("The convoy stopped: {1} is out of fuel.", name)
+            : VehicleAnchors.Holding(v) ? Texts.Tr("The convoy stopped: {1} lies at anchor.", name)
+            : Texts.Tr("The convoy stopped: {1} can't go on.", Who(world, v));
     }
 
     /// <summary>
@@ -1078,13 +1181,12 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     }
 
     /// <summary>
-    /// <paramref name="v"/> breaks: its goal dropped, it stops hard (<see cref="BrokenStop"/>), its ramp falls and the player is told
-    /// (not of one destroyed with it).
+    /// <paramref name="v"/> breaks: its goal dropped (its convoy stops by <see cref="VehicleConvoys.Check"/>), it stops hard
+    /// (<see cref="BrokenStop"/>), its ramp falls and the player is told (not of one destroyed with it).
     /// </summary>
     void Break(World world, Vehicle v, bool tell)
     {
         v.Broken = true;
-        bool convoy = Columns.Cancel(world, v, "broken");
         v.Route.Set(null);
         VehicleRamps.Fall(world, v);
         if (tell)
@@ -1093,7 +1195,6 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             world.Post(Texts.Tr("{1} is broken and needs repair.", v.Definition.Text(v.Definition.Name)));
         }
 
-        if (convoy) world.Post(Texts.Tr("The convoy stopped: {1} is broken.", v.Definition.Text(v.Definition.Name)));
         Listeners.Broke(world, v.Id);
     }
 
@@ -1522,7 +1623,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         bool players = table.Cold(slot) is { IsPlayer: true }
             || table.TryResolveNext(v.Driver, out int driver) && table.Cold(driver) is { IsPlayer: true };
         string name = table.Cold(slot)?.Name ?? "";
-        bool convoy = Columns.Cancel(world, v, "rider thrown");
+        bool convoy = Halt(world, v, "rider thrown");
         v.Route.Set(null);
         if (v.Flight is { Airborne: true, Phase: not FlightPhase.Falling } f)
             (f.Target, f.Landing, f.Spot, f.Phase, f.Station, f.Yaw) = (null, false, null, FlightPhase.Hover, v.Position, v.Yaw);
@@ -1587,7 +1688,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         // A standing walker's turn is set on rails as its gait is: its seats are read with the body's motion alone.
         if (walking) _crashes.Step(world, this, v, body.Velocity.Linear - v.Walk!.Own, touch, walking);
         else _crashes.Step(world, this, v, body.Velocity.Linear, body.Velocity.Angular, body.Pose.Orientation, touch);
-        if (RouteTrace.On && v.Definition.Balance is not null && !v.Held) RouteTrace.Balance(v, world.Tick);
+        if (RouteTrace.On && (v.Definition.Balance is not null || Stability.Across(v.Tip) is not null) && !v.Held) RouteTrace.Balance(v, world.Tick);
         if (RouteTrace.On && v.Walk is { } gait && !v.Held) RouteTrace.Walk(v, gait, world.Tick);
         VehicleRiders.Track(world, v);
 
@@ -1757,13 +1858,10 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     }
 
     /// <summary>
-    /// <paramref name="v"/> no longer works (a required component gone): its goal is dropped and its convoy stops.
+    /// <paramref name="v"/> no longer works or moves (a required component gone, no power, no fuel): its goal is dropped, and its convoy stops by
+    /// <see cref="VehicleConvoys.Check"/>.
     /// </summary>
-    internal void Stopped(World world, Vehicle v)
-    {
-        Columns.Cancel(world, v, "can't move");
-        v.Route.Set(null);
-    }
+    internal static void Stopped(Vehicle v) => v.Route.Set(null);
 
     public bool Reaches(World world, int slot, string site) =>
         VehicleInventories.Inside(world, slot, site) || VehicleAmmo.Inside(world, slot, site) || VehicleComponents.Reaches(world, this, slot, site);

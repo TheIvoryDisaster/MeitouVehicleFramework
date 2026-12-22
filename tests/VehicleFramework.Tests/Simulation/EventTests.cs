@@ -68,6 +68,28 @@ public class EventTests
     }
 
     [Fact]
+    public void AListenerThatSpawnsAndRemovesVehiclesInTheMiddleOfTheStepHasThemComeAndGoInThatTick()
+    {
+        var recording = new RecordingListener();
+        var replacing = new ReplacingListener();
+        using var sim = new SimWorld([recording, replacing]);
+        var burning = sim.Spawn(TestVehicles.Car);
+        var bystander = sim.Spawn(TestVehicles.Car, x: 400);
+        // Broken but not destroyed: it burns down in the vehicles' own step, while they are walked through.
+        sim.Hit(burning, 0.95f * TestVehicles.CarDefinition.Health);
+        Assert.False(sim.Get(burning).Destroyed);
+
+        for (int k = 0; k < 3000 && replacing.Made.IsNone; k++) sim.Run(1);
+
+        Assert.False(replacing.Made.IsNone, "the car never burnt down");
+        Assert.False(replacing.FoundAtOnce);
+        Assert.Equal([bystander, replacing.Made], sim.Vehicles.All.Select(v => v.Id));
+        Assert.Equal([$"Destroyed {burning.Value}", $"Removed {burning.Value}", $"Spawned {replacing.Made.Value}"], recording.Events.TakeLast(3));
+        sim.RunSeconds(2);
+        Assert.Equal(2, sim.Vehicles.Count);
+    }
+
+    [Fact]
     public void AListenerThatThrowsStopsNeitherTheTickNorTheListenersAfterIt()
     {
         var listener = new RecordingListener();

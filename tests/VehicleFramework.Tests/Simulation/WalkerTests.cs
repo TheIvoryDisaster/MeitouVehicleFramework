@@ -293,6 +293,39 @@ public class WalkerTests
         };
     }
 
+    /// <summary>
+    /// One leg's bad footing costs a walker on four legs or more nothing (decided by the user), a leg on its middle line included: it holds
+    /// neither side up, so its trip leaves no side without a foot.
+    /// </summary>
+    [Fact]
+    public void ALegOnTheMiddleLineTripsAsAnyOtherDoes()
+    {
+        var four = FourLegged(splayed: true);
+        var legs = four.Walker!.Legs;
+        var tail = legs[0] with { Hip = new Vector3(0, -10, -13), Splay = new Vector2(0, -20), Toes = MathF.PI, Group = 4 };
+        var definition = four with { Walker = four.Walker! with { Legs = [.. legs, tail] } };
+        Assert.Null(definition.Problem());
+        using var sim = new SimWorld(definitions: new Dictionary<string, VehicleDefinition> { [TestVehicles.Walker] = definition });
+        var walker = sim.Get(sim.Spawn(TestVehicles.Walker));
+        Assert.True(sim.Seat(walker.Id, sim.AddCharacter(-30, 0)));
+        sim.RunSeconds(2);
+        sim.Vehicles.DriveTo(walker.Id, new Vector3(0, SimWorld.Ground, 3000));
+
+        int trips = 0;
+        for (int tick = 0; tick < 600; tick++)
+        {
+            sim.Run(1);
+            Assert.False(walker.Walk!.Toppling, $"it fell at tick {tick} after {trips} trips");
+            ref var leg = ref walker.Walk.Legs[4];
+            if (tick < 150 || tick % 60 != 0 || !leg.Swings) continue;
+
+            leg.Blocked = true;   // something stood in the stepping foot's way
+            trips++;
+        }
+
+        Assert.True(trips > 0, "it never tripped");
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

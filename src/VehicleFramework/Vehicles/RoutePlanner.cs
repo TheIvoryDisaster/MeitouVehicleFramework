@@ -629,10 +629,11 @@ internal static class RoutePlanner
     /// <summary>
     /// Pulls the way straight where the ground allows: each point is joined to the farthest later one a straight line reaches with the
     /// body's width and its room clear of closed ground, over ground costing no more than the stretch it replaces, none of it steeper
-    /// than the vehicle drives up and no climb along it past its limit. A way found on a grid weaves in steps of 45 degrees over open
+    /// than the vehicle drives up, no climb along it past its limit, none leaning across it more than the searches allow (<see cref="Ask.Tilt"/>)
+    /// and no patch closed for the plan in its way (a parked vehicle). A way found on a grid weaves in steps of 45 degrees over open
     /// ground, and the driver brakes for each step (bends held a car to a third of its speed across a flat swamp).
     /// </summary>
-    static void Pull(GroundMap fine, Ask ask, List<Vector3> points, List<float> costs)
+    internal static void Pull(GroundMap fine, Ask ask, List<Vector3> points, List<float> costs)
     {
         var kept = new List<Vector3> { points[0] };
         var keptCosts = new List<float> { costs[0] };
@@ -672,6 +673,14 @@ internal static class RoutePlanner
         if (length < PullStep) return true;
 
         var along = way / length;
+        foreach (var block in ask.Blocks)
+        {
+            // The room the searches keep from a closed patch; one only dearer (a way another is about to drive) is kept off by its own radius.
+            float keep = block.Cost > 1 ? block.Radius : block.Radius + ask.HalfWidth + PullMargin;
+            var nearest = start + along * Math.Clamp(Vector2.Dot(block.At - start, along), 0, length);
+            if (Vector2.DistanceSquared(nearest, block.At) < keep * keep) return false;
+        }
+
         var across = new Vector2(-along.Y, along.X);
         int steps = (int)MathF.Ceiling(length / PullStep), room = (int)MathF.Ceiling((ask.HalfWidth + PullMargin) / GroundMap.Cell);
         Span<float> heights = stackalloc float[PullBase + 1];
@@ -695,6 +704,7 @@ internal static class RoutePlanner
             float fallX = (fine.CellAt(x + 1, z).Height - fine.CellAt(x - 1, z).Height) / (2 * GroundMap.Cell);
             float fallZ = (fine.CellAt(x, z + 1).Height - fine.CellAt(x, z - 1).Height) / (2 * GroundMap.Cell);
             if (fallX * fallX + fallZ * fallZ > limit * limit) return false;
+            if (ask.Tilt is { } tilt && MathF.Abs(fallX * along.Y - fallZ * along.X) > tilt) return false;
 
             int back = Math.Min(i, PullBase);
             if (back > 0 && (cell.Height - heights[(i - back) % (PullBase + 1)]) / (back * PullStep) > limit) return false;

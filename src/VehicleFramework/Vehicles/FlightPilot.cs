@@ -462,6 +462,8 @@ internal static partial class FlightPilot
             v.Route.Set(null);
             f.Target = null;
             (f.DirectSteer, f.DirectYaw, f.DirectLeft) = (Vector3.Zero, null, 0);
+            if (world.SystemOf<VehicleSystem>() is { } system && system.Wedges.Of(v) is null && system.Halt(world, v, "too heavy"))
+                world.Post(VehicleSystem.HaltText(world, v));
             return;
         }
 
@@ -1054,7 +1056,11 @@ internal static partial class FlightPilot
         f.Stuck = true;
         v.Route.Set(null);
         (f.Target, f.Landing, f.Spot, f.Phase, f.Station, f.Yaw) = (null, false, null, FlightPhase.Hover, v.Position, v.Yaw);
-        if (alone) Tell(world, v, Texts.Tr("{1} got stuck and stopped.", VehicleSystem.Who(world, v)));
+        if (alone)
+        {
+            Tell(world, v, system.Halt(world, v, "stuck") ? Texts.Tr("The convoy stopped: {1} got stuck.", VehicleSystem.Who(world, v))
+                : Texts.Tr("{1} got stuck and stopped.", VehicleSystem.Who(world, v)));
+        }
     }
 
     /// <summary>

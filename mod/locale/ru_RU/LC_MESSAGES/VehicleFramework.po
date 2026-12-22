@@ -3,9 +3,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Language: ru_RU\n"
 
-msgid "{1,num} km/h"
-msgstr "{1,num} км/ч"
-
 msgid "{1} can't be boarded until it is repaired."
 msgstr "В {1} нельзя сесть, пока его не починят."
 
@@ -257,6 +254,18 @@ msgstr "Полёт прерван: {1} сломан."
 
 msgid "The flight stopped: {1} lost its pilot."
 msgstr "Полёт прерван: {1} остался без пилота."
+
+msgid "The convoy stopped: {1} is out of fuel."
+msgstr "Колонна остановилась: у {1} кончилось топливо."
+
+msgid "The convoy stopped: {1} lies at anchor."
+msgstr "Колонна остановилась: {1} стоит на якоре."
+
+msgid "The convoy stopped: {1} can't go on."
+msgstr "Колонна остановилась: {1} не может ехать дальше."
+
+msgid "The flight stopped: {1} is out of fuel."
+msgstr "Полёт прерван: у {1} кончилось топливо."
 
 msgid "Vehicles: tech preview"
 msgstr "Транспорт: техническое превью"

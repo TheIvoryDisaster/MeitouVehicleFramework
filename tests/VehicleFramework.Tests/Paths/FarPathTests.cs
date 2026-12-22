@@ -54,6 +54,26 @@ public class FarPathTests
     }
 
     [Fact]
+    public void WhatAFarSearchKeepsOfTheGroundHasNoneOfItsOwnCostsSoALaterOneCostsItTheSame()
+    {
+        // A bank within every map's easy slope (it costs as flat ground) but steeper than this vehicle drives up: each search makes it dearer.
+        const float Grade = 0.25f, ClimbLimit = 0.15f;
+        var terrain = SyntheticWorld.Terrain((_, z) => Land + 5000 + Grade * z);
+        var coarse = new CoarsePaths.Map(terrain);
+        var fine = new GroundMap(terrain, null);
+        var check = new FarCheck.Ask(10, [], [.. SyntheticWorld.AnyClimb.Select(_ => ClimbLimit)]) { Forward = Vector2.UnitX };
+        Vector3 from = new(0, Land + 5000, 0), to = new(3000, Land + 5000, 0);
+
+        var first = CoarsePaths.Find(coarse, fine, from, to, check: check);
+        var kept = fine.Far.ToDictionary();
+        var second = CoarsePaths.Find(coarse, fine, from, to, check: check);
+
+        Assert.NotEmpty(kept);
+        Assert.All(kept.Values, cost => Assert.Equal(1, cost, 0.01f));
+        Assert.Equal(first.Points, second.Points);
+    }
+
+    [Fact]
     public void TheTripSearchFindsTheGapAndStaysOutOfTheWall()
     {
         var map = new TripPaths.Map(SyntheticWorld.Terrain(WithWall), null, null);

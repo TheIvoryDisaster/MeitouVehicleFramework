@@ -221,6 +221,12 @@ static class Texts
     internal static ModContext? Mod { get; set; }
 
     /// <summary>
+    /// A speed (units per second) as the game's interface shows it, in the player's unit (<see cref="ModFrame.SpeedText"/> of the last frame;
+    /// before the first, km/h).
+    /// </summary>
+    internal static Func<float, string> Speed { get; set; } = speed => (int)(speed * 0.36f) + " km/h";
+
+    /// <summary>
     /// <paramref name="english"/> in the player's language: the framework's catalog's, else the game's own (a label the game has, as Repair).
     /// </summary>
     internal static string Tr(string english) => Mod?.Tr(english) is { } t && t != english ? t : Loc.Tr(english);

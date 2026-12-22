@@ -33,6 +33,16 @@ internal static class VehicleDriver
     /// </summary>
     const float CrestShare = 1;
     /// <summary>
+    /// The same for a balanced vehicle (<see cref="VehicleDefinition.Balance"/>): off the ground it turns a little under its rider, lands
+    /// across its way and is thrown over. At 0.7 a motorcycle on rough ground fell three times as often as at this.
+    /// </summary>
+    const float BalancedCrestShare = 0.5f;
+    /// <summary>
+    /// The share of the pull that lifts its front wheels off the ground (<see cref="FrontPull"/>) a vehicle that rears may drive with, and
+    /// the one with them already up: held at full throttle, a strong motorcycle's front rose on every bump and it went over backward.
+    /// </summary>
+    const float RearShare = 0.8f, RearedShare = 0.4f;
+    /// <summary>
     /// For a vehicle that goes over on ground the maps leave open (<see cref="Tippy"/>), against its edges (<see cref="Stability.Use"/>,
     /// the ground's fall ahead and its lean across as one pull): the share its brakes may use, and the one past which, on a bank, it turns
     /// down the fall line; and the least share of its brakes it counts on where its tip leaves it less. A sidecar rig braking from 56 to
@@ -235,6 +245,15 @@ internal static class VehicleDriver
     /// A hull's <paramref name="bed"/> (the bed's height at a point) is where it looks for open water to come round in.
     /// </summary>
     public static DriveInput Drive(Vehicle v, float dt, GroundMap? map, Func<float, float, float>? bed = null)
+    {
+        var input = Asked(v, dt, map, bed);
+        return input.Throttle > 0 && Rears(v.Definition) ? input with { Throttle = MathF.Min(input.Throttle, FrontDown(v)) } : input;
+    }
+
+    /// <summary>
+    /// What its driver asks of the vehicle for its order, before its front wheels are minded (<see cref="FrontDown"/>).
+    /// </summary>
+    static DriveInput Asked(Vehicle v, float dt, GroundMap? map, Func<float, float, float>? bed)
     {
         var route = v.Route;
         route.SinceOrder += dt;
@@ -658,7 +677,7 @@ internal static class VehicleDriver
             if (behind && TippyPull(v) is { } pull) full = MathF.Min(full, TippyTurnShare * MathF.Sqrt(pull * VehiclePhysics.Gravity * TurningCircle(d)));
         }
 
-        if (!tactic.Reverse && map is not null && v.Tip < Stability.None) full = MathF.Min(full, GroundAhead(v, map, at, to / length));
+        if (!tactic.Reverse && map is not null && MindsGround(v)) full = MathF.Min(full, GroundAhead(v, map, at, to / length));
         // The AI asks for shares of the figure; asked for the figure itself, it wants all the vehicle gives.
         float top = Full(v), asked = tactic.Speed >= d.TopSpeed ? top : tactic.Speed;
         float wanted = MathF.Min(MathF.Min(asked, full), Cap(v));
@@ -686,9 +705,9 @@ internal static class VehicleDriver
     }
 
     /// <summary>
-    /// The share of its lock (1: all of it) the AI's steer may turn the wheels of <paramref name="v"/> at <paramref name="speed"/>, for one
+    /// The share of its lock (1: all of it) its driver may turn the wheels of <paramref name="v"/> at <paramref name="speed"/>, for one
     /// that goes over before its tyres slide (<see cref="Grip"/> under <see cref="CornerGrip"/>): the turn whose pull at the speed it has now,
-    /// not the one asked, is its grip, less the ground's tilt under it. The AI's point jumps behind it as a manoeuvre ends; turned to at once
+    /// not the one asked, is its grip, less the ground's tilt under it. The combat AI's point jumps behind it as a manoeuvre ends; turned to at once
     /// while it braked, a sidecar rig at 8-14 m/s went over toward its sidecar in 20 of 39 losses.
     /// </summary>
     static float TippyLock(Vehicle v, float speed)
@@ -701,7 +720,7 @@ internal static class VehicleDriver
     }
 
     /// <summary>
-    /// The sideways pull (g) the AI's turns may ask of a vehicle that goes over before its tyres slide, less the ground's tilt under it
+    /// The sideways pull (g) a turn may ask of a vehicle that goes over before its tyres slide, less the ground's tilt under it
     /// (null: one that slides first, or skid-steered).
     /// </summary>
     static float? TippyPull(Vehicle v)
@@ -1121,6 +1140,9 @@ internal static class VehicleDriver
         if (map is not null && !hull && Tippy(v))
         {
             brake = MathF.Min(brake, TipBrake(v, Downhill(v, 1) / MathF.Max(definition.Braking, 1)));
+            // A turn past what its tip takes at the speed it has lifted a sidecar's wheel, and steered harder still it went over.
+            float turns = TippyLock(v, v.Speed);
+            steer = Math.Clamp(steer, -turns, turns);
             if (!behind && TurnIn(v) is { } into) steer = into;
         }
 
@@ -1183,7 +1205,7 @@ internal static class VehicleDriver
             if (d.Walker is null)
                 if (route.Costs[k] > route.Roughness)
                     byGround = MathF.Min(byGround, Reached(MathF.Max(MathF.Min(route.RoughFloor, d.TopSpeed), d.TopSpeed / MathF.Sqrt(route.Costs[k] / route.Roughness)), braking, far));
-            if (map is not null && v.Tip < Stability.None) byGround = MathF.Min(byGround, MathF.Min(TiltSpeed(v, map, from, to, far, braking), CrestSpeed(v, map, from, to, far, braking)));
+            if (map is not null && MindsGround(v)) byGround = MathF.Min(byGround, MathF.Min(TiltSpeed(v, map, from, to, far, braking), CrestSpeed(v, map, from, to, far, braking)));
             far += Vector2.Distance(from, to);
             if (k + 1 < path.Count && BendRadius(from, to, Flat(path[k + 1]), d.Size.Z) is { } radius)
                 byBend = MathF.Min(byBend, Reached(MathF.Sqrt(grip * radius), braking, far));
@@ -1221,6 +1243,71 @@ internal static class VehicleDriver
         float braking = MathF.Max(d.Braking * BrakeShare - Downhill(v, 1), d.Braking * MinBrakeShare);
         var to = at + ahead * (v.Speed * v.Speed / (2 * braking) + d.Size.Z);
         return MathF.Min(TiltSpeed(v, map, at, to, 0, braking), CrestSpeed(v, map, at, to, 0, braking));
+    }
+
+    /// <summary>
+    /// Whether its driver slows <paramref name="v"/> for the tilt and the crests ahead (<see cref="TiltSpeed"/>, <see cref="CrestSpeed"/>):
+    /// one that goes over by its tip, or that its rider balances.
+    /// </summary>
+    static bool MindsGround(Vehicle v) => v.Tip < Stability.None || v.Definition.Balance is not null;
+
+    /// <summary>
+    /// Whether a vehicle of <paramref name="d"/> is short and high enough to go over backward by its own drive: a balanced one, or one
+    /// that tips on open ground (<see cref="Stability.Across"/>).
+    /// </summary>
+    static bool Rears(VehicleDefinition d) => d.Balance is not null || Stability.Across(Stability.Tip(d)) is not null;
+
+    /// <summary>
+    /// The drive (g, along the ground) that takes the weight off the front wheels of <paramref name="d"/> on level ground, times
+    /// <paramref name="share"/>, with the pull <paramref name="side"/> across it (<see cref="BodyPull"/>).
+    /// </summary>
+    static float FrontPull(VehicleDefinition d, float side, float share)
+    {
+        if (d.Balance is null) return Stability.Push(d, side, -1, share);
+
+        return share * MathF.Max(0, d.CentreOfMass.Z - d.Wheels.Min(w => w.Mount.Z)) / VehicleBalance.Arm(d);
+    }
+
+    /// <summary>
+    /// The most throttle that keeps the front wheels of a vehicle that rears (<see cref="Rears"/>) on the ground: <see cref="RearShare"/> of
+    /// the drive that lifts them, with them up <see cref="RearedShare"/> of it, and less the further the nose stands over the way it goes.
+    /// </summary>
+    static float FrontDown(Vehicle v)
+    {
+        var d = v.Definition;
+        if (!(v.Watts > 0) || d.Wheels.Count == 0) return 1;
+
+        bool up = FrontUp(v);
+        float edge = FrontPull(d, BodyPull(v).X, up ? RearedShare : RearShare);
+        if (edge == float.MaxValue) return 1;
+
+        // The ground's grade: the body's own, with the front up the way it moves.
+        float sin = v.Forward.Y, grade = up && v.Speed > SteadyWay ? v.Velocity.Y / v.Velocity.Length() : sin;
+        float nose = MathF.Tan(Math.Clamp(MathF.Asin(Math.Clamp(sin, -1, 1)) - MathF.Asin(Math.Clamp(grade, -1, 1)), 0, SteepestNose));
+        float most = MathF.Max(0, (edge - nose) / (1 + edge * nose)) * MathF.Sqrt(MathF.Max(0, 1 - grade * grade));
+        float push = v.Watts * VehicleDynamics.UnitsPerWatt / MathF.Max(MathF.Abs(v.Speed), TopSpeeds.PullSpeed(d));
+        return most * v.Mass * VehiclePhysics.Gravity / push;
+    }
+
+    /// <summary>
+    /// The steepest the nose is counted over the ground (radians), short of straight up; and the speed (units per second) from which the way
+    /// the body moves tells the ground's grade.
+    /// </summary>
+    const float SteepestNose = 1.2f, SteadyWay = 20;
+
+    /// <summary>
+    /// Whether one of the front wheels of <paramref name="v"/> hangs free while it stands on one behind them.
+    /// </summary>
+    static bool FrontUp(Vehicle v)
+    {
+        var wheels = v.Definition.Wheels;
+        float front = wheels.Max(w => w.Mount.Z) - 1;
+        bool hangs = false, stands = false;
+        for (int i = 0; i < v.Wheels.Length; i++)
+            if (wheels[i].Mount.Z > front) hangs |= !v.Wheels[i].Grounded;
+            else stands |= v.Wheels[i].Grounded;
+
+        return hangs && stands;
     }
 
     /// <summary>
@@ -1363,8 +1450,14 @@ internal static class VehicleDriver
     }
 
     /// <summary>
+    /// The share of gravity a crest's curve may ask of <paramref name="v"/>: <see cref="CrestShare"/> or its tip, a balanced vehicle's
+    /// <see cref="BalancedCrestShare"/>.
+    /// </summary>
+    static float CrestPull(Vehicle v) => MathF.Min(v.Definition.Balance is null ? CrestShare : BalancedCrestShare, v.Tip);
+
+    /// <summary>
     /// The fastest <paramref name="v"/> drives over the crests between <paramref name="from"/> and <paramref name="to"/> (its terrain every
-    /// wheelbase along that way): the speed whose pull over each crest's curve, measured over the wheelbase, is <see cref="CrestShare"/> g or its tip;
+    /// wheelbase along that way): the speed whose pull over each crest's curve, measured over the wheelbase, is <see cref="CrestPull"/>;
     /// reached by braking as <see cref="TiltSpeed"/>.
     /// </summary>
     static float CrestSpeed(Vehicle v, GroundMap map, Vector2 from, Vector2 to, float far, float braking)
@@ -1373,7 +1466,7 @@ internal static class VehicleDriver
         float length = along.Length();
         if (length < 1) return float.MaxValue;
 
-        float span = MathF.Max(Wheelbase(v.Definition), TiltSpan), slowest = float.MaxValue, pull = MathF.Min(CrestShare, v.Tip) * VehiclePhysics.Gravity;
+        float span = MathF.Max(Wheelbase(v.Definition), TiltSpan), slowest = float.MaxValue, pull = CrestPull(v) * VehiclePhysics.Gravity;
         var step = along / length * span;
         for (float d = 0; d <= length; d += span / 2)
         {

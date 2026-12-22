@@ -27,6 +27,13 @@ static class VehicleIntro
     /// </summary>
     const int TellAgainTicks = 60;
 
+    /// <summary>
+    /// The game's character editor, and how long it must have been closed before the notice shows (seconds): a new game opens it a little
+    /// after its world is there. The notice is drawn over it and, the editor being modal, could not be closed there.
+    /// </summary>
+    const string Editor = "editor";
+    const double ClearSeconds = 1;
+
     const string Screen = "vehicle-intro", Root = "Root", Button = "Acknowledge", Welcome = "Welcome", Feedback = "Feedback";
 
     /// <summary>
@@ -106,12 +113,13 @@ static class VehicleIntro
 
     /// <summary>
     /// Registers the window and shows it over a game that has not read the notice, once a session; its button closes it and has the game
-    /// keep the notice's number. A game loaded later in the session that lacks the number is given it without the window again.
+    /// keep the notice's number. It waits while the character editor is open, and one shown already goes and comes back after it. A game loaded later in the session that lacks the number is given it without the window again.
     /// </summary>
     internal static void Register(ModContext mod)
     {
         bool shown = false, read = false;
         long? told = null;
+        double clear = 0;
         mod.AddWindow(Screen, Layout(), Bind, e =>
         {
             if (e.Widget != Button) return;
@@ -126,6 +134,18 @@ static class VehicleIntro
 
             if (!read)
             {
+                if (frame.IsOpen(Editor))
+                {
+                    clear = 0;
+                    if (!mod.Interface.IsWindowOpen(Screen)) return;
+
+                    mod.Interface.CloseWindow(Screen);
+                    shown = false;
+                    return;
+                }
+
+                clear += frame.Seconds;
+                if (clear < ClearSeconds) return;
                 if (!shown) mod.Interface.OpenWindow(Screen);
                 shown = true;
                 return;

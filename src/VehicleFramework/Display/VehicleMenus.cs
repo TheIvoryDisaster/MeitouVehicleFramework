@@ -17,11 +17,6 @@ sealed class VehicleMenus(ModContext mod, VehicleDisplay display, EngineRevs rev
 {
     const string Prefix = "vehicle ";
 
-    /// <summary>
-    /// Km/h for a speed in world units a second (10 units to a metre).
-    /// </summary>
-    internal const float UnitsPerSecondToKmh = 0.36f;
-
     public string Id => "vehicles";
 
     public void Register(UiRegistration registration)
@@ -66,7 +61,7 @@ sealed class VehicleMenus(ModContext mod, VehicleDisplay display, EngineRevs rev
 
     List<(string, string)> PanelLines(VehicleSnapshot v)
     {
-        var lines = new List<(string, string)> { (Texts.Tr("Speed:"), Texts.Tr("{1,num} km/h", (int)MathF.Round(MathF.Abs(v.Speed) * UnitsPerSecondToKmh))) };
+        var lines = new List<(string, string)> { (Texts.Tr("Speed:"), Texts.Speed(MathF.Abs(v.Speed))) };
         if (v.Definition.EngineSound is not null) lines.Add((Texts.Tr("RPM:"), VehicleWindow.Rpm(v, revs)));
         if (v.Flight is { } flight)
         {

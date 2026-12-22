@@ -31,6 +31,10 @@ internal static class CoarsePaths
     /// The map of the last far search (the dev console's view; null before the first).
     /// </summary>
     internal static Map? Latest;
+    /// <summary>
+    /// The fine map that search was checked against (<see cref="GroundMap.Far"/>).
+    /// </summary>
+    internal static GroundMap? LatestFine;
 
     /// <summary>
     /// The terrain's costs, worked out a block at a time and kept (one for all the vehicles that go through water as deep, <see cref="GroundMap.Wading"/>; the terrain does not change).
@@ -49,12 +53,6 @@ internal static class CoarsePaths
         public sealed record Block(byte[] Costs, float[] Heights, byte[] Types);
 
         readonly ConcurrentDictionary<(int X, int Z), Block> _blocks = new();
-
-        /// <summary>
-        /// The cells checked against the fine map (<see cref="Refine"/>), by cell: their cost from it (infinite: closed). Kept only where the
-        /// fine map was whole (its collision read).
-        /// </summary>
-        public readonly ConcurrentDictionary<(int X, int Z), float> Refined = new();
 
         public byte At(int x, int z) => BlockOf(x, z).Costs[Index(x, z)];
 
@@ -192,7 +190,7 @@ internal static class CoarsePaths
         var b = new Vector2(target.X, target.Z);
         if (Vector2.Distance(a, b) > Reach) b = a + Vector2.Normalize(b - a) * Reach;
 
-        var window = new Window(map, a, b);
+        var window = new Window(map, fine, a, b);
         foreach (var (at, radius) in blocks ?? []) window.Close(at, radius, a);
 
         window.Crowd();
@@ -207,7 +205,7 @@ internal static class CoarsePaths
             var (cells, reached) = window.Search(start, goal);
             int rounds = 0;
             bool changed = false;
-            for (; fine is not null && rounds < RefineRounds && (changed = window.Refine(map, fine, cells)); rounds++)
+            for (; fine is not null && rounds < RefineRounds && (changed = window.Refine(fine, cells)); rounds++)
                 (cells, reached) = window.Search(start, goal);
 
             PlanClock.Stop(PlanClock.Work.Far, farClock);
@@ -219,7 +217,7 @@ internal static class CoarsePaths
                 Rounds = rounds,
                 Exhausted = changed,
                 Cells = cells.Count,
-                Unchecked = RouteTrace.On ? window.Unchecked(map, cells) : 0,
+                Unchecked = RouteTrace.On && fine is not null ? window.Unchecked(fine, cells) : 0,
                 Barriers = barriers,
             };
             if (fine is null || check is not { } ask) return found with { Millis = Millis(began) };
@@ -284,7 +282,7 @@ internal static class CoarsePaths
                 byte cost = map.At(x, z);
                 bool here = x == cx && z == cz;
                 terrain.Append(here ? 'V' : onWay.Contains((x, z)) ? '*' : cost == GroundMap.Closed ? '#' : Digit(cost / GroundMap.Unit));
-                kept.Append(here ? 'V' : !map.Refined.TryGetValue((x, z), out float refined) ? '?' : float.IsPositiveInfinity(refined) ? 'X' : Digit(refined));
+                kept.Append(here ? 'V' : fine is null || !fine.Far.TryGetValue((x, z), out float refined) ? '?' : float.IsPositiveInfinity(refined) ? 'X' : Digit(refined));
                 if (fine is null) continue;
 
                 fine.Read(x * Side, z * Side, Side, costs);
@@ -306,6 +304,10 @@ internal static class CoarsePaths
     {
         readonly int _x, _z, _width, _height;
         readonly float[] _cost, _ground;
+        /// <summary>
+        /// The ground's own costs, before what this search lays over them (<see cref="Crowd"/>, <see cref="Risk"/>, <see cref="Keep"/>).
+        /// </summary>
+        readonly float[] _bare;
         readonly byte[] _type;
 
         /// <summary>
@@ -319,9 +321,10 @@ internal static class CoarsePaths
 
         /// <summary>
         /// The window round the box of <paramref name="a"/> and <paramref name="b"/> grown by <see cref="Margin"/>, at most
-        /// <see cref="MaxSide"/> cells a side round its middle, its costs read from the map (closed: infinite).
+        /// <see cref="MaxSide"/> cells a side round its middle, its costs read from the map and what <paramref name="fine"/> made of them
+        /// (<see cref="GroundMap.Far"/>; closed: infinite).
         /// </summary>
-        public Window(Map map, Vector2 a, Vector2 b)
+        public Window(Map map, GroundMap? fine, Vector2 a, Vector2 b)
         {
             var lo = Vector2.Min(a, b) - new Vector2(Margin);
             var hi = Vector2.Max(a, b) + new Vector2(Margin);
@@ -331,6 +334,7 @@ internal static class CoarsePaths
             _x = (int)MathF.Floor(middle.X / Cell) - _width / 2;
             _z = (int)MathF.Floor(middle.Y / Cell) - _height / 2;
             _cost = new float[_width * _height];
+            _bare = new float[_width * _height];
             _ground = new float[_width * _height];
             _type = new byte[_width * _height];
             for (int z = 0; z < _height; z++)
@@ -341,7 +345,7 @@ internal static class CoarsePaths
                     int at = Map.Index(_x + x, _z + z), c = z * _width + x;
                     byte cost = block.Costs[at];
                     (_ground[c], _type[c]) = (block.Heights[at], block.Types[at]);
-                    _cost[c] = map.Refined.TryGetValue((_x + x, _z + z), out float refined) ? refined
+                    _cost[c] = _bare[c] = fine is not null && fine.Far.TryGetValue((_x + x, _z + z), out float refined) ? refined
                         : cost == GroundMap.Closed ? float.PositiveInfinity : cost / GroundMap.Unit;
                 }
             }
@@ -399,10 +403,11 @@ internal static class CoarsePaths
 
         /// <summary>
         /// Checks the way's cells not checked yet against the fine map: a cell <see cref="ClosedShare"/> or more of whose fine cells are closed is
-        /// closed; else it costs the most of its own cost and its fine cells' mean, times one and <see cref="CrowdedCost"/> per share closed.
-        /// Kept in the map where the fine map was whole. Whether a cell of the way came to cost more (the way is searched again).
+        /// closed; else its ground costs the most of its own cost and its fine cells' mean, times one and <see cref="CrowdedCost"/> per share
+        /// closed, with what this search laid over it as before. The ground's cost is kept (<see cref="GroundMap.Far"/>) where the fine map was
+        /// whole: kept with this search's own factors, each later one laid its own over them again and ground driven before grew ever dearer. Whether a cell of the way came to cost more (the way is searched again).
         /// </summary>
-        public bool Refine(Map map, GroundMap fine, List<int> cells)
+        public bool Refine(GroundMap fine, List<int> cells)
         {
             const int Side = (int)(Cell / GroundMap.Cell);
             var costs = new byte[Side * Side];
@@ -411,7 +416,8 @@ internal static class CoarsePaths
             foreach (int c in Corridor(cells))
             {
                 var at = (X: _x + c % _width, Z: _z + c / _width);
-                if (map.Refined.ContainsKey(at) || float.IsPositiveInfinity(_cost[c])) continue;
+                var known = fine.Far;
+                if (known.ContainsKey(at) || float.IsPositiveInfinity(_cost[c])) continue;
 
                 fine.Read(at.X * Side, at.Z * Side, Side, costs);
                 int closed = 0;
@@ -424,12 +430,13 @@ internal static class CoarsePaths
 
                 float share = closed / (float)costs.Length;
                 float mean = closed < costs.Length ? sum / (costs.Length - closed) : 1;
-                float refined = share >= ClosedShare ? float.PositiveInfinity : MathF.Max(_cost[c], mean) * (1 + CrowdedCost * share);
+                float bare = share >= ClosedShare ? float.PositiveInfinity : MathF.Max(_bare[c], mean) * (1 + CrowdedCost * share);
+                float refined = bare * (_cost[c] / _bare[c]);
                 var middle = Point(c);
-                if (fine.TryAt(middle.X, middle.Y, out _)) map.Refined[at] = refined;
+                if (fine.TryAt(middle.X, middle.Y, out _)) known[at] = bare;
 
                 changed |= way.Contains(c) && refined > _cost[c] * RefineGain;
-                _cost[c] = refined;
+                (_cost[c], _bare[c]) = (refined, bare);
             }
 
             return changed;
@@ -438,7 +445,7 @@ internal static class CoarsePaths
         /// <summary>
         /// Diagnostics: how many of the way's cells the fine map never checked whole.
         /// </summary>
-        public int Unchecked(Map map, List<int> cells) => cells.Count(c => !map.Refined.ContainsKey((_x + c % _width, _z + c / _width)));
+        public int Unchecked(GroundMap fine, List<int> cells) => cells.Count(c => !fine.Far.ContainsKey((_x + c % _width, _z + c / _width)));
 
         /// <summary>
         /// The way's cells and their neighbours: what is checked against the fine map, so the ground beside the way is known before the way

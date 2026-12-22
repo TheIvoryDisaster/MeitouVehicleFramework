@@ -147,18 +147,32 @@ internal sealed class GroundMap(FullTerrain terrain, Ragdolls.IRagdollEnvironmen
     /// </summary>
     const int Kept = 16384;
 
-    readonly ConcurrentDictionary<(int X, int Z), Block> _blocks = new();
+    /// <summary>
+    /// What was worked out from one state of the collision. Whatever is worked out goes into the one that was there as its work began: a plan's
+    /// worker still at a block as the collision changes puts it into the old one, which nobody reads any more.
+    /// </summary>
+    sealed class Worked(int generation)
+    {
+        public readonly int Generation = generation;
+        public readonly ConcurrentDictionary<(int X, int Z), Block> Blocks = new();
+        public readonly ConcurrentDictionary<(int X, int Z), float> Far = new();
+    }
+
+    volatile Worked _worked = new(statics?.Generation ?? 0);
+
+    /// <summary>
+    /// The far searches' cells checked against this map (<see cref="CoarsePaths"/>), by cell: the ground's own cost there (infinite: closed),
+    /// with nothing of the search that checked it (its crowding, climb and bog are laid over it anew by each). Here and not on the far map,
+    /// which is common to every reach: what a tall truck can't pass is open to a car. Another one once the collision changed
+    /// (<see cref="Worked"/>): what checks a cell takes it before it reads the cell's ground.
+    /// </summary>
+    internal ConcurrentDictionary<(int X, int Z), float> Far => _worked.Far;
 
     /// <summary>
     /// A block's cells: each one's cost, its ground's height and its ground's type (<see cref="GroundType"/>; what a search's climb is
     /// measured by, <see cref="ClimbLimits"/>).
     /// </summary>
     sealed record Block(byte[] Costs, float[] Heights, byte[] Types);
-
-    /// <summary>
-    /// The collision's generation the blocks were worked out from.
-    /// </summary>
-    int _generation = statics?.Generation ?? 0;
 
     /// <summary>
     /// The map of the last ground search (the dev console's ground view; null before the first).
@@ -194,10 +208,8 @@ internal sealed class GroundMap(FullTerrain terrain, Ragdolls.IRagdollEnvironmen
     public void Refresh()
     {
         int now = statics?.Generation ?? 0;
-        if (now == _generation && _blocks.Count < Kept) return;
-
-        _generation = now;
-        _blocks.Clear();
+        if (now != _worked.Generation) _worked = new(now);
+        else if (_worked.Blocks.Count >= Kept) _worked.Blocks.Clear();
     }
 
     /// <summary>
@@ -215,7 +227,7 @@ internal sealed class GroundMap(FullTerrain terrain, Ragdolls.IRagdollEnvironmen
         {
             for (int bx = x >> Shift; bx <= (x + side - 1) >> Shift; bx++)
             {
-                var block = _blocks.TryGetValue((bx, bz), out var known) ? known : Build(bx, bz);
+                var block = _worked.Blocks.TryGetValue((bx, bz), out var known) ? known : Build(bx, bz);
                 int x0 = Math.Max(x, bx << Shift), x1 = Math.Min(x + side, (bx + 1) << Shift);
                 int z0 = Math.Max(z, bz << Shift), z1 = Math.Min(z + side, (bz + 1) << Shift);
                 for (int cz = z0; cz < z1; cz++)
@@ -235,7 +247,7 @@ internal sealed class GroundMap(FullTerrain terrain, Ragdolls.IRagdollEnvironmen
     /// </summary>
     public (byte Cost, float Height, byte Type) CellAt(int x, int z)
     {
-        var block = _blocks.TryGetValue((x >> Shift, z >> Shift), out var known) ? known : Build(x >> Shift, z >> Shift);
+        var block = _worked.Blocks.TryGetValue((x >> Shift, z >> Shift), out var known) ? known : Build(x >> Shift, z >> Shift);
         int at = (z & (Side - 1)) * Side + (x & (Side - 1));
         return (block.Costs[at], block.Heights[at], block.Types[at]);
     }
@@ -248,7 +260,7 @@ internal sealed class GroundMap(FullTerrain terrain, Ragdolls.IRagdollEnvironmen
     {
         for (int bz = z >> Shift; bz <= (z + side - 1) >> Shift; bz++)
             for (int bx = x >> Shift; bx <= (x + side - 1) >> Shift; bx++)
-                if (!_blocks.ContainsKey((bx, bz))) return false;
+                if (!_worked.Blocks.ContainsKey((bx, bz))) return false;
 
         return true;
     }
@@ -259,7 +271,7 @@ internal sealed class GroundMap(FullTerrain terrain, Ragdolls.IRagdollEnvironmen
     public bool TryAt(float x, float z, out byte cost)
     {
         int cx = CellOf(x), cz = CellOf(z);
-        bool known = _blocks.TryGetValue((cx >> Shift, cz >> Shift), out var block);
+        bool known = _worked.Blocks.TryGetValue((cx >> Shift, cz >> Shift), out var block);
         cost = known ? block!.Costs[(cz & (Side - 1)) * Side + (cx & (Side - 1))] : Closed;
         return known;
     }
@@ -270,7 +282,7 @@ internal sealed class GroundMap(FullTerrain terrain, Ragdolls.IRagdollEnvironmen
     public bool TryType(float x, float z, out byte type)
     {
         int cx = CellOf(x), cz = CellOf(z);
-        bool known = _blocks.TryGetValue((cx >> Shift, cz >> Shift), out var block);
+        bool known = _worked.Blocks.TryGetValue((cx >> Shift, cz >> Shift), out var block);
         type = known ? block!.Types[(cz & (Side - 1)) * Side + (cx & (Side - 1))] : (byte)0;
         return known;
     }
@@ -298,6 +310,8 @@ internal sealed class GroundMap(FullTerrain terrain, Ragdolls.IRagdollEnvironmen
 
     Block BuildNow(int bx, int bz, out bool kept)
     {
+        var worked = _worked;
+
         // The corners, and more round the block for the bend and the ridge.
         int margin = Math.Max(BendSpan, _reach.Span), wide = Side + 1 + 2 * margin;
         float x0 = (bx << Shift) * Cell, z0 = (bz << Shift) * Cell;
@@ -336,7 +350,7 @@ internal sealed class GroundMap(FullTerrain terrain, Ragdolls.IRagdollEnvironmen
 
         var built = new Block(block, grounds, kinds);
         kept = whole;
-        if (kept) _blocks[(bx, bz)] = built;
+        if (kept) worked.Blocks[(bx, bz)] = built;
 
         return built;
     }

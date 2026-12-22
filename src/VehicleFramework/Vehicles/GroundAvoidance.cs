@@ -12,7 +12,8 @@ namespace VehicleFramework.Vehicles;
 /// shift of its aim where its ground map is open and no other body is there (<see cref="MostShift"/> at most), and asks its way round it
 /// again (a rejoin with the bodies as blocks) after waiting <see cref="ReplanSeconds"/>.</item>
 /// <item>It goes the same way ahead: it keeps behind at that one's speed, closing up <see cref="FollowGap"/>; a slow one
-/// (<see cref="OvertakeShare"/> of its own speed) it overtakes as it steers round a standing one. Side by side, the higher id drops back.</item>
+/// (<see cref="OvertakeShare"/> of its own speed) it overtakes as it steers round a standing one. Side by side, the higher id drops back; one
+/// coming in from the side ahead of it is let in.</item>
 /// <item>It comes head on: both shift to the side they already pass on (their right when they are in line); one that can't shift,
 /// the higher id of the two, stops for the other.</item>
 /// <item>It crosses: the one that would reach the crossing later gives way (within <see cref="TieSeconds"/>, the higher id) and stops
@@ -377,8 +378,9 @@ internal static class GroundAvoidance
     static (float Cap, float Shift, bool Stands, bool Gives) React(Vehicle v, Sweep own, Sweep other, int k, List<Sweep> all, GroundMap? map, float dt)
     {
         var o = other.V;
-        // Braking helps only for what it would meet ahead of its nose: beside it, it steers clear.
-        float stop = Ahead(own, other, k) ? StopCap(v, own, k) : float.MaxValue;
+        // Braking helps for what it would meet ahead of its nose and for a moving one that then goes by; a body standing beside it, it steers
+        // clear of.
+        float stop = Ahead(own, other, k) || !other.Stands && GoesBy(own, other) ? StopCap(v, own, k) : float.MaxValue;
         if (other.Stands || !Driven(o))
         {
             // The combat AI's steer brakes for a body ahead whether it can steer round it or not: at a charge's speed the shift came too late
@@ -398,6 +400,8 @@ internal static class GroundAvoidance
 
             float along = MathF.Max(0, Vector2.Dot(new Vector2(o.Velocity.X, o.Velocity.Z), wa));
             float follow = along + MathF.Max(0, gap - FollowGap) * CloseRate;
+            // Beside it and coming in slantwise, it is let in: the gap shrinks to the side, where keeping its speed does nothing.
+            if (Beside(own, other)) follow = MathF.Min(follow, stop);
             float want = MathF.Min(v.Makes, v.SpeedCap);
             float side = along < OvertakeShare * want ? Shift(own, other, k, 0, all, map) : 0;
             return (side != 0 ? float.MaxValue : follow, side, false, false);
@@ -479,6 +483,39 @@ internal static class GroundAvoidance
         float nearest = float.MaxValue;
         foreach (var corner in Corners(other, k)) nearest = MathF.Min(nearest, Vector2.Dot(corner - own.At[0], front));
         return nearest > own.HalfZ - Touch;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="other"/> is clear of the strip <paramref name="own"/> drives along now, to its side.
+    /// </summary>
+    static bool Beside(Sweep own, Sweep other)
+    {
+        var right = Way(own);
+        right = new Vector2(right.Y, -right.X);
+        float lo = float.MaxValue, hi = float.MinValue;
+        foreach (var corner in Corners(other, 0))
+        {
+            float x = Vector2.Dot(corner - own.At[0], right);
+            (lo, hi) = (MathF.Min(lo, x), MathF.Max(hi, x));
+        }
+
+        return lo > own.HalfX || hi < -own.HalfX;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="other"/> goes by <paramref name="own"/> were that standing where it is. A long one crossing slantwise does while
+    /// it is never all ahead of the nose: by that alone the one giving way drove on into its side.
+    /// </summary>
+    static bool GoesBy(Sweep own, Sweep other)
+    {
+        float now = Gap(own, 0, other, 0);
+        for (int k = 1; k <= Samples; k++)
+        {
+            float gap = Gap(own, 0, other, k);
+            if (gap < Margin && gap < now - Closing) return false;
+        }
+
+        return true;
     }
 
     /// <summary>

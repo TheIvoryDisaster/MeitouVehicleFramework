@@ -79,9 +79,9 @@ internal static class HullDynamics
     /// </summary>
     const float ScrewShare = 0.5f, MinScrew = 0.5f;
     /// <summary>
-    /// The least draft reckoned with (units), and the least area of a wet piece reckoned with (units²).
+    /// The least draft reckoned with (units).
     /// </summary>
-    const float MinDraft = 1, LeastArea = 1e-6f;
+    const float MinDraft = 1;
     /// <summary>
     /// A hull coming to rest on the still water (<see cref="Settle"/>): how much harder than critically its heave, roll and pitch are damped
     /// then, and the most it may still rise or sink (units a second) and roll or pitch (radians a second) to count as lying still on it
@@ -147,21 +147,19 @@ internal static class HullDynamics
         var plane = (forward * along + beside * Vector3.Dot(velocity, beside)) * upright;
         var turning = new Vector3(0, spin.Y * upright, 0);
         float density = shape.Density, mass = v.Mass;
-        float area = 0;
-        foreach (var f in wet) area += f.Area.Length();
+        var under = HullShape.Under(wet, origin, pose.Orientation);
 
         // The most pressure a face may take in a step: what stops its share of the hull's mass, by its share of the hull's surface facing its
         // motion (half of it), never more (Kerner's stopping force): an impact stops the hull but never throws it back.
         float stops = 2 * mass / (dt * shape.Surface);
         float radiation = Radiation * density * MathF.Sqrt(VehiclePhysics.Gravity * MathF.Max(hull.Draft, MinDraft));
         var forces = new Forces();
-        float buoyancy = 0, depth = 0;
-        var (low, high) = (new Vector3(float.MaxValue), new Vector3(float.MinValue));
+        float buoyancy = 0;
         foreach (var f in wet)
         {
             var vector = f.Area;
             float size = vector.Length();
-            if (size < LeastArea) continue;
+            if (size < HullShape.LeastArea) continue;
 
             var normal = vector / size;
             var centre = f.Middle;
@@ -183,20 +181,15 @@ internal static class HullDynamics
             float driven = upright * along * Vector3.Dot(forward, normal);
             float planing = driven > 0 ? MathF.Min(PressureDrag * density * driven * driven / 2, stops * driven) : 0;
             forces.Add(-pressure * vector - new Vector3(0, planing * vector.Y, 0), r);
-
-            var local = Vector3.Transform(centre - origin, Quaternion.Conjugate(pose.Orientation));
-            (low, high) = (Vector3.Min(low, local), Vector3.Max(high, local));
-            depth = MathF.Max(depth, MathF.Max(f.DepthA, MathF.Max(f.DepthB, f.DepthC)));
         }
 
-        float share = MathF.Min(1, area / MathF.Max(shape.WetArea, LeastArea));
         var inertia = body.LocalInertia.InverseInertiaTensor;
-        v.Added = HullInertia.Added(high.Z - low.Z, high.X - low.X, depth, buoyancy / VehiclePhysics.Gravity, density, inertia.ZZ > 0 ? 1 / inertia.ZZ : 0);
+        v.Added = shape.Added(under, buoyancy / VehiclePhysics.Gravity, inertia.ZZ > 0 ? 1 / inertia.ZZ : 0);
         bool anchored = Lines(v, body, pose, d, mass, ref forces);
 
         HullInertia.Apply(body, forces.Force, forces.Torque, v.Added, dt, carried);
         bool idle = Idle(v);
-        HullPlane.Step(v, body, d, hull, input, watts, share, dt, idle || anchored, upright);
+        HullPlane.Step(v, body, d, hull, input, watts, shape.WetShare(under), dt, idle || anchored, upright);
         if (idle || anchored) Settle(v, body, Draft(d, hull, mass), dt);
     }
 

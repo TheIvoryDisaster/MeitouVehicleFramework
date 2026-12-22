@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Numerics;
 using Meitou.Data.Ui;
+using Meitou.Game.Rendering.Ui;
 using Meitou.Game.Ui;
 using Meitou.Modding;
 
@@ -79,15 +81,54 @@ static class RouteLines
     }
 
     /// <summary>
-    /// One smooth curve along world points: the way's points on screen thinned out and rounded off, then pieces of the line picture
-    /// squeezed to <see cref="Dab"/> pixels every <see cref="Step"/> along it from its start, each turned along the curve there. A
-    /// curve that grows keeps the pieces it has. It shows where the way goes, not its every turn. With <paramref name="within"/> (a
+    /// One smooth curve along world points (<see cref="Dabs"/>). A curve that grows keeps the pieces it has. With <paramref name="within"/> (a
     /// rectangle in the placed points' space) only what lies in it is drawn, and <paramref name="most"/> pieces go to that part.
     /// </summary>
     public static void Curve(UiNode map, string id, Vector2[] world, Func<Vector2, Vector2> place, Vector4 colour, bool thick, int most = MostDabs,
         UiRect? within = null)
     {
-        if (world.Length < 2 || s_lines is not { } lines) return;
+        if (s_lines is not { } lines) return;
+
+        int piece = 0;
+        foreach (var dab in Dabs(world, place, most, within))
+        {
+            map.Children.Add(new UiNode($"vehicle-routes-{id}-{piece++}", UiNodeKind.Image)
+            {
+                Image = thick ? lines.Thick : lines.Thin, Tint = colour, Pickable = false,
+                ImageAngle = Turned(dab.Angle),
+                Placement = new UiPlacement(dab.Box.Width, dab.Box.Height, dab.Box.X, dab.Box.Y),
+            });
+        }
+    }
+
+    /// <summary>
+    /// The same curve as arranged controls (<see cref="MapPatch"/>), for a screen that takes no nodes: <paramref name="place"/> gives screen
+    /// points, <paramref name="within"/> is what of the screen it is drawn in.
+    /// </summary>
+    public static void Curve(List<UiControl> controls, string id, Vector2[] world, Func<Vector2, Vector2> place, Vector4 colour, int most, UiRect within)
+    {
+        if (s_lines is not { } lines) return;
+
+        string picture = UiPainter.IconTexture(lines.Thin), tint = string.Create(CultureInfo.InvariantCulture, $"{colour.X} {colour.Y} {colour.Z} {colour.W}");
+        int piece = 0;
+        foreach (var dab in Dabs(world, place, most, within))
+        {
+            var looks = new Dictionary<string, string>
+            {
+                ["ImageTexture"] = picture, ["Colour"] = tint, ["ImageAngle"] = Turned(dab.Angle).ToString("R", CultureInfo.InvariantCulture),
+            };
+            controls.Add(new UiControl($"vehicle-routes-{id}-{piece++}", "ImageBox", dab.Box, "", "", "", true, looks, default, Pickable: false, Clip: within));
+        }
+    }
+
+    /// <summary>
+    /// The pieces of a smooth curve along world points: the way's points on screen thinned out and rounded off, then pieces of the line picture
+    /// squeezed to <see cref="Dab"/> pixels every <see cref="Step"/> along it from its start, each turned along the curve there (radians about
+    /// its box's middle). It shows where the way goes, not its every turn.
+    /// </summary>
+    internal static IEnumerable<(UiRect Box, float Angle)> Dabs(Vector2[] world, Func<Vector2, Vector2> place, int most, UiRect? within)
+    {
+        if (world.Length < 2) yield break;
 
         var points = Smooth(world, place, CurveApart, CurveRounds);
         float total = 0, shown = 0;
@@ -116,15 +157,10 @@ static class RouteLines
 
             var middle = Vector2.Lerp(points[at - 1], points[at], Math.Clamp((along - before) / length, 0, 1));
             if (within is { } part && !Near(part, middle)) continue;
-            if (piece >= most) break;
+            if (piece++ >= most) break;
 
             float angle = MathF.Atan2(points[at].Y - points[at - 1].Y, points[at].X - points[at - 1].X);
-            map.Children.Add(new UiNode($"vehicle-routes-{id}-{piece++}", UiNodeKind.Image)
-            {
-                Image = thick ? lines.Thick : lines.Thin, Tint = colour, Pickable = false,
-                ImageAngle = Turned(angle),
-                Placement = new UiPlacement(dab, Piece, middle.X - dab / 2, middle.Y - Piece / 2),
-            });
+            yield return (new UiRect(middle.X - dab / 2, middle.Y - Piece / 2, dab, Piece), angle);
         }
     }
 

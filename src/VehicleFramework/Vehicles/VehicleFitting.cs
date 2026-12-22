@@ -184,7 +184,7 @@ internal static class VehicleFitting
         Refit(physics, v, next);
         VehicleInventories.Refit(world, v);
         VehicleAmmo.Refit(world, v);
-        if (worked && (!next.Operable || next.Powerless)) system.Stopped(world, v);
+        if (worked && (!next.Operable || next.Powerless)) VehicleSystem.Stopped(v);
     }
 
     static void PutOut(World world, Vehicle v, Inventory from, ItemInstance item, int k)

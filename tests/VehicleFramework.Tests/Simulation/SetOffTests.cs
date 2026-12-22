@@ -76,5 +76,80 @@ public class SetOffTests
         Assert.All(cars.Where(v => v != stopped), v => Assert.NotNull(v.Route.Goal));
     }
 
+    /// <summary>
+    /// The player sees the plans, or that there is no way, before anything moves: nobody leaves its place, however long the plans take, and a
+    /// column's leader (the others follow it) drives the way planned from its way out without stopping to plan again.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void NobodyMovesBeforeTheWaysArePlanned(bool column)
+    {
+        using var sim = new SimWorld();
+        var cars = Cluster(sim, column);
+        var from = cars.Select(v => v.Position).ToList();
+        VehicleConvoys.Send(sim.World, sim.Vehicles, cars, new Vector3(20, SimWorld.Ground, 4000), 1);
+        Assert.Equal(!column, sim.Vehicles.Columns.Of(cars[0])!.Scatter);
+
+        var planned = column ? [sim.Vehicles.Columns.Of(cars[0])!.Members[0]] : cars;
+        Assert.All(planned, v => Assert.NotNull(v.Route.Ahead));
+        int ticks = 0;
+        for (; planned.Any(v => v.Route.Planned is null) && ticks < 100; ticks++)
+        {
+            Assert.All(cars.Zip(from), c => Assert.True(Vector2.Distance(Flat(c.First.Position), Flat(c.Second)) < 1, $"{c.First.Id.Value} moved before the plans were in"));
+            sim.Run(1);
+        }
+
+        Assert.InRange(ticks, 1, 99);
+
+        // Its way on is the one planned at the order.
+        var first = planned.Single(v => sim.Vehicles.Columns.Role(v) == "exit");
+        var way = first.Route.Planned!.Value.Path;
+        for (int tick = 0; tick < 60 / sim.World.TickSeconds && !ReferenceEquals(first.Route.Path, way); tick++) sim.Run(1);
+        Assert.Same(way, first.Route.Path);
+        Assert.True(first.GroundSpeed > 5, $"it stood at the end of its way out ({first.GroundSpeed})");
+    }
+
+    /// <summary>
+    /// A plan held back (a slow one, on a worker in the game) holds them all where they are.
+    /// </summary>
+    [Fact]
+    public void AGroupStandsForAsLongAsAPlanTakes()
+    {
+        using var sim = new SimWorld();
+        var cars = Cluster(sim, column: false);
+        VehicleConvoys.Send(sim.World, sim.Vehicles, cars, new Vector3(20, SimWorld.Ground, 4000), 1);
+        sim.Run(3);
+        var from = cars.Select(v => v.Position).ToList();
+        for (int tick = 0; tick < 3 / sim.World.TickSeconds; tick++)
+        {
+            // Its answer never in: the plan taken back and asked for, the request in flight.
+            (cars[2].Route.Planned, cars[2].Route.PlanRequest) = (null, long.MaxValue);
+            sim.Run(1);
+        }
+
+        Assert.All(cars.Zip(from), c => Assert.True(Vector2.Distance(Flat(c.First.Position), Flat(c.Second)) < 5, $"{c.First.Id.Value} left without the plan"));
+        cars[2].Route.PlanRequest = 0;
+        for (int tick = 0; tick < 120 / sim.World.TickSeconds && cars.Any(v => v.Route.Goal is not null); tick++) sim.Run(1);
+
+        Assert.All(cars, v => Assert.True(v.Position.Z > 3500, $"{v.Id.Value} ended at {v.Position}"));
+    }
+
+    static List<Vehicle> Cluster(SimWorld sim, bool column)
+    {
+        var cars = new List<Vehicle>();
+        for (int i = 0; i < 3; i++)
+        {
+            var v = sim.Get(sim.Spawn(TestVehicles.Car, i * 20, 0, 0));
+            var driver = sim.AddCharacter(i * 20 - 30, -30, player: column);
+            if (column) sim.InTick(world => { if (world.Characters.TryResolveNext(driver, out int slot)) world.Characters.Cold(slot)!.RunSpeed = Meitou.Simulation.Movement.SpeedMode.Group; });
+            Assert.True(sim.Seat(v.Id, driver));
+            cars.Add(v);
+        }
+
+        sim.RunSeconds(1);
+        return cars;
+    }
+
     static Vector2 Flat(Vector3 p) => new(p.X, p.Z);
 }

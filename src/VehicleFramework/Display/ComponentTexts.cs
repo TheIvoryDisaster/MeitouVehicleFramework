@@ -106,8 +106,7 @@ sealed class ComponentTexts(VehicleFrameworkMod framework) : IUiExtension
         if (turrets > 0) yield return (Texts.Tr("Turrets"), turrets.ToString(CultureInfo.InvariantCulture));
         if (component.Inventory is { } grid) yield return (Texts.Tr("Storage"), VehicleWindow.Grids(grid));
         if (component.AmmoRoom is { } ammo) yield return (Texts.Tr("Ammo store"), Texts.Tr("{1} x {2}", ammo.Width, ammo.Height));
-        if (component.Gearing is { TopSpeed: var top } && float.IsFinite(top))
-            yield return (Texts.Tr("Max speed"), Texts.Tr("{1,num} km/h", (int)MathF.Round(top * VehicleMenus.UnitsPerSecondToKmh)));
+        if (component.Gearing is { TopSpeed: var top } && float.IsFinite(top)) yield return (Texts.Tr("Max speed"), Texts.Speed(top));
         foreach (var detail in component.Details) yield return (component.Text(detail.Label), detail.Watts > 0 ? VehicleWindow.Power(detail.Watts) : detail.Value);
     }
 

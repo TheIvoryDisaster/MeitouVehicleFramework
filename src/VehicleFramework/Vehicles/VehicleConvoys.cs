@@ -9,7 +9,7 @@ namespace VehicleFramework.Vehicles;
 /// column (<see cref="VehicleColumns"/>); each tick a player's driver keeps to its column's cap, else to the speed mode the HUD gives it (walk:
 /// its walk speed, run: half its top speed by the ground's grip (<see cref="RunCap"/>), free: none, group: its convoy's, what the slowest vehicle
 /// makes now (<see cref="Vehicle.Makes"/>), and for one ahead of the convoy's hindmost that one's speed, less the farther ahead it is), and keeps behind another vehicle of
-/// its convoy on its way, at that one's speed along the way. Serial phases.
+/// its convoy on its way, at that one's speed along the way. A convoy stops as a whole when one of it can't go on (<see cref="Check"/>). Serial phases.
 /// </summary>
 internal static class VehicleConvoys
 {
@@ -48,6 +48,63 @@ internal static class VehicleConvoys
     /// The speed (units per second) under which another vehicle without a goal is a parked obstacle, not one to keep behind.
     /// </summary>
     const float ParkedSpeed = 2;
+
+    #region Stopping together
+
+    /// <summary>
+    /// The move order <paramref name="v"/>'s convoy was sent by: a second column of one order (its hulls beside its cars) has a number of its own
+    /// made from the order's (<see cref="VehicleColumns.Form"/>).
+    /// </summary>
+    static int OrderOf(Vehicle v) => v.Convoy < 0 ? -v.Convoy - 1 : v.Convoy;
+
+    /// <summary>
+    /// Whether <paramref name="v"/> is on its way by an order (its last stage or one on the way to it).
+    /// </summary>
+    static bool UnderWay(Vehicle v) => (v.Route.Goal is not null || v.Route.Final is not null) && v.Route.Tactic is null;
+
+    /// <summary>
+    /// Each tick before anybody drives: the first of each convoy that was on its way and no longer can go on (<see cref="Vehicle.Able"/>),
+    /// whatever took it (out of fuel, broken, without a driver, a part or its footing): the others are to stop (<see cref="Halt"/>). Not one
+    /// that was told to stop or got there, nor one that could not go when the order came. A wedge's members are its own to miss
+    /// (<see cref="FlightWedges.Step"/>).
+    /// </summary>
+    public static List<Vehicle> Check(IReadOnlyList<Vehicle> vehicles, FlightWedges wedges)
+    {
+        var lost = new List<Vehicle>();
+        foreach (var v in vehicles)
+        {
+            bool able = v.Able;
+            if (!able && v.Bound != 0 && v.Bound == v.Convoy && !v.Route.Reached && wedges.Of(v) is null && !lost.Any(l => OrderOf(l) == OrderOf(v))) lost.Add(v);
+
+            v.Bound = able && UnderWay(v) ? v.Convoy : 0;
+        }
+
+        return lost;
+    }
+
+    /// <summary>
+    /// Ends the orders of all that were sent with <paramref name="v"/> and are still on their way: a convoy goes on whole or not at all (decided
+    /// by the user). One on a ramp or a deck ends its leg there first (it would block the ramp). Whether it stopped any.
+    /// </summary>
+    public static bool Halt(Vehicle v, IReadOnlyList<Vehicle> vehicles)
+    {
+        v.Bound = 0;
+        if (v.Convoy == 0) return false;
+
+        bool any = false;
+        foreach (var other in vehicles)
+        {
+            if (other == v || other.Convoy == 0 || OrderOf(other) != OrderOf(v) || !UnderWay(other)) continue;
+
+            (any, other.Bound) = (true, 0);
+            if (other.Route is { Forced: not 0, Trip.Kind: DeckTripKind.Leave }) other.Route.Final = other.Route.Goal;
+            else if (other.Route.Forced == 0) other.Route.Set(null);
+        }
+
+        return any;
+    }
+
+    #endregion
 
     #region Orders
 

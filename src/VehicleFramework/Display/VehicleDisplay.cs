@@ -66,7 +66,9 @@ sealed class VehicleDisplay(ModContext mod, IReadOnlyList<Func<BlastEffect, bool
         mod.AddUi(menus);
         UiPatches.Install(mod);
         mod.AddUi(new RouteMap(mod));
-        mod.AddUi(new MapRoutes(mod));
+        var routes = new MapRoutes(mod, () => Shown);
+        mod.AddUi(routes);
+        MapPatch.Install(mod, routes.Draw);
         Info.Register();
         mod.AddPlacementRule(new PlacementRule { Refuse = Refuse });
         VehicleConsole.Register(mod, Info);
@@ -146,6 +148,7 @@ sealed class VehicleDisplay(ModContext mod, IReadOnlyList<Func<BlastEffect, bool
     void Frame(ModFrame frame)
     {
         Shown = frame.Snapshot;
+        Texts.Speed = frame.SpeedText;
         _frames++;
         Waves.Update(frame);
         HeldRiders.Update(mod, frame);

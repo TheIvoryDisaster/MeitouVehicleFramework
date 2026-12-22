@@ -544,6 +544,20 @@ internal sealed class Vehicle(VehicleId id, VehicleDefinition definition, BodyHa
     /// </summary>
     internal int Convoy;
     /// <summary>
+    /// The convoy it was on its way with as of the last tick, able to go on (<see cref="VehicleConvoys.Check"/>; 0: none). Not saved.
+    /// </summary>
+    internal int Bound;
+    /// <summary>
+    /// Whether it can go anywhere as it is now: somebody drives it, it works, has its parts and power enough for them, fuel, stands (or can get
+    /// up by itself) and no anchor holds it.
+    /// </summary>
+    internal bool Able => !Driver.IsNone && !Broken && !Destroyed && Definition.Operable && !Definition.Powerless && !Dry && !Down
+        && Walk is not { Fallen: true, Rises: false, Lain: > LainLong } && !VehicleAnchors.Holding(this);
+    /// <summary>
+    /// How long a fallen walker must have lain still for one that can't get up to count as down for good (seconds).
+    /// </summary>
+    const float LainLong = 3;
+    /// <summary>
     /// Whether its body touched anything in the last step (a static, another vehicle). Not saved.
     /// </summary>
     internal bool Touching;
@@ -748,6 +762,13 @@ internal sealed class VehicleRoute
     /// </summary>
     public Vector3? PlanFor;
     public long PlanRequest;
+    /// <summary>
+    /// A vehicle that first drives a way out of where it stands parked (<see cref="VehicleColumns"/>): where that way ends and the heading
+    /// there, from where its way to the goal is planned before it moves (null: nothing planned ahead), and the plan once it is in, driven when
+    /// it is out.
+    /// </summary>
+    public (Vector3 At, Vector2 Heading)? Ahead;
+    public (IReadOnlyList<Vector3> Path, IReadOnlyList<float> Costs)? Planned;
     public bool Rejoin;
     public int RejoinFails;
     /// <summary>
@@ -930,7 +951,21 @@ internal sealed class VehicleRoute
         (Heading, Correcting) = (null, false);
         (PlanFor, PlanRequest, Rejoin, RejoinFails, Stall, Pace, Roughness, RoughFloor) = (null, 0, false, 0, 0, float.MaxValue, 1, 0);
         (Grounded, Refloat, RefloatWay, RefloatSide, GroundedAt, Groundings) = (0, 0, 0, 0, null, 0);
+        (Ahead, Planned) = (null, null);
         Blocks.Clear();
+    }
+
+    /// <summary>
+    /// Drives the way planned for <paramref name="goal"/> from here on, as it is.
+    /// </summary>
+    public void Drive(Vector3 goal, IReadOnlyList<Vector3> path, IReadOnlyList<float> costs)
+    {
+        (Path, Costs, Next, Stale, Partial, Beyond) = (path, costs, 0, false, false, 0);
+        (PlanFor, Rejoin, RejoinFails, Fails) = (goal, false, 0, 0);
+        (Ahead, Planned) = (null, null);
+
+        // Its headway is measured along this path from here on.
+        (Best, SinceBest) = (float.MaxValue, 0);
     }
 
     /// <summary>

@@ -3,9 +3,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Language: de_DE\n"
 
-msgid "{1,num} km/h"
-msgstr "{1,num} km/h"
-
 msgid "{1} can't be boarded until it is repaired."
 msgstr "{1} kann erst nach der Reparatur bestiegen werden."
 
@@ -257,6 +254,18 @@ msgstr "Der Flug wurde abgebrochen: {1} ist kaputt."
 
 msgid "The flight stopped: {1} lost its pilot."
 msgstr "Der Flug wurde abgebrochen: {1} hat seinen Piloten verloren."
+
+msgid "The convoy stopped: {1} is out of fuel."
+msgstr "Der Konvoi hat angehalten: {1} hat keinen Treibstoff mehr."
+
+msgid "The convoy stopped: {1} lies at anchor."
+msgstr "Der Konvoi hat angehalten: {1} liegt vor Anker."
+
+msgid "The convoy stopped: {1} can't go on."
+msgstr "Der Konvoi hat angehalten: {1} kann nicht weiter."
+
+msgid "The flight stopped: {1} is out of fuel."
+msgstr "Der Flug wurde abgebrochen: {1} hat keinen Treibstoff mehr."
 
 msgid "Vehicles: tech preview"
 msgstr "Fahrzeuge: Tech-Vorschau"

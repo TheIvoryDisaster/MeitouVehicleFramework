@@ -43,6 +43,14 @@ internal sealed class HullShape
     /// The rows of the sides between the chine and the sheer.
     /// </summary>
     const int SideRows = 3;
+    /// <summary>
+    /// The least area of a wet piece reckoned with (units²).
+    /// </summary>
+    public const float LeastArea = 1e-6f;
+    /// <summary>
+    /// The halvings that find where it floats (<see cref="Afloat"/>): to a thousandth of a unit on a hull a thousand units deep.
+    /// </summary>
+    const int FloatSteps = 20;
 
     static readonly ConditionalWeakTable<VehicleDefinition, HullShape> s_shapes = new();
 
@@ -92,12 +100,8 @@ internal sealed class HullShape
     /// </summary>
     static (float Volume, float Area, float Length, float Buoyancy) Design(Vector3[] vertices, int[] triangles, float level)
     {
-        var depths = new float[vertices.Length];
-        for (int i = 0; i < vertices.Length; i++) depths[i] = level - vertices[i].Y;
-        var wet = new List<WetFace>();
-        Clip(vertices, triangles, depths, new float[vertices.Length], wet);
         float volume = 0, area = 0, front = float.MaxValue, back = float.MinValue, moment = 0;
-        foreach (var f in wet)
+        foreach (var f in Level(vertices, triangles, level))
         {
             // The pressure per unit of ρg on it, at its centre of pressure: the buoyancy's moment about x gives where it acts along the hull.
             var force = -f.Depth * f.Area;
@@ -111,6 +115,78 @@ internal sealed class HullShape
 
         return (volume, area, back - front, volume > 0 ? -moment / volume : 0);
     }
+
+    /// <summary>
+    /// The wet pieces of a mesh level on calm water at <paramref name="level"/> (vehicle space).
+    /// </summary>
+    static List<WetFace> Level(Vector3[] vertices, int[] triangles, float level)
+    {
+        var depths = new float[vertices.Length];
+        for (int i = 0; i < vertices.Length; i++) depths[i] = level - vertices[i].Y;
+        var wet = new List<WetFace>();
+        Clip(vertices, triangles, depths, new float[vertices.Length], wet);
+        return wet;
+    }
+
+    /// <summary>
+    /// What of a hull is in the water: the length and beam its wet pieces' middles span, how deep its lowest point is (units) and its wetted
+    /// area (units²).
+    /// </summary>
+    internal readonly record struct Submerged(float Length, float Beam, float Depth, float Area);
+
+    /// <summary>
+    /// What of a hull standing at <paramref name="origin"/> turned by <paramref name="orientation"/> its <paramref name="wet"/> pieces make.
+    /// </summary>
+    public static Submerged Under(List<WetFace> wet, Vector3 origin, Quaternion orientation)
+    {
+        float area = 0, depth = 0;
+        var (low, high) = (new Vector3(float.MaxValue), new Vector3(float.MinValue));
+        var back = Quaternion.Conjugate(orientation);
+        foreach (var f in wet)
+        {
+            float size = f.Area.Length();
+            area += size;
+            if (size < LeastArea) continue;
+
+            var local = Vector3.Transform(f.Middle - origin, back);
+            (low, high) = (Vector3.Min(low, local), Vector3.Max(high, local));
+            depth = MathF.Max(depth, MathF.Max(f.DepthA, MathF.Max(f.DepthB, f.DepthC)));
+        }
+
+        var span = Vector3.Max(high - low, Vector3.Zero);
+        return new Submerged(span.Z, span.X, depth, area);
+    }
+
+    /// <summary>
+    /// What of it is in the water weighing <paramref name="mass"/> kilograms, level at rest on calm water (where it displaces that mass, found by
+    /// halving): what the live step finds of such a hull, for a plan without one.
+    /// </summary>
+    public Submerged Afloat(float mass)
+    {
+        float low = Vertices.Min(p => p.Y), high = Vertices.Max(p => p.Y);
+        for (int i = 0; i < FloatSteps; i++)
+        {
+            float middle = (low + high) / 2;
+            if (Density * Design(Vertices, Triangles, middle).Volume < mass) low = middle;
+            else high = middle;
+        }
+
+        return Under(Level(Vertices, Triangles, high), Vector3.Zero, Quaternion.Identity);
+    }
+
+    /// <summary>
+    /// The water moving with it (<see cref="HullInertia.Added"/>), <paramref name="under"/> of it in the water displacing
+    /// <paramref name="displaced"/> kilograms, with a roll inertia of its own of <paramref name="roll"/>: the live step's and a planned turn's
+    /// alike, or a hull would be planned to come round with another inertia than it has.
+    /// </summary>
+    public (Vector3 Linear, Vector3 Angular) Added(in Submerged under, float displaced, float roll) =>
+        HullInertia.Added(under.Length, under.Beam, under.Depth, displaced, Density, roll);
+
+    /// <summary>
+    /// How much of the water's hold on its sway and turn it has with <paramref name="under"/> of it in the water: its wetted area as a share of the
+    /// one at its design draft, no more than all.
+    /// </summary>
+    public float WetShare(in Submerged under) => MathF.Min(1, under.Area / MathF.Max(WetArea, LeastArea));
 
     /// <summary>
     /// The triangles' size for a hull <paramref name="beam"/> units wide: the drawn waves' lattice's (<c>Display/WaveSampler</c>).

@@ -332,7 +332,8 @@ internal static class HullPlane
     /// <summary>
     /// <see cref="Turning"/> worked out: a hull of <paramref name="mass"/> kilograms held at <paramref name="speed"/> (units a second) by its
     /// screws pushing what its way's resistance takes, its helm hard over and its turn held to what its helmsman asks
-    /// (<see cref="HullDynamics.Described"/>), stepped from a straight run until it turns steadily.
+    /// (<see cref="HullDynamics.Described"/>), stepped from a straight run until it turns steadily, as much of it in the water, moving as much
+    /// water with it, as the live step finds of it on calm water (<see cref="HullShape.Afloat"/>).
     /// </summary>
     static (float Rate, float Half) March(VehicleDefinition d, float mass, float speed)
     {
@@ -340,11 +341,12 @@ internal static class HullPlane
         if (!(speed > 0 && mass > 0)) return (0, 0);
 
         var s = ShapeOf(d, hull, mass);
-        float u = speed / Metre, draft = HullDynamics.Draft(d, hull, mass);
-        var size = d.MassSize ?? d.Size;
-        var added = HullInertia.Added(d.Size.Z, d.Size.X, draft, mass, 1, 0);
+        var shape = HullShape.Of(d);
+        var under = shape.Afloat(mass);
+        var added = shape.Added(under, mass, 0);
+        float u = speed / Metre, wet = shape.WetShare(under);
         float mu = mass + added.Linear.Z, mw = mass + added.Linear.X;
-        float iz = (1 / HullInertia.Of(size, mass).InverseInertiaTensor.YY + added.Angular.Y) / (Metre * Metre);
+        float iz = (1 / VehiclePhysics.InertiaOf(d, mass).InverseInertiaTensor.YY + added.Angular.Y) / (Metre * Metre);
         float ceiling = HullDynamics.Described(d, hull, speed, 1);
 
         int count = HullScrew.Count(d);
@@ -366,8 +368,9 @@ internal static class HullPlane
             var (_, ry, rn, rhold) = rudders.Length > 0 ? Rudders(rudders, HardOver, v, r) : (0, 0, push * s.Length / 2, 0);
             float zr = rudders.Length > 0 ? rudders[0].Z : 0;
             // Mw v' = Y - Mu u r, Iz r' = N, implicit in v and r.
-            float a11 = mw / dt - own.Yv + rhold, a12 = -own.Yr + mu * u + rhold * zr, a21 = -own.Nv + rhold * zr, a22 = iz / dt - own.Nr + rhold * zr * zr;
-            float b1 = own.Y + ry - mu * u * r, b2 = own.N + rn, det = a11 * a22 - a12 * a21;
+            float a11 = mw / dt - own.Yv * wet + rhold, a12 = -own.Yr * wet + mu * u + rhold * zr;
+            float a21 = -own.Nv * wet + rhold * zr, a22 = iz / dt - own.Nr * wet + rhold * zr * zr;
+            float b1 = own.Y * wet + ry - mu * u * r, b2 = own.N * wet + rn, det = a11 * a22 - a12 * a21;
             if (!(MathF.Abs(det) > 0)) break;
 
             float dv = (b1 * a22 - a12 * b2) / det, dr = (a11 * b2 - a21 * b1) / det;

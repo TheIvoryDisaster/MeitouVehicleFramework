@@ -5,10 +5,11 @@ namespace VehicleFramework.Vehicles;
 
 /// <summary>
 /// The buildings' and the foliage's collision for a plan's workers, a patch of <see cref="Side"/> fine map blocks
-/// at a time: asked of the host once, by one worker at a time, sorted by block and kept while plans are in the works. The host keeps
-/// the collision of 24 zones besides the loaded ones and reads a zone again whenever it is asked for one it dropped: a few workers, each
-/// somewhere else, made it read the same zones thousands of times and queued for it for most of their time. One patch asks for 8 at
-/// most (two zones each way, buildings and foliage), so three askers at a time stay within what the host keeps. Safe on any thread.
+/// at a time: asked of the host once, by a few workers at a time, sorted by block and kept while plans are in the works. The host keeps
+/// 32 gathers besides the loaded zones' (a gather is one zone's collision of one kind) and drops the least recently asked for: once the
+/// askers want more than that together, it reads the same zones over and over, one at a time, and hardly any patch gets whole (a plan of
+/// 10 s took minutes). A patch reaches into four zones at most, so its buildings are read first and kept, then its foliage (two kinds of
+/// the host's): 8 gathers at a time, 24 for all askers. Safe on any thread.
 /// </summary>
 internal sealed class CollisionPatches(Ragdolls.IRagdollEnvironment statics)
 {
@@ -16,8 +17,12 @@ internal sealed class CollisionPatches(Ragdolls.IRagdollEnvironment statics)
     /// Blocks along a patch's side (a power of two: <see cref="Shift"/>), a block's edge (units), the patches kept at most (the least
     /// recently used goes; about 130 KB each), and how many milliseconds a patch is waited for.
     /// </summary>
-    const int Side = 8, Shift = 3, Kept = 768, WaitTries = 600, Askers = 3;
+    const int Side = 8, Shift = 3, Kept = 768, WaitTries = 600;
     const float Edge = 16 * GroundMap.Cell;
+    /// <summary>
+    /// How many patches are read at a time.
+    /// </summary>
+    internal const int Askers = 3;
 
     /// <summary>
     /// A patch: each block's building triangles and foliage triangles (three points each), the collision's generation it was read
@@ -60,7 +65,7 @@ internal sealed class CollisionPatches(Ragdolls.IRagdollEnvironment statics)
     public void Clear() => _patches.Clear();
 
     /// <summary>
-    /// Reads a patch from the host, one thread at a time, waiting for its zones; null when they did not come in time.
+    /// Reads a patch from the host, <see cref="Askers"/> threads at a time, waiting for its zones; null when they did not come in time.
     /// </summary>
     Patch? Fetch((int X, int Z) key)
     {
@@ -74,16 +79,8 @@ internal sealed class CollisionPatches(Ragdolls.IRagdollEnvironment statics)
             var max = min + new Vector3(Side * Edge, 0, Side * Edge);
             var buildings = new List<Vector3>();
             var foliage = new List<Vector3>();
-            bool whole = false;
-            for (int tries = 0; !whole && tries < WaitTries; tries++)
-            {
-                buildings.Clear();
-                foliage.Clear();
-                whole = statics.Buildings(min, max, buildings) & statics.Foliage(min, max, foliage);
-                if (!whole) Thread.Sleep(1);
-            }
-
-            if (!whole) return null;
+            int tries = 0;
+            if (!Whole(statics.Buildings, min, max, buildings, ref tries) || !Whole(statics.Foliage, min, max, foliage, ref tries)) return null;
 
             var patch = new Patch(generation) { Used = Interlocked.Increment(ref _clock) };
             Sort(buildings, patch.Buildings, key);
@@ -97,6 +94,22 @@ internal sealed class CollisionPatches(Ragdolls.IRagdollEnvironment statics)
         {
             _fetch.Release();
         }
+    }
+
+    /// <summary>
+    /// Asks for one kind of collision between the corners until all its zones are read; false once <see cref="WaitTries"/> are used up.
+    /// </summary>
+    static bool Whole(Func<Vector3, Vector3, List<Vector3>, bool> read, Vector3 min, Vector3 max, List<Vector3> into, ref int tries)
+    {
+        for (; tries < WaitTries; tries++)
+        {
+            into.Clear();
+            if (read(min, max, into)) return true;
+
+            Thread.Sleep(1);
+        }
+
+        return false;
     }
 
     /// <summary>

@@ -263,11 +263,12 @@ internal sealed class VehicleColumns
     public VehicleColumn? Of(Vehicle v) => _columns.TryGetValue(v.Convoy, out var column) && column.Places.ContainsKey(v) ? column : null;
 
     /// <summary>
-    /// What is left of the route of the column of hulls <paramref name="v"/> sails in, from where it is on it (empty: it sails in none).
-    /// Its own path is only the piece of that it steers by.
+    /// What is left of the route of the column of hulls <paramref name="v"/> sails in, from where it is on it: its own path is only the piece of
+    /// that it steers by. For a vehicle on its way out of a cluster, the way planned from there on. Else empty.
     /// </summary>
     public IReadOnlyList<Vector3> RouteAhead(Vehicle v)
     {
+        if (v.Route.Planned is { } planned) return planned.Path;
         if (Of(v) is not { Water: true, Trail.Count: > 1 } column) return [];
 
         float arc = State(column, v).Arc;
@@ -419,6 +420,7 @@ internal sealed class VehicleColumns
             VehicleDeckRoutes.Start(world, system, leader, target);
             (leader.Route.Steering, leader.Route.Steered) = (steering, steered);
             column.Places[leader] = target;
+            if (medium == VehicleMedium.Ground && !steering && column.Departures[leader] is { Out: false, Exit: { } exit }) PlanAhead(leader, exit);
 
             // Hulls whose turn to set off has not come lie still, and the leader's way is searched round them.
             if (medium == VehicleMedium.Water && !steering)
@@ -459,6 +461,21 @@ internal sealed class VehicleColumns
 
         LetGo(world, column, first.Value.Vehicle, first.Value.Way);
     }
+
+    /// <summary>
+    /// Has <paramref name="v"/>'s way to its goal planned from the end of <paramref name="exit"/>, its way out, while it stands
+    /// (<see cref="VehicleRoute.Ahead"/>): the player sees the plan, or that there is no way, before anything moves.
+    /// </summary>
+    static void PlanAhead(Vehicle v, IReadOnlyList<Vector3> exit)
+    {
+        v.Route.Ahead = (exit[^1], Flat(exit[^1]) - Flat(exit[^2]));
+        Hold(v);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="v"/>'s way from its way out on is still being planned.
+    /// </summary>
+    static bool Planning(Vehicle v) => v.Route is { Ahead: not null, Planned: null };
 
     /// <summary>
     /// Whether somebody is at one of the vehicle's armed weapon stations.
@@ -515,10 +532,24 @@ internal sealed class VehicleColumns
 
     /// <summary>
     /// Each tick of a ground column: the members on their way out checked (out at their way's end, when backing off something cleared it
-    /// or after <see cref="ExitSeconds"/>: then a leader finds its way to its goal and a follower to the trail), and the next one let go.
+    /// or after <see cref="ExitSeconds"/>: then a leader drives its way to its goal and a follower finds its to the trail), and the next one let
+    /// go. Nobody moves until the ways planned from their ways out are in (<see cref="PlanAhead"/>).
     /// </summary>
     void Depart(World world, VehicleColumn column, GroundMap? map, float dt)
     {
+        if (column.Members.Any(Planning))
+        {
+            // Sent elsewhere while on its way out, it stands until its new way is in and then goes on out as it was.
+            foreach (var v in column.Members)
+                if (column.Departures[v] is { Released: true, Out: false } waits)
+                {
+                    Hold(v);
+                    (waits.Seconds, waits.Backing) = (0, waits.Backed ? null : waits.Backing);
+                }
+
+            return;
+        }
+
         foreach (var v in column.Members)
         {
             var d = column.Departures[v];
@@ -529,6 +560,8 @@ internal sealed class VehicleColumns
 
             d.Out = true;
             Free(v);
+            // Out before its way's end, it finds its way onto the one planned from there.
+            v.Route.Rejoin = why != AtEnd && v.Route.PlanFor is not null;
             if (CombatTrace.On) CombatTrace.State(world, v, "column-out", $"{why} after {d.Seconds:0.0} s");
         }
 
@@ -553,6 +586,11 @@ internal sealed class VehicleColumns
     }
 
     /// <summary>
+    /// Why a member is out when it got to the end of its way out (<see cref="Exiting(Vehicle, VehicleColumn.Departure)"/>).
+    /// </summary>
+    const string AtEnd = "end";
+
+    /// <summary>
     /// Keeps <paramref name="v"/> on its way out (its backing leg's path, then the way ahead); why it is out (null: it is not): at the end,
     /// its path cleared (it got stuck and backed off something) or <see cref="ExitSeconds"/> passed.
     /// </summary>
@@ -573,7 +611,7 @@ internal sealed class VehicleColumns
         }
 
         d.Backed = true;
-        if (Ended(v, exit)) return "end";
+        if (Ended(v, exit)) return AtEnd;
         if (ReferenceEquals(route.Path, exit)) return null;
         if (!ReferenceEquals(route.Path, d.Backing) && (d.Backing is not null || d.Seconds > ExitStart)) return "path gone";
 
@@ -601,11 +639,11 @@ internal sealed class VehicleColumns
     /// <summary>
     /// The next one to set off and its way out, or null: nobody while one let go is still among those waiting (on its way out or past its end),
     /// else as <see cref="Depart"/> says. The ways out of those still on theirs block it, whichever order sent them:
-    /// two groups sent at once from one cluster set off into each other's ways.
+    /// two groups sent at once from one cluster set off into each other's ways. As if those of <paramref name="gone"/> had left already.
     /// </summary>
-    (Vehicle Vehicle, ColumnExits.Way Way)? Next(VehicleColumn column, IReadOnlyList<Vehicle> all, GroundMap? map)
+    (Vehicle Vehicle, ColumnExits.Way Way)? Next(VehicleColumn column, IReadOnlyList<Vehicle> all, GroundMap? map, HashSet<Vehicle>? gone = null)
     {
-        var waiting = column.Members.Where(m => !column.Departures[m].Released).ToList();
+        var waiting = column.Members.Where(m => !column.Departures[m].Released && gone?.Contains(m) != true).ToList();
         if (waiting.Count == 0) return null;
 
         var waitingDiscs = new List<ColumnExits.Disc>();
@@ -630,7 +668,7 @@ internal sealed class VehicleColumns
             var blocks = new List<ColumnExits.Disc>();
             foreach (var other in all)
             {
-                if (other == v || other.Carrier is not null) continue;
+                if (other == v || other.Carrier is not null || gone?.Contains(other) == true) continue;
                 if (Vector2.Distance(Flat(other.Position), Flat(v.Position)) > ExitReach) continue;
 
                 ColumnExits.Discs(ColumnExits.Body.Of(other), blocks);
@@ -670,7 +708,7 @@ internal sealed class VehicleColumns
             float y = v.Position.Y;
             var body = ColumnExits.Body.Of(v);
             (d.From, d.Heading, d.Back) = (body.At, body.Forward, way.Back);
-            d.Exit = way.Points.Select(p => new Vector3(p.X, y, p.Y)).ToList();
+            d.Exit = Points(v, way);
             // The backing leg's path runs half a body on past its end: the driver holds that far short of a path's end.
             var end = body.At - body.Forward * (way.Back + body.Length / 2);
             if (way.Back > 0) d.Backing = [v.Position, new Vector3(end.X, y, end.Y)];
@@ -678,10 +716,17 @@ internal sealed class VehicleColumns
 
         column.Departed.Add(v);
         Arrange(column);
-        if (way is null) Free(v);
+        if (way is null)
+        {
+            v.Route.Planned = null;   // planned from a way out it does not have
+            Free(v);
+        }
+
         if (CombatTrace.On)
             CombatTrace.State(world, v, "column-set-off", $"#{column.Departed.Count} {(way is null ? "own way" : $"way out {way.Length / 10:0} m, back {way.Back / 10:0.#} m")}");
     }
+
+    static List<Vector3> Points(Vehicle v, ColumnExits.Way way) => way.Points.Select(p => new Vector3(p.X, v.Position.Y, p.Y)).ToList();
 
     /// <summary>
     /// The members in the column's order: those let go in the order they were, then those waiting as they were.
@@ -699,6 +744,7 @@ internal sealed class VehicleColumns
     /// A group sent by one order that makes no column (a short way, or not at group speed): those of its ground vehicles parked in a cluster
     /// (<see cref="ClusterGap"/> of each other) set off one at a time as a column's do (<see cref="Depart"/>), each on its way out and then
     /// on its own to its own place; the others wait still. Two or more, or one sent alone from among parked vehicles, else nothing is done.
+    /// All their ways are planned before the first moves, each from the way out it would have with those before it gone.
     /// </summary>
     internal void SetOff(World world, VehicleSystem system, IReadOnlyList<Vehicle> ordered, IReadOnlyDictionary<Vehicle, Vector3> places, Vector3 target, int convoy)
     {
@@ -727,6 +773,13 @@ internal sealed class VehicleColumns
         _columns[key] = column;
 
         var first = Next(column, system.All, system.GroundMap);
+        var gone = new HashSet<Vehicle>();
+        for (var next = first; next is { } leaves; next = Next(column, system.All, system.GroundMap, gone))
+        {
+            PlanAhead(leaves.Vehicle, Points(leaves.Vehicle, leaves.Way));
+            gone.Add(leaves.Vehicle);
+        }
+
         if (first is null) LetGo(world, column, members[0], null);
         else LetGo(world, column, first.Value.Vehicle, first.Value.Way);
         foreach (var v in members)
@@ -789,23 +842,21 @@ internal sealed class VehicleColumns
     /// <summary>
     /// Before the drivers drive: each column's members checked, a ground column's next member let go (<see cref="Depart"/>), its trail grown,
     /// its followers' paths and everyone's caps set; once the leader is there the followers close up and stop, and with all of them stopped
-    /// the column is gone. A column's member that stopped on the way (it failed, its driver got out, or it was told to stop) stops the others
-    /// too (<see cref="Cancel"/>); the members that lost their driver so, for the player's message.
+    /// the column is gone. A column's member that was told to stop on the way stops the others too (<see cref="Cancel"/>); one that can't go on
+    /// stopped them before (<see cref="VehicleConvoys.Check"/>).
     /// </summary>
-    public List<Vehicle> Step(World world, IReadOnlyList<Vehicle> all, GroundMap? map, Func<float, float, float>? terrain, float dt)
+    public void Step(World world, IReadOnlyList<Vehicle> all, GroundMap? map, Func<float, float, float>? terrain, float dt)
     {
         _all = all;
-        var driverless = new List<Vehicle>();
         foreach (var (key, column) in _columns.ToArray())
         {
             foreach (var v in column.Members)
                 if (Done(v)) column.Arrived.Add(v);
 
-            // Vehicles only setting off together go on without one that stopped (Scattering lets it go), as without one that failed.
+            // Vehicles only setting off together go on without one that was told to stop (Scattering lets it go).
             if (!column.Scatter && Stopped(column) is { } stopped)
             {
-                Cancel(world, key, column, stopped, stopped.Driver.IsNone ? "no driver" : "stopped");
-                if (stopped.Driver.IsNone) driverless.Add(stopped);
+                Cancel(world, key, column, stopped, "stopped");
                 continue;
             }
 
@@ -846,8 +897,6 @@ internal sealed class VehicleColumns
             if (column.Departures[leader].Out) Grow(column, leader, map);
             Drive(world, column, leader, map, dt);
         }
-
-        return driverless;
     }
 
     /// <summary>
@@ -2115,28 +2164,24 @@ internal sealed class VehicleColumns
     }
 
     /// <summary>
-    /// <paramref name="v"/> no longer follows a trail: its searches find its way from here.
+    /// <paramref name="v"/> no longer follows a trail: it drives the way planned ahead for it (<see cref="VehicleRoute.Planned"/>), or its searches
+    /// find its way from here.
     /// </summary>
     static void Free(Vehicle v)
     {
         var route = v.Route;
         if (route.Trailing) (route.Path, route.Next, route.Costs, route.SinceAsk) = ([], 0, [], float.MaxValue);
         (route.Trailing, route.Chase) = (false, null);
+        if (route.Planned is { } planned && route.Goal is { } goal) route.Drive(goal, planned.Path, planned.Costs);
+        route.Ahead = null;
     }
 
     /// <summary>
-    /// Ends the order of every vehicle of <paramref name="failed"/>'s column, which gave up for <paramref name="why"/> (its own order is the
-    /// caller's): a convoy stops as a whole. Members the combat AI took over left the column before and fight on. Whether it stopped any.
+    /// Ends the order of every vehicle of <paramref name="failed"/>'s column, which does not go on for <paramref name="why"/> (its own order is
+    /// the caller's): a convoy stops as a whole (<see cref="VehicleConvoys.Halt"/>: the others one order sent). Members the combat AI took over
+    /// left the column before and fight on. Whether it stopped any.
     /// </summary>
-    public bool Cancel(World world, Vehicle failed, string why)
-    {
-        if (Of(failed) is not { } column) return false;
-        if (!column.Scatter) return Cancel(world, failed.Convoy, column, failed, why);
-
-        // Vehicles only setting off together go on without it.
-        Release(column, failed);
-        return false;
-    }
+    public bool Cancel(World world, Vehicle failed, string why) => Of(failed) is { } column && Cancel(world, failed.Convoy, column, failed, why);
 
     bool Cancel(World world, int key, VehicleColumn column, Vehicle failed, string why)
     {

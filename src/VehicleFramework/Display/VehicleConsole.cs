@@ -353,7 +353,7 @@ static class VehicleConsole
     /// </summary>
     static string Far(VehicleSnapshot v, int cells)
     {
-        if (CoarsePaths.Latest is not { } map) return "no far search yet";
+        if (CoarsePaths.Latest is not { } map || CoarsePaths.LatestFine is not { } fine) return "no far search yet";
 
         cells = Math.Clamp(cells, MinCells, MaxCells);
         int side = 2 * cells + 1;
@@ -364,7 +364,7 @@ static class VehicleConsole
             rows[z] = new char[side];
             for (int x = 0; x < side; x++)
             {
-                float cost = map.Refined.TryGetValue((x0 + x, z0 + z), out float refined) ? refined : Cost(map.At(x0 + x, z0 + z));
+                float cost = fine.Far.TryGetValue((x0 + x, z0 + z), out float refined) ? refined : Cost(map.At(x0 + x, z0 + z));
                 rows[z][x] = float.IsPositiveInfinity(cost) ? '#' : cost <= 1 ? '.' : (char)('0' + Math.Min(9, (int)cost));
             }
         }

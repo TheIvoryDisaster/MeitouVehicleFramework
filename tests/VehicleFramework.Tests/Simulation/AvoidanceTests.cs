@@ -122,6 +122,48 @@ public class AvoidanceTests
         Assert.True(There(a, toA, 100) && There(b, toB, 100), $"not there: {a.Position} {b.Position}");
     }
 
+    /// <summary>
+    /// A vehicle three times a car's length.
+    /// </summary>
+    static readonly VehicleDefinition s_truck = TestVehicles.CarDefinition with
+    {
+        Id = "test-truck", Name = "Truck", Size = new Vector3(24, 8, 78), Mass = 1500, Power = VehiclePower.Engine(60000),
+        Wheels = [.. TestVehicles.Wheels().Select(w => w with { Mount = w.Mount with { X = w.Mount.X * 1.6f, Z = w.Mount.Z * 3.5f } })],
+    };
+
+    /// <summary>
+    /// A car whose way meets a long one's slantwise, near where both set off, stops for it or goes first, wherever along its side they would
+    /// meet: coming partly toward it (never all ahead of its nose, so it drove on into its side) or partly the same way (kept behind by the
+    /// gap alone, one was run into as it came in from the side).
+    /// </summary>
+    [Theory]
+    [InlineData(125, 80, 120)]
+    [InlineData(125, 120, 150)]
+    [InlineData(125, 240, 250)]
+    [InlineData(30, 160, 150)]
+    [InlineData(30, 240, 250)]
+    public void ALongOneComingSlantwiseIsNotDrivenInto(float degrees, float on, float from)
+    {
+        var definitions = new Dictionary<string, VehicleDefinition>(TestVehicles.All) { [s_truck.Id] = s_truck };
+        using var sim = new SimWorld(definitions: definitions);
+        var truck = sim.Get(sim.Spawn(s_truck.Id, 0, 0, 0));
+        Assert.True(sim.Seat(truck.Id, sim.AddCharacter(-30, 0)));
+        float slant = -degrees * MathF.PI / 180;
+        var way = new Vector2(MathF.Sin(slant), MathF.Cos(slant));
+        var meet = new Vector2(0, on);
+        var start = meet - way * from;
+        var end = meet + way * 700;
+        var car = Driven(sim, start.X, start.Y, slant);
+        var (toTruck, toCar) = (new Vector3(0, SimWorld.Ground, 1500), new Vector3(end.X, SimWorld.Ground, end.Y));
+        sim.RunSeconds(1);
+        sim.Vehicles.DriveTo(truck.Id, toTruck);
+        sim.Vehicles.DriveTo(car.Id, toCar);
+
+        float least = Closest(sim, [truck, car], 40);
+        Assert.True(least > 5, $"they met: {least}");
+        Assert.True(There(truck, toTruck, 100) && There(car, toCar, 100), $"not there: {truck.Position} {car.Position}");
+    }
+
     [Fact]
     public void OneParkedOnItsWayAfterItSetOffIsGoneRound()
     {

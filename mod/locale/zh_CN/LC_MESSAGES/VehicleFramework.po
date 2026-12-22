@@ -3,9 +3,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Language: zh_CN\n"
 
-msgid "{1,num} km/h"
-msgstr "{1,num} 公里/小时"
-
 msgid "{1} can't be boarded until it is repaired."
 msgstr "{1}修好之前无法乘坐。"
 
@@ -257,6 +254,18 @@ msgstr "编队已停下：{1}已损坏。"
 
 msgid "The flight stopped: {1} lost its pilot."
 msgstr "编队已停下：{1}失去了驾驶员。"
+
+msgid "The convoy stopped: {1} is out of fuel."
+msgstr "车队已停下：{1}燃料耗尽。"
+
+msgid "The convoy stopped: {1} lies at anchor."
+msgstr "车队已停下：{1}正在锚泊。"
+
+msgid "The convoy stopped: {1} can't go on."
+msgstr "车队已停下：{1}无法继续前进。"
+
+msgid "The flight stopped: {1} is out of fuel."
+msgstr "编队已停下：{1}燃料耗尽。"
 
 msgid "Vehicles: tech preview"
 msgstr "载具：技术预览"

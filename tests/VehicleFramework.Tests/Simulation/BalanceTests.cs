@@ -228,6 +228,63 @@ public class BalanceTests
         Assert.True(most > 10, $"leaned only {most:0.0} degrees");
     }
 
+    static readonly Dictionary<string, VehicleDefinition> s_tall = new(TestVehicles.All) { [TestVehicles.TallBike] = TestVehicles.TallBikeDefinition };
+
+    [Fact]
+    public void ATallBikeRidesStraightWithoutShakingOnItsTyres()
+    {
+        using var sim = new SimWorld(definitions: s_tall);
+        var id = sim.Spawn(TestVehicles.TallBike);
+        Assert.True(sim.Seat(id, sim.AddCharacter(-20, 0)));
+        sim.RunSeconds(2);
+        var bike = sim.Get(id);
+        sim.Vehicles.DriveTo(id, new Vector3(100, SimWorld.Ground, 4000));
+        sim.RunSeconds(8);
+
+        // Shaking, a tyre pushes with all its grip to one side and then to the other.
+        float most = 0;
+        for (int tick = 0; tick < 60; tick++)
+        {
+            sim.Run(1);
+            foreach (var wheel in bike.Wheels) most = MathF.Max(most, MathF.Abs(wheel.Forces.Across) / MathF.Max(wheel.Forces.Limit, 1));
+        }
+
+        Assert.False(bike.Down);
+        Assert.True(bike.Speed > 60, $"only {bike.Speed:0} units per second");
+        Assert.True(most < 0.3f, $"its tyres push across with {most:P0} of their grip");
+    }
+
+    [Fact]
+    public void AStrongBikeClimbingDoesNotGoOverBackward()
+    {
+        const float Climb = 0.25f;
+        // Tyres that hold more than lifts its front wheel.
+        var definitions = new Dictionary<string, VehicleDefinition>(TestVehicles.All)
+        {
+            [TestVehicles.TallBike] = TestVehicles.TallBikeDefinition with
+            {
+                Wheels = [.. TestVehicles.TallBikeDefinition.Wheels.Select(w => w with { Grip = 1.8f })],
+            },
+        };
+        using var sim = new SimWorld(definitions: definitions, shape: (_, z) => Climb * MathF.Max(0, z - 100) + 3 * MathF.Sin(z / 30));
+        var id = sim.Spawn(TestVehicles.TallBike);
+        Assert.True(sim.Seat(id, sim.AddCharacter(-20, 0)));
+        sim.RunSeconds(2);
+        var bike = sim.Get(id);
+        sim.Vehicles.DriveTo(id, new Vector3(0, SimWorld.Ground, 3000));
+
+        float highest = 0;
+        for (int tick = 0; tick < 900 && !bike.Down; tick++)
+        {
+            sim.Run(1);
+            highest = MathF.Max(highest, (MathF.Asin(bike.Forward.Y) - MathF.Atan(Climb)) / Degree);
+        }
+
+        Assert.False(bike.Down, $"down at {bike.Position}, its nose up {highest:0} degrees over the climb");
+        Assert.True(bike.Position.Z > 1000, $"only got to {bike.Position}");
+        Assert.True(highest < 30, $"its nose rose {highest:0} degrees over the climb");
+    }
+
     [Fact]
     public void TakingTheSeatOfAFallenBikeStandsItUp()
     {
@@ -347,6 +404,32 @@ public class SidecarTests
 
         Assert.True(most < 15, $"tilted {most:0.0} degrees");
         Assert.Equal(driver, rig.Driver);
+    }
+
+    [Fact]
+    public void TheRigTurnsNoHarderThanItTakesAtTheSpeedItHas()
+    {
+        using var sim = new SimWorld();
+        var rig = Rig(sim);
+        Assert.True(sim.Seat(rig.Id, sim.AddCharacter(-20, 0)));
+        sim.RunSeconds(2);
+
+        // Sent off to one side and the other at speed, before it has slowed for the turn.
+        float most = 0, tip = Stability.Tip(rig.Definition);
+        for (int leg = 0; leg < 6; leg++)
+        {
+            var ahead = Vector3.Normalize(rig.Forward with { Y = 0 });
+            var right = new Vector3(ahead.Z, 0, -ahead.X);
+            sim.Vehicles.DriveTo(rig.Id, rig.Position + (leg % 2 == 0 ? right * 600 + ahead * 900 : right * -600 + ahead * 150));
+            for (int tick = 0; tick < (leg % 2 == 0 ? 240 : 120); tick++)
+            {
+                sim.Run(1);
+                float pull = rig.Speed * rig.Speed * MathF.Tan(MathF.Abs(rig.Wheels[0].Steer)) / VehicleDriver.Wheelbase(rig.Definition);
+                most = MathF.Max(most, pull / VehiclePhysics.Gravity);
+            }
+        }
+
+        Assert.True(most < tip, $"turned at {most:0.00} g, tipping at {tip:0.00}");
     }
 
     [Fact]

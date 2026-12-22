@@ -1874,10 +1874,12 @@ internal static class WalkerDynamics
             int others = 0;
             for (int k = 0; k < walk.Legs.Length; k++)
                 if (k != i && ((walk.Troubled >> k & 1) != 0 || !walk.Legs[k].Planted && !walk.Legs[k].Swings)) others++;
-            // A side with no foot on the ground and none on its way down holds nothing up: decided by the user, whatever the count.
-            bool held = false;
+            // A side with no foot on the ground and none on its way down holds nothing up: decided by the user, whatever the count. A leg on the
+            // middle line is on neither side.
+            int side = WalkerDefinition.Side(walker.Legs[i]);
+            bool held = side == 0;
             for (int k = 0; k < walk.Legs.Length && !held; k++)
-                held = walker.Legs[k].Hip.X * walker.Legs[i].Hip.X > 0 && (walk.Legs[k].Planted || walk.Legs[k].Swings);
+                held = WalkerDefinition.Side(walker.Legs[k]) == side && (walk.Legs[k].Planted || walk.Legs[k].Swings);
             if (!held)
             {
                 Disturb(walk, 1, toward, Drain.Footing);

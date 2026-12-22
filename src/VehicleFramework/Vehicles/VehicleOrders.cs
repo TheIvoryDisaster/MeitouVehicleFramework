@@ -246,6 +246,7 @@ internal sealed class VehicleOrders(VehicleSystem vehicles)
             world.Post(Texts.Tr("{1} can't move without: {2}.", d.Text(d.Name), string.Join(", ", d.Missing.Select(s => d.Text(s.Name.Length > 0 ? s.Name : s.Id)))));
         }
         else if (drives && command is MoveOrder && v.Definition.Powerless) world.Post(VehicleSystem.PowerlessText(v.Definition));
+        else if (drives && command is MoveOrder && v is { Broken: true, Aloft: false }) world.Post(Texts.Tr("{1} is broken and needs repair.", v.Definition.Text(v.Definition.Name)));
         else if (drives && command is MoveOrder && v.Dry) world.Post(VehicleSystem.DryText(v.Definition, FuelTanks.Of(v).Any(t => FuelTanks.Litres(v, t) > 0)));
         else if (drives && command is MoveOrder onto && VehicleDeckRoutes.OwnDeck(v, onto.Target))
         {

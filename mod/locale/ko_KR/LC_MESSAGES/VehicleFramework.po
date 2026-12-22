@@ -3,9 +3,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Language: ko_KR\n"
 
-msgid "{1,num} km/h"
-msgstr "{1,num} km/h"
-
 msgid "{1} can't be boarded until it is repaired."
 msgstr "{1}은(는) 수리하기 전까지 탈 수 없다."
 
@@ -257,6 +254,18 @@ msgstr "편대가 멈췄습니다: {1}이(가) 고장 났습니다."
 
 msgid "The flight stopped: {1} lost its pilot."
 msgstr "편대가 멈췄습니다: {1}의 조종사가 사라졌습니다."
+
+msgid "The convoy stopped: {1} is out of fuel."
+msgstr "호송대가 멈췄습니다: {1}의 연료가 떨어졌습니다."
+
+msgid "The convoy stopped: {1} lies at anchor."
+msgstr "호송대가 멈췄습니다: {1}이(가) 정박 중입니다."
+
+msgid "The convoy stopped: {1} can't go on."
+msgstr "호송대가 멈췄습니다: {1}이(가) 더 갈 수 없습니다."
+
+msgid "The flight stopped: {1} is out of fuel."
+msgstr "편대가 멈췄습니다: {1}의 연료가 떨어졌습니다."
 
 msgid "Vehicles: tech preview"
 msgstr "차량: 기술 미리보기"

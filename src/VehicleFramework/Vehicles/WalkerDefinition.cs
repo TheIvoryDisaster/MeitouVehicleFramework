@@ -259,14 +259,24 @@ public sealed record WalkerDefinition
     }
 
     /// <summary>
-    /// Where the foot of <paramref name="leg"/> stands from the body's middle, level (x across, y ahead).
-    /// </summary>
-    /// <summary>
     /// The share of the room along its line a foot's steps use: a foot reaches out past its landing and trails behind its leaving.
     /// </summary>
     const float AlongShare = 0.8f;
+    /// <summary>
+    /// How near the body's middle line a foot stands on it (units).
+    /// </summary>
+    const float Middle = 0.5f;
 
+    /// <summary>
+    /// Where the foot of <paramref name="leg"/> stands from the body's middle, level (x across, y ahead).
+    /// </summary>
     static Vector2 Stood(LegDefinition leg) => new(leg.Hip.X + leg.Splay.X, leg.Hip.Z + leg.Splay.Y);
+
+    /// <summary>
+    /// Which side of the body <paramref name="leg"/> holds up, by where its foot stands: -1 or 1, 0 for one on the middle line (a tail, a
+    /// fifth leg).
+    /// </summary>
+    internal static int Side(LegDefinition leg) => MathF.Abs(Stood(leg).X) > Middle ? MathF.Sign(Stood(leg).X) : 0;
 
     /// <summary>
     /// The fastest it turns with a foot standing <paramref name="stance"/> seconds (radians per second): no foot is left further

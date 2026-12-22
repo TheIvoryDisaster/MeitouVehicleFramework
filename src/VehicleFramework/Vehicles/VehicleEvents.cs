@@ -4,8 +4,9 @@ namespace VehicleFramework.Vehicles;
 /// What a mod is told about the vehicles (<see cref="VehicleFrameworkMod.AddListener"/>): every method is called inside the simulation's
 /// tick, on its serial phase, right after the thing happened. A listener is part of the simulation: it must be deterministic (no wall
 /// clock, no unseeded randomness, nothing from the display) and whatever it keeps must be saved and hashed by its mod. It may read the
-/// world and the vehicles (<see cref="VehicleSystem.View"/>) and give orders through the system it is handed; it must not remove the
-/// vehicle it is told about from inside the call.
+/// world and the vehicles (<see cref="VehicleSystem.View"/>) and give orders through the system it is handed. A vehicle it spawns or
+/// removes comes or goes once the vehicles' step or commands under way are done, in the same tick (<see cref="VehicleSystem.Spawn"/>,
+/// <see cref="VehicleSystem.Remove"/>): until then the one is not found by its id and the other is still there.
 /// </summary>
 public interface IVehicleListener
 {
@@ -71,12 +72,19 @@ internal sealed class VehicleListeners(VehicleSystem system, IReadOnlyList<IVehi
 
     public void Destroyed(World world, VehicleId vehicle) => Tell(world, vehicle, static (l, w, s, v) => l.Destroyed(w, s, v));
 
+    /// <summary>
+    /// Whether a listener is being told something now.
+    /// </summary>
+    public bool Telling => _telling > 0;
+    int _telling;
+
     void Tell<T>(World world, T args, Action<IVehicleListener, World, VehicleSystem, T> call)
     {
         // By index: a listener may add another (the list is the mod's own).
         for (int i = 0; i < listeners.Count; i++)
         {
             var listener = listeners[i];
+            _telling++;
             try
             {
                 call(listener, world, system, args);
@@ -84,6 +92,10 @@ internal sealed class VehicleListeners(VehicleSystem system, IReadOnlyList<IVehi
             catch (Exception e)
             {
                 if (_failed.Add(listener)) Console.Error.WriteLine($"vehicles  listener {listener.GetType().FullName} failed (logged once): {e}");
+            }
+            finally
+            {
+                _telling--;
             }
         }
     }

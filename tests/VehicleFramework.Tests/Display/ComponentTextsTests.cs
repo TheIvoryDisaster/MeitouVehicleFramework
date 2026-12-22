@@ -51,6 +51,25 @@ public class ComponentTextsTests
         Assert.Empty(ComponentTexts.Figures(new ComponentDefinition("plain") { Kind = "cover" }));
     }
 
+    /// <summary>
+    /// A speed is told in the player's unit, as the vehicle's window tells it, never in one of the text's own.
+    /// </summary>
+    [Fact]
+    public void AGearboxsMaxSpeedIsToldAsTheGameTellsSpeeds()
+    {
+        var before = VehicleFramework.Texts.Speed;
+        try
+        {
+            VehicleFramework.Texts.Speed = speed => $"{speed} leagues";
+            var gearbox = new ComponentDefinition("b") { Kind = "gearbox", Gearing = new Gearing { TopSpeed = 250 } };
+            Assert.Contains(ComponentTexts.Figures(gearbox), f => f.Value == "250 leagues");
+        }
+        finally
+        {
+            VehicleFramework.Texts.Speed = before;
+        }
+    }
+
     [Fact]
     public void AWeaponsAmmunitionIsItsOwnAndItsStationsBuiltInWeaponsEachOnceAndNoneForBareMounts()
     {

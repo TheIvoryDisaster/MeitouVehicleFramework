@@ -868,9 +868,10 @@ internal static class GroundAssault
     const float FaceArc = 0.5f, RoundSeconds = 8;
     /// <summary>
     /// How far past the last hostile on its line a pass runs (units), how near its end counts as through, the most seconds a pass takes, how far
-    /// short of closed ground it ends, and how many hostiles may stand within <see cref="EndClear"/> of its end.
+    /// short of closed ground its middle ends and how far its nose at least (a long one's stood out over the ledge its middle kept off), and how
+    /// many hostiles may stand within <see cref="EndClear"/> of its end.
     /// </summary>
-    const float Overshoot = 250, Through = 60, PassSeconds = 12, WallGap = 100, EndClear = 80;
+    const float Overshoot = 250, Through = 60, PassSeconds = 12, WallGap = 100, NoseGap = 60, EndClear = 80;
     const int EndMost = 2;
     /// <summary>
     /// What makes it break out: under <see cref="SlowSpeed"/> with hostiles within <see cref="CloseGap"/> for <see cref="SlowSeconds"/>, or
@@ -1193,6 +1194,9 @@ internal static class GroundAssault
         var toward = -GroundTactics.Away(c);
         float centre = MathF.Atan2(toward.X, toward.Y), nose = MathF.Atan2(c.Forward.X, c.Forward.Y);
         float half = v.Definition.HalfWidth + GroundTactics.WayMargin;
+        // Half its length taken off every line, as the other looks do, would refuse an ordinary vehicle, whose nose WallGap keeps clear, passes
+        // over open ground: these lines reach the window's edge, which ends them as closed ground does.
+        float gap = MathF.Max(WallGap, v.Definition.Size.Z / 2 + NoseGap);
         int budget = GroundFeel.BlockBudget;
         var climb = GroundTactics.Climb(v);
         var lines = GroundTactics.Lines(c);
@@ -1213,15 +1217,15 @@ internal static class GroundAssault
 
             float length = last + Overshoot;
             // A wheeled vehicle's line is one its searches would drive (GroundPaths.Lines: the same map, room and rules), its mates' bodies closed.
-            var (free, _, rough) = lines is { } w ? w.Free(at, dir, length + WallGap)
-                : GroundFeel.Probe(c.Map, at, dir, length + WallGap, v.Walk is null ? v.Definition.HalfWidth : WalkerGround.Feet(v.Definition), ref budget, GroundTactics.Bank(v), climb);
-            if (free < last + Through + WallGap)
+            var (free, _, rough) = lines is { } w ? w.Free(at, dir, length + gap)
+                : GroundFeel.Probe(c.Map, at, dir, length + gap, v.Walk is null ? v.Definition.HalfWidth : WalkerGround.Feet(v.Definition), ref budget, GroundTactics.Bank(v), climb);
+            if (free < last + Through + gap)
             {
                 refused[1]++;   // it would end among them or at a wall
                 continue;
             }
 
-            length = MathF.Min(length, free - WallGap);
+            length = MathF.Min(length, free - gap);
             var end = at + dir * length;
             if (c.Kin is not null && GroundTactics.Mates(c, dir, length) > 0)
             {

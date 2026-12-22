@@ -137,12 +137,12 @@ internal sealed class FlightWedges
     /// <summary>
     /// Before the pilots fly: what each air vehicle's pilot is to keep to this tick. A wedge lasts while its leader and one more are
     /// on their way; a member that arrived or got another order has left it. One lost on the way (its pilot gone, broken, falling,
-    /// stopped, not able to take off, removed) stops the others where they are, as a column's does: returned with the text for the
-    /// player. All of them stopped at once is the player's stop, and no loss.
+    /// stopped, out of fuel, not able to take off, removed) stops the others where they are, as a convoy's does: returned with the text for
+    /// the player. All of them stopped at once is the player's stop, and no loss.
     /// </summary>
-    public List<string> Step(IReadOnlyList<Vehicle> vehicles, float dt, Func<Vehicle, string> who)
+    public List<(Vehicle Lost, string Text)> Step(IReadOnlyList<Vehicle> vehicles, float dt, Func<Vehicle, string> who)
     {
-        var told = new List<string>();
+        var told = new List<(Vehicle Lost, string Text)>();
         foreach (var v in vehicles)
             if (v.Flight is { } f)
             {
@@ -160,10 +160,11 @@ internal sealed class FlightWedges
                 foreach (var v in wedge.Members) v.Route.Set(null);
 
                 _wedges.Remove(convoy);
-                told.Add(lost.Broken ? Texts.Tr("The flight stopped: {1} is broken.", lost.Definition.Text(lost.Definition.Name))
+                told.Add((lost, lost.Broken ? Texts.Tr("The flight stopped: {1} is broken.", lost.Definition.Text(lost.Definition.Name))
                     : lost.Driver.IsNone ? Texts.Tr("The flight stopped: {1} lost its pilot.", lost.Definition.Text(lost.Definition.Name))
+                    : lost.Dry ? Texts.Tr("The flight stopped: {1} is out of fuel.", lost.Definition.Text(lost.Definition.Name))
                     : lost.Flight is { Stuck: true } ? Texts.Tr("The flight stopped: {1} got stuck.", who(lost))
-                    : Texts.Tr("The flight stopped: {1} dropped out.", who(lost)));
+                    : Texts.Tr("The flight stopped: {1} dropped out.", who(lost))));
                 continue;
             }
 
@@ -186,7 +187,7 @@ internal sealed class FlightWedges
     /// Whether <paramref name="v"/>, a wedge's member, is no longer on its way without having arrived.
     /// </summary>
     static bool Lost(Vehicle v) =>
-        v.Driver.IsNone || v.Broken || v.Route.Goal is null || v.Flight is not { Phase: not FlightPhase.Falling };
+        !v.Able || v.Route.Goal is null || v.Flight is not { Phase: not FlightPhase.Falling };
 
     /// <summary>
     /// The followers' places off <paramref name="leader"/> as it is now, and the speed it keeps to for them.

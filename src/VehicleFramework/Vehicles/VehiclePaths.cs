@@ -186,6 +186,13 @@ internal sealed class VehiclePaths(IWalkability walkability, Ragdolls.IRagdollEn
             route.Blocked = null;
         }
 
+        // It waits to drive its way out of where it is parked: its way from there on is planned first.
+        if (route is { Ahead: not null, Planned: null })
+        {
+            AskPlan(v, goal, vehicles, tick);
+            return;
+        }
+
         if (route.Forced != 0 || route.Trailing) return;
 
         if (RouteTrace.On && tick % IdleTraceTicks == 0 && v.GroundSpeed < IdleSpeed) RouteTrace.Idle(v);
@@ -204,7 +211,8 @@ internal sealed class VehiclePaths(IWalkability walkability, Ragdolls.IRagdollEn
 
     /// <summary>
     /// The whole way of <paramref name="v"/> to a new goal (<see cref="RoutePlanner"/>), on a worker unless synchronous. The vehicle
-    /// stops and waits for it: the way is from where it stands.
+    /// stops and waits for it: the way is from where it stands, or from the end of the way out it has yet to drive
+    /// (<see cref="VehicleRoute.Ahead"/>).
     /// </summary>
     void AskPlan(Vehicle v, System.Numerics.Vector3 goal, IReadOnlyList<Vehicle> vehicles, long tick)
     {
@@ -219,7 +227,7 @@ internal sealed class VehiclePaths(IWalkability walkability, Ragdolls.IRagdollEn
         // The far maps by the depth of water it (its convoy) goes through: one for all but walkers.
         float deep = fine.Depth;
         if (!_coarseMaps.TryGetValue(deep, out var coarse)) _coarseMaps[deep] = coarse = new CoarsePaths.Map(Terrain, Kinds, deep);
-        _coarseMap = CoarsePaths.Latest = coarse;
+        (_coarseMap, CoarsePaths.Latest, CoarsePaths.LatestFine) = (coarse, coarse, fine);
         // A convoy's way is its widest member's, and where it ends there is room for all of them; one of several sent each to a spot of
         // its own needs room for itself only, off the others' spots (each of them sized for all, several ended on one spot).
         float halfWidth = v.Definition.HalfWidth, area = 0;
@@ -237,11 +245,11 @@ internal sealed class VehiclePaths(IWalkability walkability, Ragdolls.IRagdollEn
         float own = new System.Numerics.Vector2(v.Definition.Size.X, v.Definition.Size.Z).Length() / 2 + RoomPad;
         float room = taken.Count > 0 ? own : MathF.Max(own, MathF.Sqrt(area / MathF.PI));
 
-        var forward = Flat(v.Forward);
+        var (from, forward) = route.Ahead ?? (v.Position, Flat(v.Forward));
         forward = forward.LengthSquared() > 1e-6f ? System.Numerics.Vector2.Normalize(forward) : System.Numerics.Vector2.UnitY;
         if (!_worlds.TryGetValue(deep, out var world)) _worlds[deep] = world = new TripPaths.Map(Terrain, Kinds, Roads, deep);
         _world = world;
-        var ask = new RoutePlanner.Ask(v.Position, forward, goal, halfWidth, VehicleDriver.TurnRadius(v, goal), ClimbLimits.Of(v, vehicles),
+        var ask = new RoutePlanner.Ask(from, forward, goal, halfWidth, VehicleDriver.TurnRadius(v, goal), ClimbLimits.Of(v, vehicles),
             Roads, Blocks(v, vehicles, tick)) { TopSpeed = v.Definition.TopSpeed, Length = v.Definition.Size.Z, Room = room, Circle = VehicleDriver.TurningCircle(v.Definition), Taken = taken, Placed = v.Route.Placed, Tilt = Stability.Across(MathF.Min(v.Tip, Stability.Tip(v.Definition))) };
 
         // Every core but two works on a plan: the game's own threads keep theirs.
@@ -250,7 +258,7 @@ internal sealed class VehiclePaths(IWalkability walkability, Ragdolls.IRagdollEn
         PlanProgress.Latest = progress;
         long id = -Interlocked.Increment(ref _waterIds);
         route.PlanRequest = id;
-        RouteTrace.Write($"plan-ask {v.Definition.Id}#{v.Id.Value} from {v.Position} to {goal}");
+        RouteTrace.Write($"plan-ask {v.Definition.Id}#{v.Id.Value} from {from} to {goal}");
         void Search()
         {
             var plan = new RoutePlanner.Plan([], [], false, "the search failed", 0, 0);
@@ -301,11 +309,9 @@ internal sealed class VehiclePaths(IWalkability walkability, Ragdolls.IRagdollEn
                 continue;
             }
 
-            (route.Path, route.Costs, route.Next, route.Stale, route.Partial, route.Beyond) = (plan.Points, plan.Costs, 0, false, false, 0);
-            (route.PlanFor, route.Rejoin, route.RejoinFails, route.Fails) = (goal, false, 0, 0);
-
-            // Its headway is measured along this path from here on.
-            (route.Best, route.SinceBest) = (float.MaxValue, 0);
+            // One still on its way out drives it once it is out.
+            if (route.Ahead is not null) route.Planned = (plan.Points, plan.Costs);
+            else route.Drive(goal, plan.Points, plan.Costs);
         }
     }
 
@@ -650,7 +656,7 @@ internal sealed class VehiclePaths(IWalkability walkability, Ragdolls.IRagdollEn
         }
 
         // The map shows a finished plan while its vehicle drives it.
-        if (PlanProgress.Latest is { Done: true } shown && !vehicles.Any(v => v.Id == shown.Vehicle && v.Route.PlanFor is not null)) PlanProgress.Latest = null;
+        if (PlanProgress.Latest is { Done: true } shown && !vehicles.Any(v => v.Id == shown.Vehicle && (v.Route.PlanFor is not null || v.Route.Planned is not null))) PlanProgress.Latest = null;
     }
 
     /// <summary>

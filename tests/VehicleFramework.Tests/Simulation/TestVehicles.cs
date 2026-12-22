@@ -146,6 +146,19 @@ static class TestVehicles
     };
 
     /// <summary>
+    /// The bike on long forks, its weight further over its tyres, with an engine strong enough to lift its front wheel.
+    /// </summary>
+    public const string TallBike = "test-tall-bike";
+
+    public static VehicleDefinition TallBikeDefinition { get; } = BikeDefinition with
+    {
+        Id = TallBike,
+        Name = "Tall bike",
+        Power = VehiclePower.Engine(75000),
+        Wheels = [.. BikeDefinition.Wheels.Select(w => w with { Travel = 3.5f, Frequency = 1.6f })],
+    };
+
+    /// <summary>
     /// The bike's sidecar: a seat in a box on its right with a third wheel under it. With it the bike stands by itself.
     /// </summary>
     public const string SidecarSlot = "sidecar";

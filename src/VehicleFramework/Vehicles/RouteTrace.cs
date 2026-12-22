@@ -49,7 +49,7 @@ internal static class RouteTrace
     }
 
     /// <summary>
-    /// A balanced vehicle under way (<see cref="BalanceDefinition"/>), each tick: its lean and pitch (degrees), what its driver asks,
+    /// A balanced vehicle (<see cref="BalanceDefinition"/>) or one that tips easily (<see cref="Stability.Across"/>) under way, each tick: its lean and pitch (degrees), what its driver asks,
     /// how far its steering wheels have turned, each wheel's spring (compression over travel; - hanging), whether its body touches
     /// something, and whether it is down.
     /// </summary>
@@ -137,7 +137,7 @@ internal static class RouteTrace
 
         if (plan.FailedAt is { } failed)
         {
-            if (CoarsePaths.Latest is { } far) text.Append(CoarsePaths.Describe(far, GroundMap.Latest, Flat(failed), plan.Points, 30));
+            if (CoarsePaths.Latest is { } far) text.Append(CoarsePaths.Describe(far, CoarsePaths.LatestFine, Flat(failed), plan.Points, 30));
             if (GroundMap.Latest is { } fine) text.Append(Ground(fine, failed, plan.Points, Math.Max(0, plan.Points.Count - PlanFineMapPoints), plan.Points.Count));
         }
 

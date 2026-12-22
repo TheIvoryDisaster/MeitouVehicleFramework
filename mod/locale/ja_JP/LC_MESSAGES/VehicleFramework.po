@@ -3,9 +3,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Language: ja_JP\n"
 
-msgid "{1,num} km/h"
-msgstr "{1,num} km/h"
-
 msgid "{1} can't be boarded until it is repaired."
 msgstr "{1}は修理するまで乗れない。"
 
@@ -257,6 +254,18 @@ msgstr "編隊が停止した：{1}が故障した。"
 
 msgid "The flight stopped: {1} lost its pilot."
 msgstr "編隊が停止した：{1}の操縦士がいなくなった。"
+
+msgid "The convoy stopped: {1} is out of fuel."
+msgstr "車列が停止した：{1}が燃料切れになった。"
+
+msgid "The convoy stopped: {1} lies at anchor."
+msgstr "車列が停止した：{1}が錨泊中だ。"
+
+msgid "The convoy stopped: {1} can't go on."
+msgstr "車列が停止した：{1}はこれ以上進めない。"
+
+msgid "The flight stopped: {1} is out of fuel."
+msgstr "編隊が停止した：{1}が燃料切れになった。"
 
 msgid "Vehicles: tech preview"
 msgstr "乗り物：技術プレビュー"
