@@ -524,3 +524,24 @@ msgstr "Questo vano non lo accetta."
 
 msgid "Casualties: {1}"
 msgstr "Perdite: {1}"
+
+msgid "The water is too deep to anchor here."
+msgstr "L'acqua è troppo profonda per ancorarsi qui."
+
+msgid "The anchor can't be weighed while the ramp is down."
+msgstr "Non si può salpare l'ancora finché la rampa è abbassata."
+
+msgid "The ramp can only be lowered at anchor or aground."
+msgstr "La rampa si può abbassare solo all'ancora o in secca."
+
+msgid "{1} lies at anchor: weigh the anchor first."
+msgstr "{1} è all'ancora: salpa prima l'ancora."
+
+msgid "Drop anchor"
+msgstr "Getta l'ancora"
+
+msgid "Weigh anchor"
+msgstr "Salpa l'ancora"
+
+msgid "{1} ({2})"
+msgstr "{1} ({2})"

@@ -72,13 +72,16 @@ static class VehicleSave
         /// </summary>
         public float[]? Screws { get; init; }
         /// <summary>
-        /// Where a hull holds its place, x and z (<see cref="Vehicle.Anchor"/>; absent: none, or a save from before the anchors: dropped where it lies).
+        /// The ticks each open seat's rider has been under the water (<see cref="Vehicle.Covered"/>; absent: none).
         /// </summary>
-        public float[]? Anchor { get; init; }
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public int[]? Covered { get; init; }
         /// <summary>
-        /// For how long a hull let go under way has run on (<see cref="Vehicle.Adrift"/>; absent: not so).
+        /// A hull's anchors, each as <see cref="VehicleAnchors.Saved"/> writes it, always written when it has them (absent: none, or a save from
+        /// before them).
         /// </summary>
-        public float? Adrift { get; init; }
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public float[][]? Anchors { get; init; }
         /// <summary>
         /// The litres in the chassis' own regular and transport tanks (absent: full, and empty); a fuel slot's tank's are its item's charges.
         /// </summary>
@@ -176,8 +179,8 @@ static class VehicleSave
             Tilted = v.Tilted,
             Screw = v.Screw,
             Screws = v.Screws,
-            Anchor = v.Anchor is { } anchor ? [anchor.X, anchor.Y] : null,
-            Adrift = v.Adrift,
+            Anchors = v.Anchors,
+            Covered = v.Covered,
             OwnFuel = v.OwnFuel,
             OwnCargo = v.OwnCargo,
             BuiltIn = v.BuiltIn,
@@ -250,8 +253,8 @@ static class VehicleSave
                 Tilted = e.Tilted,
                 Screw = e.Screw,
                 Screws = e.Screws is { } screws && screws.All(float.IsFinite) ? screws : null,
-                Anchor = e.Anchor is [float x, float z] && float.IsFinite(x) && float.IsFinite(z) ? new Vector2(x, z) : null,
-                Adrift = e.Adrift,
+                Anchors = e.Anchors,
+                Covered = e.Covered,
                 OwnFuel = e.OwnFuel,
                 OwnCargo = e.OwnCargo,
                 BuiltIn = e.BuiltIn,

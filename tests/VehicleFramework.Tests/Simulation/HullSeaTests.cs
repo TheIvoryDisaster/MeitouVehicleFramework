@@ -10,7 +10,7 @@ namespace VehicleFramework.Tests.Simulation;
 /// and with a ramp down, a ramp lowered only on calm water and kept down as the sea rises, ordinary waves keep riders seated and call for no
 /// Recover, waves coming and going are eased in, the same waves give the same world, and the other vehicles move exactly as without them.
 /// </summary>
-public class HullSeaTests
+public class HullSeaTests(ITestOutputHelper output)
 {
     /// <summary>
     /// A swell of a few long waves from different ways and some shorter chop, <paramref name="scale"/> times about a metre high, a pure
@@ -239,7 +239,8 @@ public class HullSeaTests
     }
 
     /// <summary>
-    /// A hull that holds its place idles its screw however the waves surge it: its hold keeps it there.
+    /// A hull nothing drives idles its screw however the waves surge it: nobody commands it, captain aboard or not
+    /// (<see cref="HullDynamics.Idle"/>).
     /// </summary>
     [Fact]
     public void AParkedHullIdlesItsScrewOnTheWaves()
@@ -465,11 +466,10 @@ public class HullSeaTests
     }
 
     /// <summary>
-    /// A hull whose order is dropped under way runs on: no hold, screw or brake stops it at once, it slows by the water alone, and it
-    /// takes its place where it has got to after its ten seconds.
+    /// A hull whose order is dropped under way runs on: no hold, screw or brake stops it, it slows by the water alone.
     /// </summary>
     [Fact]
-    public void AHullLetGoUnderWayRunsOnAndThenTakesItsPlace()
+    public void AHullLetGoUnderWayRunsOn()
     {
         using var sim = Sea(null);
         var id = sim.Spawn(TestVehicles.Boat);
@@ -486,56 +486,65 @@ public class HullSeaTests
         {
             sim.RunSeconds(1);
             float now = boat.GroundSpeed;
-            Assert.Null(boat.Anchor);
             // Its screw first runs down to idle.
             Assert.True(second <= 2 || now <= last + 0.5f, $"it sped up by {(now - last) / 10:0.00} m/s with nothing driving it");
             Assert.True(now > last * 0.8f, $"it lost {(last - now) / 10:0.0} m/s in a second");
             last = now;
         }
 
-        sim.RunSeconds(3);
-        var place = Assert.NotNull(boat.Anchor);
-        Assert.True(Vector2.Distance(place, let) > 5 * speed, "it took its place where it was let go");
-        Assert.Equal(0, boat.Adrift);
+        Assert.True(Vector2.Distance(new Vector2(boat.Position.X, boat.Position.Z), let) > 5 * speed, "it was stopped where it was let go");
     }
 
     /// <summary>
-    /// A hull nothing drives holds the place it came to rest at on a rough sea (left to the waves, a parked one drifted hundreds of metres in
-    /// minutes), keeps it through a save, lets go of it for an order and holds where it comes to rest after it.
+    /// A hull nothing drives is left to a rough sea, a captain aboard or not (decided by the user): nothing holds it and it drifts, and the
+    /// captain's does exactly as the other's.
     /// </summary>
     [Fact]
-    public void AHullNothingDrivesHoldsItsPlaceAndLetsGoForAnOrder()
+    public void AHullNothingDrivesDriftsOnTheWavesCaptainedOrNot()
     {
         var sea = new Swell(3);
-        using var sim = Sea(sea, Ship);
-        var id = sim.Spawn(TestVehicles.Boat);
-        var boat = sim.Get(id);
-        sim.RunSeconds(2);
-        var place = Assert.NotNull(boat.Anchor);
+        using var crewless = Sea(sea, Ship);
+        using var captained = Sea(sea, Ship);
+        var id = crewless.Spawn(TestVehicles.Boat);
+        Assert.Equal(id, captained.Spawn(TestVehicles.Boat));
+        Assert.True(captained.Seat(id, captained.AddCharacter(0, 0)));
+        var (lone, helmed) = (crewless.Get(id), captained.Get(id));
+        crewless.RunSeconds(2);
+        captained.RunSeconds(2);
+        var start = new Vector2(lone.Position.X, lone.Position.Z);
         float most = 0;
         for (int second = 0; second < 180; second++)
         {
-            sim.RunSeconds(1);
-            most = MathF.Max(most, Vector2.Distance(new(boat.Position.X, boat.Position.Z), place));
+            crewless.RunSeconds(1);
+            captained.RunSeconds(1);
+            most = MathF.Max(most, Vector2.Distance(new(lone.Position.X, lone.Position.Z), start));
+            Assert.Equal(0, helmed.ScrewShare);
         }
 
-        Assert.True(most < 100, $"it wandered {most / 10:0.0} m off its place");
-        using (var loaded = Sea(sea, Ship, sim.Save()))
-            Assert.Equal(place, loaded.Get(id).Anchor);
+        output.WriteLine($"drifted {most / 10:0} m in 3 minutes, the captained one {Vector2.Distance(new(helmed.Position.X, helmed.Position.Z), start) / 10:0} m");
+        Assert.True(most > Ship.Size.Z, $"it only wandered {most / 10:0.0} m");
+        // The same drift but for its captain's weight aboard.
+        Assert.True(Vector3.Distance(lone.Position, helmed.Position) < 10, $"they lie {Vector3.Distance(lone.Position, helmed.Position) / 10:0.0} m apart");
+    }
 
-        Assert.True(sim.Seat(id, sim.AddCharacter(boat.Position.X, boat.Position.Z)));
-        var goal = boat.Position + Vector3.UnitZ * 3000;
-        sim.Vehicles.DriveTo(id, goal);
-        sim.RunSeconds(1);
-        Assert.Null(boat.Anchor);
-        for (int second = 0; second < 150 && boat.Route.Goal is not null; second++) sim.RunSeconds(1);
+    /// <summary>
+    /// A stop order to a hull under way ends its order and leaves it to the water: it runs on, slowed by nothing else.
+    /// </summary>
+    [Fact]
+    public void AStoppedHullRunsOn()
+    {
+        using var sim = Sea(null);
+        var id = sim.Spawn(TestVehicles.Boat);
+        var boat = sim.Get(id);
+        var captain = sim.AddCharacter(boat.Position.X, boat.Position.Z, player: true);
+        Assert.True(sim.Seat(id, captain));
+        sim.Vehicles.DriveTo(id, boat.Position + Vector3.UnitZ * 3000);
+        for (int second = 0; second < 60 && boat.GroundSpeed < 40; second++) sim.RunSeconds(1);
+        float speed = boat.GroundSpeed;
+        sim.Send(tick => new Meitou.Simulation.StopCommand([captain]) { Tick = tick });
+        sim.RunSeconds(3);
         Assert.Null(boat.Route.Goal);
-        sim.RunSeconds(10);
-        // Where it came to rest, near its goal (a hull is done within its arc's slack of it), not back at its old place.
-        var rest = Assert.NotNull(boat.Anchor);
-        Assert.True(Vector2.Distance(rest, place) > 2000, "it was pulled back to its old place");
-        Assert.True(Vector2.Distance(rest, new(goal.X, goal.Z)) < 2 * Ship.Size.Z, $"it came to rest {Vector2.Distance(rest, new(goal.X, goal.Z)) / 10:0} m off its goal");
-        Assert.True(Vector2.Distance(new(boat.Position.X, boat.Position.Z), rest) < 100, "it does not hold where it came to rest");
+        Assert.True(boat.GroundSpeed > 0.7f * speed, $"it slowed from {speed / 10:0.0} to {boat.GroundSpeed / 10:0.0} m/s in 3 s");
     }
 
     [Fact]

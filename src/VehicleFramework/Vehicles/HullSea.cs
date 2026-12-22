@@ -9,7 +9,7 @@ namespace VehicleFramework.Vehicles;
 /// <see cref="ShareRate"/> (the waves fade in and out, the hull is never frozen; a hull starts at none, also after a load, and the waves
 /// appearing or going under it are eased in and out over two seconds): none without waves to read, close to something (its room, <see cref="HullRoom"/>: the shore, a pier, another hull, a
 /// shallow bed), with its ramp coming down or down (what stands on an open deck is in the world), while it is boarded standing, and while an air
-/// vehicle stands or comes down over it (a pitching deck under a helicopter's skids); all of it in open water. Serial phases.
+/// vehicle stands or comes down over it (a pitching deck under a helicopter's skids); all of it in open water, half of it at anchor. Serial phases.
 /// </summary>
 internal static class HullSea
 {
@@ -21,6 +21,11 @@ internal static class HullSea
     /// The room under which a hull lies calm, as a share of the room it takes the waves fully in (<see cref="HullRoom.Open"/>).
     /// </summary>
     const float CalmShare = 0.2f;
+    /// <summary>
+    /// The share of the waves a hull riding to an anchor takes of what it would take free (<see cref="VehicleAnchors.Holding"/>): its chain and
+    /// the hold of its heave, roll and pitch it keeps on (<see cref="HullDynamics"/>' settle) steady it.
+    /// </summary>
+    const float AnchoredShare = 0.5f;
     /// <summary>
     /// How high over a hull's body an air vehicle counts as on or over its deck (units).
     /// </summary>
@@ -63,7 +68,7 @@ internal static class HullSea
         else if (v.SeaSettle > 0) v.SeaSettle--;
         v.WavesCovered = covered;
         Feel(v, dt, covered ? waves : null, ticks);
-        float wanted = !covered || Calm(v, vehicles, boarded) ? 0 : Openness(v.Room, HullRoom.Open(v.Definition));
+        float wanted = !covered || Calm(v, vehicles, boarded) ? 0 : Openness(v.Room, HullRoom.Open(v.Definition)) * (VehicleAnchors.Holding(v) ? AnchoredShare : 1);
         v.SeaShare += Math.Clamp(wanted - v.SeaShare, -ShareRate * dt, ShareRate * dt);
         v.TiltedTicks = VehicleRecovery.Tilted(v.Rotation, VehicleRecovery.GroundTilt) ? v.TiltedTicks + 1 : 0;
         SeaFeel.Watch(v, dt);

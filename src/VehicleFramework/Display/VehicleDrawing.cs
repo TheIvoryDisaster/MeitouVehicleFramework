@@ -12,7 +12,8 @@ namespace VehicleFramework.Display;
 /// (<see cref="ModContext.Meshes"/>), its pose between the last two snapshots by the frame's alpha; its stowed cargo
 /// (<see cref="CargoDrawing"/>) and its weapons (<see cref="WeaponDrawing"/>) with it; a broken one's engine burning
 /// (<see cref="WreckEffects"/>); dust kicked where a driven wheel spins or pulls away (<see cref="ModContext.GroundEffect"/>); the lit vehicles'
-/// lamps (<see cref="ModMeshes.Lamps"/>), their glass glowing at night, and their navigation lights (<see cref="NavigationLights"/>). Display only.
+/// lamps (<see cref="ModMeshes.Lamps"/>), their glass glowing at night, and their navigation lights (<see cref="NavigationLights"/>); a hull's
+/// anchors and their chains (<see cref="AnchorDrawing"/>). Display only.
 /// </summary>
 sealed class VehicleDrawing(ModContext mod, EngineRevs revs, DrawnMuzzles muzzles)
 {
@@ -96,6 +97,7 @@ sealed class VehicleDrawing(ModContext mod, EngineRevs revs, DrawnMuzzles muzzle
     readonly HullSurf _surf = new(mod);
     readonly BowSpray _bow = new(mod);
     readonly NavigationLights _navigation = new(mod);
+    readonly AnchorDrawing _anchors = new(mod);
     /// <summary>
     /// This frame's lamps of the lit vehicles, in the world's space.
     /// </summary>
@@ -111,7 +113,8 @@ sealed class VehicleDrawing(ModContext mod, EngineRevs revs, DrawnMuzzles muzzle
         foreach (var v in frame.PreviousSnapshot.Vehicles) _before[v.Id] = v;
 
         double clock = System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
-        _seconds = (float)(frame.Seconds * frame.Speed);
+        // A menu's pause stops the world without touching the speed.
+        _seconds = frame.Paused ? 0 : (float)(frame.Seconds * frame.Speed);
         _lamps.Clear();
         _recoil.Step(now, _seconds);
         muzzles.NewFrame();
@@ -129,23 +132,28 @@ sealed class VehicleDrawing(ModContext mod, EngineRevs revs, DrawnMuzzles muzzle
             // A wreck only burns: no exhaust, wake, foam or lamps (a sinking hull's foam rows showed through the water).
             if (v.Destroyed) continue;
 
+            _anchors.Offer(frame, v, _before.GetValueOrDefault(v.Id), position, rotation, _seconds);
+
             // Its bottom in the drawn water; its wake and spray as far as its screw is in it (a hull thrown off a crest leaves none).
             bool afloat = WakeEffects.Afloat(v, _simulated.Position, mod.WaterSurface(_simulated.Position));
             _exhaust.Offer(v, position, rotation, frame.CameraEye);
             if (afloat) _wakes.Offer(v, position, rotation, frame.CameraEye, v.Immersion);
             if (afloat) _surf.Offer(v, position, rotation, frame.CameraEye);
-            if (afloat) _bow.Offer(v, position, rotation, frame.CameraEye, v.Immersion);
+            // Offered afloat or not: the spray it threw is carried on with its bow.
+            _bow.Offer(v, position, rotation, frame.CameraEye, afloat ? v.Immersion : 0);
             Lamps(v, position, rotation);
         }
         mod.Meshes.Lamps(_lamps);
         _exhaust.Show();
         _wakes.Show();
         _surf.Show(_seconds);
-        _bow.Show();
+        _bow.Show(_seconds);
+        _anchors.Show(frame, _seconds);
 
         Forget(now);
         _wrecks.Forget(now);
         _navigation.Forget(now);
+        _anchors.Forget(now);
     }
 
     /// <summary>

@@ -25,20 +25,20 @@ static class VehicleConsole
     /// </summary>
     const float TipLift = 10, UnitsPerMetre = 10;
 
-    const string Usage = "vehicle board <vehicle> [seat] | vehicle put <vehicle> <seat> | vehicle job <vehicle> <seat> | vehicle engineer | vehicle leave | vehicle ramp <vehicle> up|down [ramp id|all] | vehicle repair <vehicle> | vehicle refuel <vehicle> | vehicle refuelling | vehicle tap <vehicle> <slot> use|gives|takes on|off | vehicle fuel <vehicle> <litres> [slot] | vehicle stow <vehicle> <item record> [count] | vehicle "
+    const string Usage = "vehicle board <vehicle> [seat] | vehicle put <vehicle> <seat> | vehicle job <vehicle> <seat> | vehicle engineer | vehicle leave | vehicle ramp <vehicle> up|down [ramp id|all] | vehicle anchor <vehicle> drop|weigh | vehicle repair <vehicle> | vehicle refuel <vehicle> | vehicle refuelling | vehicle tap <vehicle> <slot> use|gives|takes on|off | vehicle fuel <vehicle> <litres> [slot] | vehicle stow <vehicle> <item record> [count] | vehicle "
         + "damage <vehicle> <amount> | vehicle break <vehicle> | vehicle slots <vehicle> | vehicle install <vehicle> <slot> <component> [ground] | vehicle remove <vehicle> <slot> | vehicle lights <vehicle> auto|off | vehicle mode <vehicle> land|hover | vehicle weapons <vehicle> | vehicle fire <vehicle> <station> at-will|ordered|hold | vehicle recover <vehicle> | vehicle tip <vehicle> [degrees] | vehicle "
         + "launch <vehicle> <degrees> <m/s> [seconds] [--yaw <degrees>] | vehicle shove <vehicle> <m/s> [degrees] | vehicle combat <vehicle> auto|off|ground_assault|ground_range|ground_avoid|mech_assault|mech_range|mech_avoid|air_assault|air_range|air_avoid | vehicle wheels <vehicle> | vehicle ground <vehicle> [cells] | vehicle far <vehicle> [cells] | vehicle sea <vehicle> [cells] | vehicle info <vehicle>";
 
     internal static void Register(ModContext mod, VehicleWindow info)
     {
         mod.AddConsoleCommand("vehicles", "vehicles", "every vehicle: id, definition, position, speed, held, goal and the path points ahead, its "
-            + "wheels on the ground of all and how many spin, its riders (~: one who does nothing from its seat, an animal or one who is down), how many stand on its closed deck, its ramp (down or up, how far lowered, its stretch; with several, each by its id: up, down or lowering, and how far), "
+            + "wheels on the ground of all and how many spin, its riders (~: one who does nothing from its seat, an animal or one who is down), how many stand on its closed deck, its ramp (down or up, how far lowered, its stretch; with several, each by its id: up, down or lowering, and how far), a hull's anchors (each stowed, waiting, falling, down or hauling, with the chain paid out in metres and how taut it is), "
             + "health (0..1, broken, down, flipped), its up, its mass and load (kg), its components by slot (and whether it is inoperable), its fuel (litres in the tanks its engine uses and its burn now in litres an hour, dry: none left there), each tank's litres of what it holds and its switches (tanks: by slot, chassis and chassis-cargo the chassis' own; u its engine uses it, g it gives fuel, t it takes fuel, - none), its inventory's items and size, its ammo store's items, rounds and size and the tick its horn last sounded (read-only)", List);
         mod.AddConsoleCommand("vehicle", Usage, "board: the selected characters walk to vehicle <vehicle> (its number in vehicles) and get in, the "
             + "first to seat [seat] (from 0) when given, as a right click on it does; put: the first selected character that carries somebody puts it in "
             + "that seat, as its menu row does; job: the first selected character holds that seat as a job, as its row chosen with Shift does; engineer: "
             + "the selected characters take the Engineer job, as Repair chosen with Shift does; leave: the selected characters get out; ramp: the ramp goes "
-            + "down or up, as its driver's menu row does (the first one; [ramp id] that one, all every one); repair: the selected characters repair it, as its Repair row does; refuel: the selected characters refuel its tanks and then its transport tank, as its Refuel row does; refuelling: the selected characters take the Refuelling job, as Refuel chosen with Shift does; tap: switches the tank in that slot being used (its engine burns it; a regular tank's only), giving fuel (workers may take its fuel for other tanks) or taking fuel (workers refuel it) on or off, as its tick buttons on the window's Fuel tab do; fuel (a test): the tank in that slot holds that many litres (no more than it takes), without a slot its regular tanks in their order, the chassis' own first; stow (a test): that many items of that record go into its ammo store when they are ammunition and it has one, else into its storage, as put there by hand; damage (a test): it "
+            + "down or up, as its driver's menu row does (the first one; [ramp id] that one, all every one); anchor: a hull's anchors are let go or weighed, as its driver's menu row does; repair: the selected characters repair it, as its Repair row does; refuel: the selected characters refuel its tanks and then its transport tank, as its Refuel row does; refuelling: the selected characters take the Refuelling job, as Refuel chosen with Shift does; tap: switches the tank in that slot being used (its engine burns it; a regular tank's only), giving fuel (workers may take its fuel for other tanks) or taking fuel (workers refuel it) on or off, as its tick buttons on the window's Fuel tab do; fuel (a test): the tank in that slot holds that many litres (no more than it takes), without a slot its regular tanks in their order, the chassis' own first; stow (a test): that many items of that record go into its ammo store when they are ammunition and it has one, else into its storage, as put there by hand; damage (a test): it "
             + "takes that damage; break (a test): it takes the damage that breaks it; slots (read-only): its slots with their kind, size and component, and what it lacks to work; install: the component of that id goes from the first selected character's inventory (with ground: the nearest such item lying on the ground) into that slot; remove: the slot's component goes to the first selected character's inventory, or beside the vehicle; lights: its lights on auto or off, as its menu row does; mode: what an air vehicle does where it is sent, as its menu row does; weapons (read-only): a line per weapon station: its id, operator (op), fire mode, worked, unpowered, target, the target it was ordered onto, whether a weapon bears, its carriage's angles (radians) and each weapon's shots, then its ammo store (items, rounds, size); fire: that station's fire mode, as its menu row does; recover: a flipped one back on its "
             + "wheels; tip (a test): rolled about its length (180: upside down) a metre up; launch (a test): pitched and thrown ahead; shove (a test): a blow that changes its speed by that much, ahead or [degrees] to the right of its heading; combat (a test): its combat AI on its own choice (auto), never (off) or always in that mode while it fights; wheels "
             + "(read-only): its speed, slope, driver's input and each wheel's tyre forces; info: opens its window, as its menu row does", c => Order(c, info));
@@ -58,7 +58,7 @@ static class VehicleConsole
         string riders = string.Join(' ', v.Riders.Select((r, s) => r.IsNone ? "-" : $"c:{r.Slot}.{r.Generation}{(s < v.Passive.Length && v.Passive[s] ? "~" : "")}"));
         int grounded = v.Wheels.Count(w => w.Grounded);
         int spinning = v.Wheels.Count(w => w.Spinning);
-        string ramp = Ramps(v);
+        string ramp = Ramps(v) + Anchors(v);
         string health = $" health {v.Health:0.00}{(v.Destroyed ? " destroyed" : v.Broken ? " broken" : "")}{(v.Down ? " down" : "")}{(v.Recoverable ? " recoverable" : "")}";
         if (v.Stranded) health += " stranded";
         if (v.Definition.EngineSound is not null) health += " engine " + (!v.EngineOn ? "off" : v.EngineAge < VehicleEngines.StartFor(v.Definition) ? "starting" : "on");
@@ -122,6 +122,8 @@ static class VehicleConsole
             "leave" when a.Count == 1 => (new LeaveVehicleOrder([]) { Tick = c.Tick }, "leave issued"),
             "ramp" when a.Count is 3 or 4 && Id(a, 1) is { } v && a[2] is "up" or "down" =>
                 (new RampOrder(v, a[2] == "down") { Ramp = RampIndex(c, a), Tick = c.Tick }, "ramp " + a[2] + " issued"),
+            "anchor" when a.Count == 3 && Id(a, 1) is { } v && a[2] is "drop" or "weigh" =>
+                (new AnchorOrder(v, a[2] == "drop") { Tick = c.Tick }, "anchor " + a[2] + " issued"),
             "job" when a.Count == 3 && Id(a, 1) is { } v && Num(a[2]) is >= 0 and var seat =>
                 (new SeatJobOrder([], v, (int)seat) { Tick = c.Tick }, "seat job issued"),
             "put" when a.Count == 3 && Id(a, 1) is { } v && Num(a[2]) is >= 0 and var seat =>
@@ -452,6 +454,12 @@ static class VehicleConsole
             string.Create(CultureInfo.InvariantCulture, $"{ramps[i].Id}:{(s.Open ? "down" : s.Lowered <= 0 && !s.Down ? "up" : "lowering")} {s.Lowered:0.00}"));
         return " ramps " + string.Join(' ', parts);
     }
+
+    /// <summary>
+    /// A hull's anchors in the listing: each stowed, waiting, falling, down or hauling, the chain paid out (metres) and how taut it is.
+    /// </summary>
+    static string Anchors(VehicleSnapshot v) => v.Anchors.Count == 0 ? ""
+        : " anchors " + string.Join(' ', v.Anchors.Select(a => string.Create(CultureInfo.InvariantCulture, $"{a.Phase.ToString().ToLowerInvariant()}:{a.Chain / UnitsPerMetre:0.0}m/{a.Tension:0.00}")));
 
     /// <summary>
     /// The ramp a <c>vehicle ramp</c> command names in its fourth word: its id among the vehicle's, <c>all</c> for every one, the first without

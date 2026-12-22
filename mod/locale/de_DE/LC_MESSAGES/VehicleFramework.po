@@ -524,3 +524,24 @@ msgstr "Dieser Stauraum nimmt das nicht auf."
 
 msgid "Casualties: {1}"
 msgstr "Verluste: {1}"
+
+msgid "The water is too deep to anchor here."
+msgstr "Das Wasser ist hier zu tief zum Ankern."
+
+msgid "The anchor can't be weighed while the ramp is down."
+msgstr "Der Anker kann nicht gelichtet werden, solange die Rampe unten ist."
+
+msgid "The ramp can only be lowered at anchor or aground."
+msgstr "Die Rampe kann nur vor Anker oder auf Grund gesenkt werden."
+
+msgid "{1} lies at anchor: weigh the anchor first."
+msgstr "{1} liegt vor Anker: Lichte zuerst den Anker."
+
+msgid "Drop anchor"
+msgstr "Anker werfen"
+
+msgid "Weigh anchor"
+msgstr "Anker lichten"
+
+msgid "{1} ({2})"
+msgstr "{1} ({2})"

@@ -252,41 +252,14 @@ internal static class VehicleRiders
     static bool Deep(World world, Vector3 at) => WaterLevel - world.Walkability.WaterBed(at.X, at.Z, WaterLevel) >= Bodies.Speed.DeepWaterDepth;
 
     /// <summary>
-    /// Where the rider of <paramref name="seat"/> thrown out of <paramref name="v"/> goes into the sea: at the surface beside the body on its
-    /// seat's side, when the water there is deep (<see cref="Deep"/>), the vehicle is not in the air and the rider's race swims; null
-    /// otherwise (thrown as on land: its ragdoll flung from where it left).
-    /// </summary>
-    static Vector3? Overboard(World world, Vehicle v, int seat, CharacterCold cold)
-    {
-        if (v.Airborne || v.Carrier is not null || cold.Race is not { Swims: true }) return null;
-
-        var place = v.Definition.Seats[seat];
-        float side = place.Side == 0 ? (place.Position.X < 0 ? -1 : 1) : place.Side;
-        var at = v.Position + Vector3.Transform(new Vector3(side * (v.Definition.Size.X / 2 + OutGap), 0, place.Position.Z), v.Rotation);
-        return Deep(world, at) ? at with { Y = WaterLevel } : null;
-    }
-
-    /// <summary>
     /// Throws the rider in <paramref name="seat"/> (its slot <paramref name="slot"/>) out of <paramref name="v"/>: out
     /// of its seat, put at <paramref name="at"/> and down for at least <paramref name="seconds"/> (one down already stays so), its ragdoll flung
-    /// on at <paramref name="fling"/> once it starts; <paramref name="why"/> it was thrown. A swimmer thrown into deep water goes in at
-    /// <see cref="Overboard"/> instead, neither knocked out nor flung.
+    /// on at <paramref name="fling"/> once it starts; <paramref name="why"/> it was thrown. Into deep water as onto land.
     /// </summary>
     public static void Throw(World world, Vehicle v, int seat, int slot, CharacterCold cold, Vector3 at, Vector3 fling, float seconds, LeaveReason why)
     {
-        var overboard = Overboard(world, v, seat, cold);
         var rider = Out(world, v, seat, slot, why);
         if (CombatTrace.On) CombatTrace.Harmed(world, slot, CombatTrace.Harm.Thrown);
-        if (overboard is { } swim)
-        {
-            // Into deep water: the engine's ragdoll is buoyed far too weakly to stop a plunge, so one flung in sank to the bed, got up
-            // there and only then swam. In at the surface beside the hull instead, unflung: awake, it swims at once.
-            world.Characters.Next[slot].Position = swim;
-            if (cold.Medical is { Incapacitated: false }) Ai.TaskStart.Stand(world.Characters, slot);
-            Listeners(world)?.Left(world, v.Id, rider, seat);
-            return;
-        }
-
         world.Characters.Next[slot].Position = at;
         if (cold.Medical is { Incapacitated: false } medical && seconds > 0)
         {
@@ -296,6 +269,35 @@ internal static class VehicleRiders
 
         cold.Launch = fling;
         Listeners(world)?.Left(world, v.Id, rider, seat);
+    }
+
+    /// <summary>
+    /// How deep under the water the point of a seat (<see cref="SeatedCover"/>) or of a deck where one stands (<see cref="StandingCover"/>) must
+    /// lie for its rider to count as covered by it (units: about the chest of one sitting, the waist of one standing; wet feet or a lap are not),
+    /// and how long it must stay so (seconds: a crest breaking over a low boat's bench for a moment is not).
+    /// </summary>
+    public const float SeatedCover = 6, StandingCover = 10, CoverSeconds = 0.5f;
+
+    /// <summary>
+    /// Counts a tick in <paramref name="ticks"/>[<paramref name="i"/>] for one whose point <paramref name="at"/> lies deeper than
+    /// <paramref name="cover"/> under the water's <paramref name="surface"/> there (reset when it does not): whether it has been so for
+    /// <see cref="CoverSeconds"/>. One in an open seat or on a deck so covered is taken out by the water (decided by the user).
+    /// </summary>
+    public static bool Covered(World world, int[] ticks, int i, Vector3 at, float surface, float cover)
+    {
+        ticks[i] = surface - at.Y > cover ? ticks[i] + 1 : 0;
+        return ticks[i] * world.TickSeconds >= CoverSeconds;
+    }
+
+    /// <summary>
+    /// The rider in <paramref name="seat"/> (its slot <paramref name="slot"/>) of <paramref name="v"/> let go by the water: out of its seat,
+    /// put at <paramref name="at"/> and down for at least <paramref name="seconds"/> (one down already stays so), its ragdoll going on at
+    /// <paramref name="motion"/>, the speed it had in its seat, with no push of its own: thrown (<see cref="Throw"/>) with nothing added.
+    /// </summary>
+    public static void Release(World world, Vehicle v, int seat, int slot, CharacterCold cold, Vector3 at, Vector3 motion, float seconds)
+    {
+        v.Covered[seat] = 0;
+        Throw(world, v, seat, slot, cold, at, motion, seconds, LeaveReason.Swamped);
     }
 
     /// <summary>

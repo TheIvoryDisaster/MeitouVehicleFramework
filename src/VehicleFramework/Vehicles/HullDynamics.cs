@@ -83,16 +83,6 @@ internal static class HullDynamics
     /// </summary>
     const float MinDraft = 1, LeastArea = 1e-6f;
     /// <summary>
-    /// A hull's hold on its place while nothing drives it (<see cref="Moor"/>): the period it swings about its place in (seconds), how damped
-    /// that swing is (a share of critical) and the most the hold pulls (in g), which it reaches at <see cref="MoorReach"/>.
-    /// </summary>
-    const float MoorPeriod = 20, MoorDamping = 0.3f, MoorHold = 0.1f;
-    /// <summary>
-    /// For how long a hull let go under way runs on before it takes its place, and the speed under which it takes it at once (units per
-    /// second).
-    /// </summary>
-    const float RunOn = 10, RunOnSpeed = 5;
-    /// <summary>
     /// A hull coming to rest on the still water (<see cref="Settle"/>): how much harder than critically its heave, roll and pitch are damped
     /// then, and the most it may still rise or sink (units a second) and roll or pitch (radians a second) to count as lying still on it
     /// (<see cref="Still"/>): a few millimetres and a few hundredths of a degree off where it floats.
@@ -102,6 +92,12 @@ internal static class HullDynamics
     /// How far off the middle line two screws must be (a share of the beam) to turn the hull one ahead and one astern.
     /// </summary>
     const float ApartShare = 0.1f;
+    /// <summary>
+    /// The tilts (degrees) up to which a hull's motion in the water's plane is all the plane's (<see cref="HullPlane"/>) and past which it is
+    /// all its faces': a model of a hull under way, its screws, rudders and hold, means nothing to one on its side or on its end, and kept on
+    /// one pitchpoled by its anchor it flung it off at twice its speed.
+    /// </summary>
+    const float UprightTilt = 45, CapsizedTilt = 75;
 
     [ThreadStatic] static Vector3[]? t_points;
     [ThreadStatic] static float[]? t_depths, t_rates;
@@ -128,7 +124,12 @@ internal static class HullDynamics
         v.Immersion = Immersed(ScrewDepth(d, pose, origin, water), Draft(d, hull, v.Mass));
         if (wet.Count == 0)
         {
+            // Out of the water: nothing holds it but its lines.
             v.Added = default;
+            var lines = new Forces();
+            Lines(v, body, pose, d, v.Mass, ref lines);
+            body.ApplyLinearImpulse(lines.Force * dt);
+            body.ApplyAngularImpulse(lines.Torque * dt);
             return;
         }
 
@@ -140,8 +141,10 @@ internal static class HullDynamics
         var velocity = body.Velocity.Linear;
         var spin = body.Velocity.Angular;
         float along = Vector3.Dot(velocity, forward);
-        var plane = forward * along + beside * Vector3.Dot(velocity, beside);
-        var turning = new Vector3(0, spin.Y, 0);
+        // Capsized or pitched on end, the plane's model of a hull under way no longer holds: the faces take the water's forces in its stead.
+        float upright = Upright(pose.Orientation);
+        var plane = (forward * along + beside * Vector3.Dot(velocity, beside)) * upright;
+        var turning = new Vector3(0, spin.Y * upright, 0);
         float density = shape.Density, mass = v.Mass;
         float area = 0;
         foreach (var f in wet) area += f.Area.Length();
@@ -176,7 +179,7 @@ internal static class HullDynamics
             pressure = Math.Clamp(pressure + radiation * into, -stops * MathF.Abs(into), stops * MathF.Abs(into));
 
             // The way lifts a face it drives into the water: a raked bow, a bottom trimmed up.
-            float driven = along * Vector3.Dot(forward, normal);
+            float driven = upright * along * Vector3.Dot(forward, normal);
             float planing = driven > 0 ? MathF.Min(PressureDrag * density * driven * driven / 2, stops * driven) : 0;
             forces.Add(-pressure * vector - new Vector3(0, planing * vector.Y, 0), r);
 
@@ -188,15 +191,74 @@ internal static class HullDynamics
         float share = MathF.Min(1, area / MathF.Max(shape.WetArea, LeastArea));
         var inertia = body.LocalInertia.InverseInertiaTensor;
         v.Added = HullInertia.Added(high.Z - low.Z, high.X - low.X, depth, buoyancy / VehiclePhysics.Gravity, density, inertia.ZZ > 0 ? 1 / inertia.ZZ : 0);
-        if (v.Anchor is { } anchor) forces.Add(Held(anchor, pose.Position, velocity, mass), Vector3.Zero);
+        bool anchored = Lines(v, body, pose, d, mass, ref forces);
 
         HullInertia.Apply(body, forces.Force, forces.Torque, v.Added, dt, carried);
-        HullPlane.Step(v, body, d, hull, input, watts, share, dt, v.Anchor is not null || v.Adrift > 0);
-        if (v.Anchor is not null) Settle(v, body, Draft(d, hull, mass), dt);
+        bool idle = Idle(v);
+        HullPlane.Step(v, body, d, hull, input, watts, share, dt, idle || anchored, upright);
+        if (idle || anchored) Settle(v, body, Draft(d, hull, mass), dt);
     }
 
     /// <summary>
-    /// A hull nothing drives (<see cref="Moor"/>) comes to rest on the still water as its share of the waves goes (<see cref="Vehicle.SeaShare"/>):
+    /// The pulls of <paramref name="v"/>'s anchors' lines added to <paramref name="forces"/>, each taken up no harder than the body as it
+    /// moves at the line's point (<see cref="Tether.Pull"/>); whether any holds it.
+    /// </summary>
+    static bool Lines(Vehicle v, BodyReference body, RigidPose pose, VehicleDefinition d, float mass, ref Forces forces)
+    {
+        bool any = false;
+        for (int i = 0; i < v.Anchors.Length; i++)
+        {
+            if (VehicleAnchors.TetherOf(v, i) is not { } line) continue;
+
+            var at = line.Point(pose, d.CentreOfMass);
+            var (pull, _) = line.Pull(pose, body.Velocity, d.CentreOfMass, mass, Reduced(body, at - pose.Position, line.Direction(at)));
+            forces.Add(pull, at - pose.Position);
+            any = true;
+        }
+
+        return any;
+    }
+
+    /// <summary>
+    /// The mass <paramref name="body"/> has at <paramref name="offset"/> from its centre of mass against a push along <paramref name="along"/>
+    /// (a unit vector): its own and its turn's, the less the further off its middle the push turns it.
+    /// </summary>
+    static float Reduced(BodyReference body, Vector3 offset, Vector3 along)
+    {
+        var inertia = body.LocalInertia;
+        var turn = body.Pose.Orientation;
+        var arm = Vector3.Transform(Vector3.Cross(offset, along), Quaternion.Conjugate(turn));
+        var t = inertia.InverseInertiaTensor;
+        var spun = new Vector3(t.XX * arm.X + t.YX * arm.Y + t.ZX * arm.Z, t.YX * arm.X + t.YY * arm.Y + t.ZY * arm.Z, t.ZX * arm.X + t.ZY * arm.Y + t.ZZ * arm.Z);
+        float inverse = inertia.InverseMass + Vector3.Dot(arm, spun);
+        return inverse > 0 ? 1 / inverse : float.PositiveInfinity;
+    }
+
+    /// <summary>
+    /// How much of a hull at <paramref name="orientation"/> is still upright for the plane's model (<see cref="HullPlane"/>): all of it tilted up
+    /// to <see cref="UprightTilt"/>, none past <see cref="CapsizedTilt"/>.
+    /// </summary>
+    internal static float Upright(Quaternion orientation)
+    {
+        float up = Vector3.Transform(Vector3.UnitY, orientation).Y;
+        float from = MathF.Cos(CapsizedTilt * MathF.PI / 180), to = MathF.Cos(UprightTilt * MathF.PI / 180);
+        return up >= to ? 1 : up <= from ? 0 : (up - from) / (to - from);
+    }
+
+    /// <summary>
+    /// Whether nothing drives hull <paramref name="v"/>: nobody steers it, or no order, tactic or hand of the player's does (an anchor taking
+    /// hold ends them, <see cref="VehicleAnchors.Holding"/>). Nothing but its anchors holds such a hull in place (decided by the user, a captain aboard or not): its screws
+    /// idle, nothing brakes it (<see cref="HullPlane"/>) and the waves drift it where they will; on still water it settles (<see cref="Settle"/>).
+    /// </summary>
+    internal static bool Idle(Vehicle v)
+    {
+        var route = v.Route;
+        bool driven = route.Goal is not null || route.Final is not null || route.Tactic is not null || route.Steering;
+        return v.Driver.IsNone || !driven;
+    }
+
+    /// <summary>
+    /// A hull nothing drives (<see cref="Idle"/>) or at anchor comes to rest on the still water as its share of the waves goes (<see cref="Vehicle.SeaShare"/>):
     /// its heave, roll and pitch are damped critically for its draft's period (√(g/T), a box's), so its buoyancy brings it to its draft, level,
     /// without bobbing, eased as a kneeling vehicle is lowered on its springs; only then it is held (<see cref="Still"/>). Held at the moment
     /// it stood still, a hull in a trough stayed there, a metre deep, and one shoved across froze in its roll. Its turn about its up is the
@@ -226,48 +288,6 @@ internal static class HullDynamics
         var up = Vector3.Transform(Vector3.UnitY, v.Rotation);
         var spin = velocity.Angular;
         return MathF.Abs(velocity.Linear.Y) < SettleRise && (spin - up * Vector3.Dot(spin, up)).Length() < SettleRoll;
-    }
-
-    /// <summary>
-    /// Whether a hull holds its place (<see cref="Vehicle.Anchor"/>): while nothing drives it (no order, no direct control, no fight, not carried,
-    /// not a wreck) it holds the place where it was let go, and a place pulled further than the hold reaches (<see cref="MoorReach"/>: a coast,
-    /// a shove) drags after it, as an anchor does; driven, it lets go. Left to the water, a parked hull wandered off on the waves by hundreds of
-    /// metres in minutes, and onto the shore; taken only once it came to rest, a light boat at sea never did. One let go under way (its
-    /// driver gone, its order dropped) first runs on for <see cref="RunOn"/> seconds or until it is slow, with no screw, brake or hold
-    /// (<see cref="Vehicle.Adrift"/>; decided by the user: held at once, a ship stopped within a second), and takes the place it has got to.
-    /// </summary>
-    public static void Moor(Vehicle v, float dt)
-    {
-        var route = v.Route;
-        bool driven = route.Goal is not null || route.Final is not null || route.Tactic is not null || route.Steering;
-        var at = new Vector2(v.Position.X, v.Position.Z);
-        if (driven || v.Destroyed || v.Carrier is not null) (v.Anchor, v.Adrift) = (null, 0);
-        else if (v.Anchor is not { } anchor)
-        {
-            if (v.GroundSpeed > RunOnSpeed && v.Adrift < RunOn) v.Adrift += dt;
-            else (v.Anchor, v.Adrift) = (at, 0);
-        }
-        else if (Vector2.Distance(at, anchor) is var off && off > MoorReach) v.Anchor = at + (anchor - at) * (MoorReach / off);
-    }
-
-    /// <summary>
-    /// How far off its place a hull's hold pulls it with all it has (units): past it, the place drags.
-    /// </summary>
-    static float MoorReach => MoorHold * VehiclePhysics.Gravity / (2 * MathF.PI / MoorPeriod * (2 * MathF.PI / MoorPeriod));
-
-    /// <summary>
-    /// The hold of a hull of <paramref name="mass"/> kilograms at <paramref name="at"/> going <paramref name="velocity"/> on its place
-    /// <paramref name="anchor"/>, across the water only: a soft, damped spring (a swing of <see cref="MoorPeriod"/>), no more than
-    /// <see cref="MoorHold"/> g, which takes the waves' drift and lets the hull ride them.
-    /// </summary>
-    static Vector3 Held(Vector2 anchor, Vector3 at, Vector3 velocity, float mass)
-    {
-        float rate = 2 * MathF.PI / MoorPeriod;
-        var off = new Vector2(at.X, at.Z) - anchor;
-        var pull = -mass * (rate * rate * off + 2 * MoorDamping * rate * new Vector2(velocity.X, velocity.Z));
-        float most = MoorHold * VehiclePhysics.Gravity * mass, length = pull.Length();
-        if (length > most) pull *= most / length;
-        return new Vector3(pull.X, 0, pull.Y);
     }
 
     /// <summary>
@@ -369,10 +389,23 @@ internal static class HullDynamics
     }
 
     /// <summary>
+    /// Whether any of hull <paramref name="v"/>'s screws still turns: held so, one stopped hard by its anchor's chain kept its screws turning.
+    /// </summary>
+    internal static bool Turning(Vehicle v)
+    {
+        if (v.ScrewShare != 0) return true;
+
+        foreach (float share in v.MoreScrewShares)
+            if (share != 0) return true;
+
+        return false;
+    }
+
+    /// <summary>
     /// What a driver's <paramref name="input"/> asks of the screws of hull <paramref name="v"/> going <paramref name="along"/>: its throttle,
-    /// else its brake as the screws turned against its way. A hull that is <paramref name="moored"/> (<see cref="Moor"/>, or running on to its
-    /// place) leaves that to its hold and its least brake, and idles its screws: braked by them against every surge of the waves, a parked
-    /// hull's engine worked to and fro with them.
+    /// else its brake as the screws turned against its way. A hull that is <paramref name="moored"/> (nothing drives it,
+    /// <see cref="Idle"/>, or it lies at anchor) idles its screws: nobody commands them (braked by them against every
+    /// surge of the waves, a parked hull's engine worked to and fro with them).
     /// </summary>
     internal static float Asked(Vehicle v, VehicleDefinition d, DriveInput input, float along, bool moored)
     {

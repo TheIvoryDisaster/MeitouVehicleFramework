@@ -524,3 +524,24 @@ msgstr "Este armazenamento não aceita isso."
 
 msgid "Casualties: {1}"
 msgstr "Baixas: {1}"
+
+msgid "The water is too deep to anchor here."
+msgstr "A água é funda demais para ancorar aqui."
+
+msgid "The anchor can't be weighed while the ramp is down."
+msgstr "A âncora não pode ser içada enquanto a rampa está baixada."
+
+msgid "The ramp can only be lowered at anchor or aground."
+msgstr "A rampa só pode ser baixada ancorado ou encalhado."
+
+msgid "{1} lies at anchor: weigh the anchor first."
+msgstr "{1} está ancorado: suspenda a âncora primeiro."
+
+msgid "Drop anchor"
+msgstr "Lançar a âncora"
+
+msgid "Weigh anchor"
+msgstr "Suspender a âncora"
+
+msgid "{1} ({2})"
+msgstr "{1} ({2})"

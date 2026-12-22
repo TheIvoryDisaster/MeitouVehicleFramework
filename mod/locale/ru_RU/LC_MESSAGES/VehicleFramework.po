@@ -524,3 +524,24 @@ msgstr "Это хранилище такого не принимает."
 
 msgid "Casualties: {1}"
 msgstr "Потери: {1}"
+
+msgid "The water is too deep to anchor here."
+msgstr "Здесь слишком глубоко, чтобы встать на якорь."
+
+msgid "The anchor can't be weighed while the ramp is down."
+msgstr "Нельзя поднять якорь, пока трап опущен."
+
+msgid "The ramp can only be lowered at anchor or aground."
+msgstr "Трап можно опустить, только стоя на якоре или на мели."
+
+msgid "{1} lies at anchor: weigh the anchor first."
+msgstr "{1} стоит на якоре: сначала поднимите якорь."
+
+msgid "Drop anchor"
+msgstr "Отдать якорь"
+
+msgid "Weigh anchor"
+msgstr "Поднять якорь"
+
+msgid "{1} ({2})"
+msgstr "{1} ({2})"

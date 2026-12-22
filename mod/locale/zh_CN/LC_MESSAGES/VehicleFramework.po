@@ -524,3 +524,24 @@ msgstr "这个储物空间不能存放它。"
 
 msgid "Casualties: {1}"
 msgstr "伤亡：{1}"
+
+msgid "The water is too deep to anchor here."
+msgstr "这里水太深，无法抛锚。"
+
+msgid "The anchor can't be weighed while the ramp is down."
+msgstr "坡道放下时无法起锚。"
+
+msgid "The ramp can only be lowered at anchor or aground."
+msgstr "只有抛锚或搁浅时才能放下坡道。"
+
+msgid "{1} lies at anchor: weigh the anchor first."
+msgstr "{1}正在锚泊：请先起锚。"
+
+msgid "Drop anchor"
+msgstr "抛锚"
+
+msgid "Weigh anchor"
+msgstr "起锚"
+
+msgid "{1} ({2})"
+msgstr "{1}（{2}）"

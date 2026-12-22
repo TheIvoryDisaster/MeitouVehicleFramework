@@ -156,10 +156,11 @@ internal static class HullPlane
     /// <summary>
     /// One step of <paramref name="dt"/> seconds of hull <paramref name="v"/>'s motion in the water's plane (after the faces' forces): its
     /// screws follow its driver's <paramref name="input"/>, its helmsman puts its rudders over, its thrusters push, and the water holds it.
-    /// <paramref name="wet"/> is the share of the hull in the water its own forces have, <paramref name="moored"/> whether it lies at its place
-    /// (its screws idle, no thrusters).
+    /// <paramref name="wet"/> is the share of the hull in the water its own forces have, <paramref name="moored"/> whether nothing drives
+    /// it (<see cref="HullDynamics.Idle"/>) or it lies at anchor (its screws idle, no thrusters). <paramref name="upright"/> is how much of the
+    /// plane's model a hull tipped up on its end or side still takes (<see cref="HullDynamics.Upright"/>): none of it on one lying past it.
     /// </summary>
-    public static void Step(Vehicle v, BodyReference body, VehicleDefinition d, WaterHull hull, DriveInput input, float watts, float wet, float dt, bool moored)
+    public static void Step(Vehicle v, BodyReference body, VehicleDefinition d, WaterHull hull, DriveInput input, float watts, float wet, float dt, bool moored, float upright = 1)
     {
         var s = ShapeOf(d, hull, v.Mass);
         var forward = Flat(Vector3.Transform(Vector3.UnitZ, body.Pose.Orientation));
@@ -219,8 +220,9 @@ internal static class HullPlane
             }
         }
 
-        // The driver's brake beyond the screws: the least the definition gives (all of it with the engine stopped), never past a stop.
-        if (input.Brake > 0 && MathF.Abs(u) > 0 && !(v.Adrift > 0))
+        // The driver's brake beyond the screws: the least the definition gives (all of it with the engine stopped), never past a stop. None
+        // for a hull nothing drives: a brake nobody works would hold it in place, and nothing does.
+        if (input.Brake > 0 && MathF.Abs(u) > 0 && !HullDynamics.Idle(v))
         {
             float against = MathF.Max(0, -x * MathF.Sign(u)), least = input.Brake * d.Braking * mass * v.Immersion / UnitsPerNewton;
             if (least > against) x -= MathF.Sign(u) * MathF.Min(least - against, MathF.Abs(u) / dt * mu);
@@ -289,11 +291,11 @@ internal static class HullPlane
 
         change = Solve(a, passive);
         v.Rudder = helm * HardOver;
-        body.Velocity.Linear += (forward * change.X + across * change.Y) * Metre;
+        body.Velocity.Linear += (forward * change.X + across * change.Y) * (Metre * upright);
         // The scene damps every body's spin (VehiclePhysics.AngularDamping), at one rate for every size: the water's hold is the hull's, so
         // the scene's is given back about the up.
         float turned = r + change.Z;
-        body.Velocity.Angular = spin + Vector3.UnitY * (turned * (1 + VehiclePhysics.AngularDamping * dt) - r);
+        body.Velocity.Angular = spin + Vector3.UnitY * ((turned * (1 + VehiclePhysics.AngularDamping * dt) - r) * upright);
     }
 
     static Vector3 Flat(Vector3 v)

@@ -132,4 +132,8 @@ internal enum LeaveReason : byte
     /// The vehicle was removed from the world.
     /// </summary>
     Removed,
+    /// <summary>
+    /// The water came over it in an open seat or on the deck.
+    /// </summary>
+    Swamped,
 }

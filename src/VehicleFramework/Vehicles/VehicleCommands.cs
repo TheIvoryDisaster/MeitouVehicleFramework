@@ -88,6 +88,12 @@ public sealed record RampOrder(VehicleId Vehicle, bool Lower) : SimCommand
 }
 
 /// <summary>
+/// The driver's Drop anchor / Weigh anchor: a hull's anchors are let go (<see cref="Drop"/>) or hauled up, when the rules let them
+/// (<see cref="VehicleAnchors"/>); the player is told when they do not. Nothing for a vehicle without anchors.
+/// </summary>
+public sealed record AnchorOrder(VehicleId Vehicle, bool Drop) : SimCommand;
+
+/// <summary>
 /// A character carrying another (a person or an animal, awake or not) walks to the vehicle and puts it in <see cref="SeatIndex"/>: the first of
 /// the characters (the selection when none named) that carries one the seat takes. The carrier stays out.
 /// </summary>

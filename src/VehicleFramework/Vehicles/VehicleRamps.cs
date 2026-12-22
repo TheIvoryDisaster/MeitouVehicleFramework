@@ -7,7 +7,8 @@ namespace VehicleFramework.Vehicles;
 /// A vehicle's ramps, each on its own: the driver's order lowers or raises one or all of them; each moves at its definition's pace. The
 /// vehicle drives only with all of them fully raised (its driver holds it meanwhile); it lowers only while the vehicle stands (a goal it had is dropped), made long enough
 /// for both of its free corners to reach the ground, and a hull's not on a sea too rough for it (<see cref="HullSea.TooRough"/>; once down it
-/// stays down and the hull calm however the sea rises, what stands on its open deck being in the world); it rises only while nobody but the player's characters stands on the deck, and whoever
+/// stays down and the hull calm however the sea rises, what stands on its open deck being in the world), and a hull's with anchors only at
+/// anchor or touching the bottom (<see cref="VehicleAnchors.RampRefusal"/>); it rises only while nobody but the player's characters stands on the deck, and whoever
 /// stands on the plate then is put down on the ground behind it.
 /// </summary>
 internal static class VehicleRamps
@@ -132,15 +133,9 @@ internal static class VehicleRamps
 
         if (lower)
         {
-            if (VehicleExits.Moving(v))
+            if (LowerRefusal(world, v) is { } refused)
             {
-                world.Post(Texts.Tr("The ramp can only be lowered when the vehicle stands still."));
-                return;
-            }
-
-            if (HullSea.TooRough(v))
-            {
-                world.Post(Texts.Tr("The sea is too rough to lower the ramp: find calmer water near the coast."));
+                world.Post(refused);
                 return;
             }
 
@@ -169,13 +164,23 @@ internal static class VehicleRamps
     }
 
     /// <summary>
-    /// A broken vehicle's ramps fall: they go down, whatever the vehicle's speed (fitted to the ground as they do); not a hull's on a sea too
-    /// rough for them (<see cref="HullSea.TooRough"/>: they stay up, and are lowered by order once the water is calm).
+    /// Why <paramref name="v"/>'s ramps can't be lowered now (null: they can): it moves, the sea is too rough, or a hull with anchors is
+    /// neither at anchor nor aground. The order and the menu both go by it.
     /// </summary>
-    public static void Fall(Vehicle v)
+    public static string? LowerRefusal(World world, Vehicle v) =>
+        VehicleExits.Moving(v) ? Texts.Tr("The ramp can only be lowered when the vehicle stands still.")
+        : HullSea.TooRough(v) ? Texts.Tr("The sea is too rough to lower the ramp: find calmer water near the coast.")
+        : VehicleAnchors.RampRefusal(world, v, VehicleSystem.Grounded);
+
+    /// <summary>
+    /// A broken vehicle's ramps fall:they go down, whatever the vehicle's speed (fitted to the ground as they do); not a hull's on a sea too
+    /// rough for them (<see cref="HullSea.TooRough"/>: they stay up, and are lowered by order once the water is calm), nor one's with anchors
+    /// that are not let go while it floats (<see cref="VehicleAnchors.RampFalls"/>).
+    /// </summary>
+    public static void Fall(World world, Vehicle v)
     {
         // Not in the air: there they fall once the vehicle is down (Move).
-        if (v.Ramps.Length == 0 || v.Airborne || HullSea.TooRough(v)) return;
+        if (v.Ramps.Length == 0 || v.Airborne || HullSea.TooRough(v) || !VehicleAnchors.RampFalls(world, v, VehicleSystem.Grounded)) return;
 
         foreach (var r in v.Ramps)
         {
@@ -192,7 +197,7 @@ internal static class VehicleRamps
     {
         if (v.Ramps.Length == 0) return;
 
-        if (v.Broken && v.Flight is { Airborne: false }) Fall(v);
+        if (v.Broken && v.Flight is { Airborne: false }) Fall(world, v);
 
         for (int i = 0; i < v.Ramps.Length && i < v.Definition.Ramps.Count; i++)
         {

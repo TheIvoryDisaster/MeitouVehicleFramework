@@ -6,7 +6,8 @@ namespace VehicleFramework.Tests.Simulation;
 
 /// <summary>
 /// Where a hull is held as it parks (<see cref="HullDynamics"/>' settle, <see cref="HullDynamics.Still"/>): at its draft on still water and
-/// level, whatever the sea or a shove left it doing, and never while it still moves.
+/// level, whatever the sea or a shove left it doing, and never while it still moves. Nothing stops a hull nothing drives
+/// (<see cref="HullDynamics.Idle"/>): shoved, it goes on, settled, and is not held, a captain aboard or not.
 /// </summary>
 public class HullParkTests(ITestOutputHelper output)
 {
@@ -24,25 +25,13 @@ public class HullParkTests(ITestOutputHelper output)
     static float Tilt(Vehicle v) => MathF.Acos(Math.Clamp(Vector3.Transform(Vector3.UnitY, v.Rotation).Y, -1, 1)) * 180 / MathF.PI;
 
     /// <summary>
-    /// Runs until <paramref name="v"/> is held, at most <paramref name="seconds"/>: the seconds it took, and how far off its draft and how tilted
-    /// it was held.
+    /// Calmed under it (its ramp down), a hull the waves left drifting comes to its draft and level while it drifts on (nothing stops its way:
+    /// it has nobody aboard), and is held only once it has stopped.
     /// </summary>
-    static (float At, float Off, float Tilt) HeldIn(SimWorld sim, Vehicle v, float seconds)
-    {
-        float dt = sim.World.TickSeconds;
-        for (float t = 0; t < seconds; t += dt)
-        {
-            sim.Run(1);
-            if (v.Held) return (t, Off(v), Tilt(v));
-        }
-
-        return (float.NaN, Off(v), Tilt(v));
-    }
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void AHullCalmedOnASeaIsHeldAtItsDraftAndLevel(bool ship)
+    public void AHullCalmedOnASeaSettlesAtItsDraftAndLevelAndIsHeldOnlyOnceStill(bool ship)
     {
         var waves = new HullRide.Waves((8, 700, 0.4f), (5, 400, 1.3f), (3, 200, -0.7f));
         using var sim = HullRide.Sea(ship ? Ship : TestVehicles.BoatDefinition, waves);
@@ -53,22 +42,36 @@ public class HullParkTests(ITestOutputHelper output)
             sim.RunSeconds(20 + 1.3f * i);
             Assert.False(v.Held);
             v.RampDown = true;
-            var (at, off, tilt) = HeldIn(sim, v, 30);
-            output.WriteLine($"held after {at:0.0} s, {off / 10:0.000} m off its draft, tilted {tilt:0.00} degrees");
-            Assert.False(float.IsNaN(at), "never held");
-            Assert.InRange(off, -0.3f, 0.3f);
-            Assert.InRange(tilt, 0, 0.3f);
+            float dt = sim.World.TickSeconds, going = v.GroundSpeed;
+            for (float t = 0; t < 30; t += dt)
+            {
+                sim.Run(1);
+                Assert.False(v.Held && going > 1, $"held going {going / 10:0.00} m/s");
+                going = v.GroundSpeed;
+            }
+
+            output.WriteLine($"{(v.Held ? "held" : "not held")}, going {v.GroundSpeed / 10:0.00} m/s, {Off(v) / 10:0.000} m off its draft, tilted {Tilt(v):0.00} degrees");
+            Assert.InRange(Off(v), -0.3f, 0.3f);
+            Assert.InRange(Tilt(v), 0, 0.3f);
             v.RampDown = false;
         }
     }
 
+    /// <summary>
+    /// Shoved on still water, a hull goes on (nothing brakes it, a captain aboard or not), settled at its draft and level and never held while
+    /// it moves.
+    /// </summary>
     [Theory]
-    [InlineData(0)]
-    [InlineData(90)]
-    public void AShovedHullIsHeldOnlyOnceStillAndAtItsDraft(float degrees)
+    [InlineData(0, false)]
+    [InlineData(90, false)]
+    [InlineData(0, true)]
+    [InlineData(90, true)]
+    public void AShovedHullIsHeldOnlyOnceStillAndAtItsDraft(float degrees, bool captain)
     {
         using var sim = HullRide.Sea(Ship);
-        var v = sim.Get(sim.Spawn(TestVehicles.Boat));
+        var id = sim.Spawn(TestVehicles.Boat);
+        if (captain) Assert.True(sim.Seat(id, sim.AddCharacter(0, 0)));
+        var v = sim.Get(id);
         sim.RunSeconds(10);
         Assert.True(v.Held);
         float a = degrees * MathF.PI / 180;
@@ -77,11 +80,19 @@ public class HullParkTests(ITestOutputHelper output)
         sim.Run(2);
         Assert.False(v.Held);
 
-        var (at, off, tilt) = HeldIn(sim, v, 60);
-        output.WriteLine($"held after {at:0.0} s, {off / 10:0.000} m off its draft, tilted {tilt:0.00} degrees, going {v.GroundSpeed:0.00}");
-        // Shoved ahead, its brake stops it at once and only its heave and pitch are left to settle.
-        Assert.InRange(at, 1, 60);
-        Assert.InRange(off, -0.3f, 0.3f);
-        Assert.InRange(tilt, 0, 0.3f);
+        float dt = sim.World.TickSeconds, going = v.GroundSpeed, at = float.NaN;
+        for (float t = 0; t < 60 && float.IsNaN(at); t += dt)
+        {
+            sim.Run(1);
+            Assert.False(v.Held && going > 1, $"held going {going / 10:0.00} m/s");
+            going = v.GroundSpeed;
+            if (v.Held) at = t;
+        }
+
+        output.WriteLine($"{(v.Held ? $"held after {at:0.0} s" : "not held")}, {Off(v) / 10:0.000} m off its draft, tilted {Tilt(v):0.00} degrees, going {v.GroundSpeed / 10:0.00} m/s");
+        Assert.False(v.Held);
+        Assert.True(v.GroundSpeed > 1, "it was stopped");
+        Assert.InRange(Off(v), -0.3f, 0.3f);
+        Assert.InRange(Tilt(v), 0, 0.3f);
     }
 }

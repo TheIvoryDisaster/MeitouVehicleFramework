@@ -268,6 +268,8 @@ internal static class VehicleDriver
 
         if (route.Forced != 0 ? Passed(v, route, goal) : !following && (Touches(v, goal) || Near(v, route, goal, dt)))
         {
+            // A hull's order ends once its helmsman has taken its way off there: nothing stops a hull nothing drives.
+            if (water && MathF.Abs(v.Speed) > (v.SeaShare > 0 ? ArrivedSea : ArrivedStill)) return Stop(v);
             route.Arrive();
             return DriveInput.Hold;
         }
@@ -465,6 +467,33 @@ internal static class VehicleDriver
         route.Aim = Flat(goal);
         return route.Helm == Helm.Strafe ? Strafe(v, goal, 1) : Astern(v, route, goal, far, dt);
     }
+
+    /// <summary>
+    /// A hull brought to a stop by its screws, turned against its way only as far as they come back to idle by the time it stops (they follow
+    /// at their response's rate: from <c>s</c> of full, the way they still take off is half <c>s</c> times what they push it at that share
+    /// over their response; held hard astern to the last, a ship's screw pushed it off again as it wound down, and a gentler loop let it
+    /// coast through its place), its slide stopped by its thrusters where it has them.
+    /// </summary>
+    internal static DriveInput Stop(Vehicle v)
+    {
+        var d = v.Definition;
+        float push = StopShare * HullDynamics.Stopping(d, v.Mass, v.Watts, MathF.Sign(v.Speed)) * HullDynamics.ResponseOf(d);
+        float against = push > 0 ? MathF.Min(1, MathF.Sqrt(2 * MathF.Abs(v.Speed) / push)) : 1;
+        float strafe = HullDynamics.StrafeSpeed(d, v.Mass);
+        float slide = Vector3.Transform(v.Velocity, Quaternion.Conjugate(v.Rotation)).X;
+        return new DriveInput(-MathF.Sign(v.Speed) * against, 0, 0, strafe > 0 ? Math.Clamp(-slide / strafe * SideGain, -1, 1) : 0);
+    }
+
+    /// <summary>
+    /// How slow a hull at its goal must be for its order to end (units a second): on still water what it is parked at, riding waves what they
+    /// move it at anyway.
+    /// </summary>
+    const float ArrivedStill = 1, ArrivedSea = 5;
+
+    /// <summary>
+    /// The share of its screws' push <see cref="Stop"/> counts on (the rest is its margin).
+    /// </summary>
+    const float StopShare = 0.8f;
 
     /// <summary>
     /// How much nearer a hull's manoeuvre must get to count as getting nearer (beams).

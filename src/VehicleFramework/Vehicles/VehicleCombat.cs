@@ -725,10 +725,10 @@ internal sealed class VehicleCombat(VehicleSystem vehicles)
     static bool Down(Vehicle v) => v.Walk is { } walk && (walk.Fallen || walk.Toppling || walk.Rise > 0);
 
     /// <summary>
-    /// Whether the AI may drive <paramref name="v"/>: a watched one (<see cref="Watched"/>) with somebody at its controls, operable, able to move
-    /// and fuelled.
+    /// Whether the AI may drive <paramref name="v"/>: a watched one (<see cref="Watched"/>) with somebody at its controls, operable, able to move,
+    /// fuelled and not at anchor (<see cref="VehicleAnchors.Holding"/>: its gunners fight meanwhile).
     /// </summary>
-    static bool Eligible(Vehicle v) => !v.Driver.IsNone && v.Definition.Operable && !v.Definition.Powerless && !v.Dry;
+    static bool Eligible(Vehicle v) => !v.Driver.IsNone && v.Definition.Operable && !v.Definition.Powerless && !v.Dry && !VehicleAnchors.Holding(v);
 
     /// <summary>
     /// Whose enemies are the vehicle's: its driver's, else the first rider's who acts.

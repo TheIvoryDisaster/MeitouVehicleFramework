@@ -49,7 +49,16 @@ internal sealed class VehicleCrashes(PopulationData? data, RngPurpose rolls)
     /// gait's own motion: <paramref name="walking"/>); an impact that ended counts. A walker's motion is forgotten when it starts or stops
     /// walking, which changes what its velocity is taken as.
     /// </summary>
-    public void Step(World world, VehicleSystem system, Vehicle v, Vector3 velocity, (bool Touched, int Vehicle) touch, bool walking = false)
+    public void Step(World world, VehicleSystem system, Vehicle v, Vector3 velocity, (bool Touched, int Vehicle) touch, bool walking = false) =>
+        Step(world, system, v, velocity, Vector3.Zero, v.Rotation, touch, walking);
+
+    /// <summary>
+    /// <see cref="Step(World, VehicleSystem, Vehicle, Vector3, ValueTuple{bool, int}, bool)"/> with the body's turn
+    /// <paramref name="spin"/> (radians a second) and its <paramref name="rotation"/>: each seat's jolt is its own point's, the turn's share in
+    /// it (a seat at the end of a body flipped about its other end is whipped round far harder than the body's centre moves).
+    /// </summary>
+    public void Step(World world, VehicleSystem system, Vehicle v, Vector3 velocity, Vector3 spin, Quaternion rotation, (bool Touched, int Vehicle) touch,
+        bool walking = false)
     {
         var state = v.Crash;
         if (state.Walking != walking)
@@ -65,19 +74,32 @@ internal sealed class VehicleCrashes(PopulationData? data, RngPurpose rolls)
             return;
         }
 
-        if (!state.Push(velocity)) return;
+        if (!state.Push(velocity, spin, rotation)) return;
 
-        float g = Jolt(v, velocity - state.Oldest, CrashState.Window * world.TickSeconds);
+        float window = CrashState.Window * world.TickSeconds;
+        float g = Jolt(v, velocity - state.Oldest, window);
         state.Last = g;
-        if (g >= v.Definition.Crashes.MinG)
+        var seats = v.Definition.Seats;
+        var seatG = state.SeatJolts(seats.Count);
+        float most = g;
+        for (int s = 0; s < seats.Count; s++)
+        {
+            var arm = seats[s].Position - v.Definition.CentreOfMass;
+            seatG[s] = Jolt(v, state.PointNow(arm) - state.PointOldest(arm), window);
+            most = MathF.Max(most, seatG[s]);
+        }
+
+        if (most >= v.Definition.Crashes.MinG)
         {
             var other = state.Other != 0 ? system.Find(new VehicleId(state.Other))?.Crash.Oldest ?? Vector3.Zero : Vector3.Zero;
+            bool fresh = !state.Rising;
             state.Rise(g, other);
+            for (int s = 0; s < seats.Count; s++) state.RiseSeat(s, seatG[s], seats[s].Position - v.Definition.CentreOfMass, fresh);
             return;
         }
 
-        if (state.Peak > 0) Impact(world, system, v, state, CrashState.Window * world.TickSeconds);
-        state.Peak = 0;
+        if (state.Rising) Impact(world, system, v, state, window);
+        state.End();
     }
 
     /// <summary>
@@ -105,9 +127,11 @@ internal sealed class VehicleCrashes(PopulationData? data, RngPurpose rolls)
         var before = state.Before;
         float closing = (before - state.OtherBefore).Length();
         float peak = MathF.Min(state.Peak, BounceCap * closing / (G * window));
-        if (peak < crash.MinG) return;
         // A hull settling onto waves that just came under it (a load, coming into view) is no crash unless it hit something.
         if (v.SeaSettle > 0 && !state.Contact) return;
+
+        Seated(world, v, state, window);
+        if (peak < crash.MinG) return;
 
         if (state.Contact)
         {
@@ -119,43 +143,58 @@ internal sealed class VehicleCrashes(PopulationData? data, RngPurpose rolls)
         }
 
         if (peak >= crash.RiderMinG) Jolt(world, v, (peak - crash.RiderMinG) / (crash.RiderFullG - crash.RiderMinG), before);
-        else if (crash.RiderMinG > crash.MinG) Shake(world, v, (peak - crash.MinG) / (crash.RiderMinG - crash.MinG), before);
+    }
+
+    /// <summary>
+    /// What the impact under way did to each seat's rider, by its own seat point's peak jolt and the velocity that point had before it (the
+    /// rider goes on at that when thrown), its velocity change at most <see cref="BounceCap"/> times the point's closing speed as the body's.
+    /// </summary>
+    void Seated(World world, Vehicle v, CrashState state, float window)
+    {
+        var crash = v.Definition.Crashes;
+        var table = world.Characters;
+        for (int s = 0; s < v.Riders.Length && s < v.Definition.Seats.Count; s++)
+        {
+            if (!table.TryResolveNext(v.Riders[s], out int slot) || table.Cold(slot) is not { } cold) continue;
+
+            var before = state.SeatBefore(s);
+            float peak = MathF.Min(state.SeatPeak(s), BounceCap * (before - state.OtherBefore).Length() / (G * window));
+            if (peak >= crash.RiderMinG) Jolt(world, v, s, slot, cold, (peak - crash.RiderMinG) / (crash.RiderFullG - crash.RiderMinG), before);
+            else if (peak >= crash.MinG && crash.RiderMinG > crash.MinG) Shake(world, v, s, slot, cold, (peak - crash.MinG) / (crash.RiderMinG - crash.MinG), before);
+        }
     }
 
     /// <summary>
     /// A jolt under the riders' least (<paramref name="share"/> 0 at the vehicle's least, 1 at theirs) hurts nobody, but may throw one who is
     /// down out of an open seat: nothing holds it and it does not hold on (a chance of <see cref="LimpChanceLeast"/>, rising to certain).
     /// </summary>
-    void Shake(World world, Vehicle v, float share, Vector3 before)
+    void Shake(World world, Vehicle v, int s, int slot, CharacterCold cold, float share, Vector3 before)
     {
-        var table = world.Characters;
-        for (int s = 0; s < v.Riders.Length; s++)
-        {
-            if (v.Definition.Seats[s].Secured || !table.TryResolveNext(v.Riders[s], out int slot)) continue;
-            if (table.Cold(slot) is not { Medical.Incapacitated: true } cold) continue;
+        if (v.Definition.Seats[s].Secured || cold.Medical is not { Incapacitated: true }) return;
 
-            if (Roll(world, v.Riders[s], 3) < LimpChanceLeast + (1 - LimpChanceLeast) * Math.Clamp(share, 0, 1)) ThrowOut(world, v, s, slot, cold, before, LeaveReason.Shake);
-        }
+        if (Roll(world, v.Riders[s], 3) < LimpChanceLeast + (1 - LimpChanceLeast) * Math.Clamp(share, 0, 1)) ThrowOut(world, v, s, slot, cold, before, LeaveReason.Shake);
     }
 
     /// <summary>
-    /// The jolt of <paramref name="share"/> (0 at the riders' least, 1 at the full, more past it) through those <paramref name="v"/> carries,
-    /// who moved at <paramref name="before"/> until it.
+    /// The jolt of <paramref name="share"/> (0 at the riders' least, 1 at the full, more past it) through the rider of seat <paramref name="s"/>,
+    /// whose seat moved at <paramref name="before"/> until it.
+    /// </summary>
+    void Jolt(World world, Vehicle v, int s, int slot, CharacterCold cold, float share, Vector3 before)
+    {
+        Injure(world, v, slot, cold, share);
+        bool open = !v.Definition.Seats[s].Secured, down = cold.Medical is { Incapacitated: true };
+        // One who is down is thrown from an open seat and stays in a held one (where a seat keeps one who is down at all).
+        if (down && (open || !VehicleRiders.KeepsDown(v, s)) || open && Roll(world, v.Riders[s], 3) < MathF.Min(1, share))
+            ThrowOut(world, v, s, slot, cold, before, LeaveReason.Jolt);
+    }
+
+    /// <summary>
+    /// The jolt of <paramref name="share"/> (0 at the riders' least, 1 at the full, more past it) through those standing on
+    /// <paramref name="v"/>'s deck, who moved at <paramref name="before"/> until it.
     /// </summary>
     void Jolt(World world, Vehicle v, float share, Vector3 before)
     {
         var table = world.Characters;
-        for (int s = 0; s < v.Riders.Length; s++)
-        {
-            if (!table.TryResolveNext(v.Riders[s], out int slot) || table.Cold(slot) is not { } cold) continue;
-
-            Injure(world, v, slot, cold, share);
-            bool open = !v.Definition.Seats[s].Secured, down = cold.Medical is { Incapacitated: true };
-            // One who is down is thrown from an open seat and stays in a held one (where a seat keeps one who is down at all).
-            if (down && (open || !VehicleRiders.KeepsDown(v, s)) || open && Roll(world, v.Riders[s], 3) < MathF.Min(1, share))
-                ThrowOut(world, v, s, slot, cold, before, LeaveReason.Jolt);
-        }
-
         foreach (var id in v.Aboard.ToArray())
         {
             if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { } cold) continue;
@@ -227,9 +266,10 @@ internal sealed class CrashState
     public const int Window = 3;
 
     /// <summary>
-    /// The last velocities, oldest first once full.
+    /// The last velocities, oldest first once full, and the body's turn and attitude at each.
     /// </summary>
-    readonly Vector3[] _ring = new Vector3[Window + 1];
+    readonly Vector3[] _ring = new Vector3[Window + 1], _spins = new Vector3[Window + 1];
+    readonly Quaternion[] _turns = new Quaternion[Window + 1];
     /// <summary>
     /// How many velocities the ring holds, and where the next goes.
     /// </summary>
@@ -257,8 +297,9 @@ internal sealed class CrashState
     /// <summary>
     /// Adds this tick's velocity; whether the window is full (a velocity <see cref="Window"/> ticks back to compare with).
     /// </summary>
-    public bool Push(Vector3 velocity)
+    public bool Push(Vector3 velocity, Vector3 spin, Quaternion rotation)
     {
+        (_spins[_next], _turns[_next]) = (spin, rotation);
         _ring[_next] = velocity;
         _next = (_next + 1) % _ring.Length;
         _count = Math.Min(_count + 1, _ring.Length);
@@ -301,10 +342,63 @@ internal sealed class CrashState
     /// </summary>
     public void Rise(float g, Vector3 other)
     {
-        if (Peak == 0) (Before, OtherBefore, Contact) = (Oldest, other, false);
+        if (!Rising) (Before, OtherBefore, Contact, Rising) = (Oldest, other, false, true);
         Peak = MathF.Max(Peak, g);
         Contact |= _sinceTouch <= Window;
     }
+
+    /// <summary>
+    /// Whether an impact is under way (the body's or a seat point's jolt past the least).
+    /// </summary>
+    public bool Rising { get; private set; }
+
+    /// <summary>
+    /// The impact under way is over.
+    /// </summary>
+    public void End() => (Peak, Rising) = (0, false);
+
+    /// <summary>
+    /// The velocity now of the point at <paramref name="arm"/> from the body's centre of mass (body space).
+    /// </summary>
+    public Vector3 PointNow(Vector3 arm)
+    {
+        int now = (_next + Window) % _ring.Length;
+        return _ring[now] + Vector3.Cross(_spins[now], Vector3.Transform(arm, _turns[now]));
+    }
+
+    /// <summary>
+    /// The velocity <see cref="Window"/> ticks ago of the point at <paramref name="arm"/> from the body's centre of mass (body space).
+    /// </summary>
+    public Vector3 PointOldest(Vector3 arm) => _ring[_next] + Vector3.Cross(_spins[_next], Vector3.Transform(arm, _turns[_next]));
+
+    float[] _seatG = [], _seatPeak = [];
+    Vector3[] _seatBefore = [];
+
+    /// <summary>
+    /// The scratch for this tick's jolt at each of <paramref name="count"/> seats.
+    /// </summary>
+    public float[] SeatJolts(int count)
+    {
+        if (_seatG.Length != count) (_seatG, _seatPeak, _seatBefore) = (new float[count], new float[count], new Vector3[count]);
+        return _seatG;
+    }
+
+    /// <summary>
+    /// Seat <paramref name="s"/>'s jolt <paramref name="g"/> during the impact under way (its point at <paramref name="arm"/>), which
+    /// <paramref name="fresh"/> began this tick: its peak kept, and the velocity its point had before it.
+    /// </summary>
+    public void RiseSeat(int s, float g, Vector3 arm, bool fresh)
+    {
+        if (fresh) (_seatPeak[s], _seatBefore[s]) = (0, PointOldest(arm));
+        _seatPeak[s] = MathF.Max(_seatPeak[s], g);
+    }
+
+    /// <summary>
+    /// Seat <paramref name="s"/>'s peak jolt in the impact under way, and the velocity its point had before it.
+    /// </summary>
+    public float SeatPeak(int s) => s < _seatPeak.Length ? _seatPeak[s] : 0;
+
+    public Vector3 SeatBefore(int s) => s < _seatBefore.Length ? _seatBefore[s] : Before;
 
     /// <summary>
     /// Whether the velocities it holds are a standing walker's, without its gait's own motion.
@@ -314,5 +408,5 @@ internal sealed class CrashState
     /// <summary>
     /// Forgets the motion (the body was held, carried or put somewhere): nothing to compare with, no impact under way.
     /// </summary>
-    public void Clear() => (_count, _next, Peak, Last, Contact, Other, _sinceTouch) = (0, 0, 0, 0, false, 0, int.MaxValue);
+    public void Clear() => (_count, _next, Peak, Last, Contact, Other, _sinceTouch, Rising) = (0, 0, 0, 0, false, 0, int.MaxValue, false);
 }

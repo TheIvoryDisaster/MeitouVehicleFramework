@@ -110,6 +110,18 @@ public sealed record VehicleSnapshot(VehicleId Id, VehicleDefinition Definition,
     /// </summary>
     public IReadOnlyList<RampView> Ramps { get; init; } = [];
     /// <summary>
+    /// A hull's anchors, in the order of its <see cref="AnchorGear.Places"/> (none without <see cref="WaterHull.Anchors"/>), and whether it lies
+    /// at anchor (every one down: it may lower a ramp, <see cref="VehicleAnchors"/>).
+    /// </summary>
+    public IReadOnlyList<AnchorView> Anchors { get; init; } = [];
+    public bool Anchored { get; init; }
+    /// <summary>
+    /// Why the next anchor order (<see cref="VehicleAnchors.Weighs"/>) would be refused now (<see cref="VehicleAnchors.NextRefusal"/>), and
+    /// why its ramps can't be lowered now (<see cref="VehicleRamps.LowerRefusal"/>, only while one is up); null: they would not be.
+    /// </summary>
+    public string? AnchorRefusal { get; init; }
+    public string? RampRefusal { get; init; }
+    /// <summary>
     /// Whether its deck is open: any of its ramps is fully down and staying down.
     /// </summary>
     public bool DeckOpen
@@ -452,6 +464,50 @@ public readonly record struct RampView(float Lowered, bool Down, float Fit)
 }
 
 /// <summary>
+/// Where one of a hull's anchors is (<see cref="VehicleAnchors"/>).
+/// </summary>
+public enum AnchorPhase : byte
+{
+    /// <summary>
+    /// In its place on the hull (<see cref="AnchorPlace.Stowed"/>).
+    /// </summary>
+    Stowed,
+    /// <summary>
+    /// Still in its place, about to be let go (each anchor waits its own while after the order).
+    /// </summary>
+    Waiting,
+    /// <summary>
+    /// Falling to the bed.
+    /// </summary>
+    Falling,
+    /// <summary>
+    /// On the bed, dug in: its chain holds the hull.
+    /// </summary>
+    Down,
+    /// <summary>
+    /// Being hauled up to its place: hanging under the hawse on the line still out, then running into its place.
+    /// </summary>
+    Hauling,
+    /// <summary>
+    /// Still on the bed while its line is hauled in: the line, shortening, holds the hull and draws it over the anchor until it breaks out
+    /// (and is <see cref="Hauling"/>).
+    /// </summary>
+    Heaving,
+}
+
+/// <summary>
+/// One of a hull's anchors as the display draws it (<see cref="AnchorGear"/>), all in the world (units): its phase; where its shackle is
+/// (<see cref="AnchorGear.Mesh"/>'s origin) and its turn (in or running out of its place: its place's on the hull; out of it: hanging, its shank
+/// down, turned about the up as the hull was when it was let go; down: lying on the bed with its shank pointing away from the hull and down into
+/// the bed, its crown half its size under it); where the chain leaves the hull (<see cref="AnchorPlace.Hawse"/>); the chain paid out (0 in or
+/// running out of its place, where none is drawn; falling the straight way from the hawse to the shackle; hauled the line still out; down from the hawse to the
+/// anchor and on to the leash's reach, which hangs slack between them while the hull lies within its reach); how taut the chain is (0 slack to
+/// 1 holding the hull at its reach; 1 while it is hauled); and how far it is out of its place (<see cref="AnchorPlace.Stowed"/>: 0 stowed, 1 its
+/// shackle at the hawse and beyond).
+/// </summary>
+public readonly record struct AnchorView(AnchorPhase Phase, Vector3 Position, Quaternion Rotation, Vector3 Hawse, float Chain, float Tension, float Out);
+
+/// <summary>
 /// One of a vehicle's tanks as the display reads it: its fuel slot's index (negative: the chassis' own), whether it is a transport tank, the
 /// litres it holds when full and now, and its switches.
 /// </summary>
@@ -523,13 +579,13 @@ internal readonly record struct SavedVehicle(string Definition, Vector3 Position
     /// </summary>
     public float[]? Screws { get; init; }
     /// <summary>
-    /// Where a hull holds its place (<see cref="Vehicle.Anchor"/>; null: none).
+    /// A hull's anchors (<see cref="VehicleAnchors.Saved"/>; null: it has none, or a save from before them).
     /// </summary>
-    public Vector2? Anchor { get; init; }
+    public float[][]? Anchors { get; init; }
     /// <summary>
-    /// For how long a hull let go under way has run on (<see cref="Vehicle.Adrift"/>; null: not so).
+    /// The ticks each open seat's rider has been under the water (<see cref="Vehicle.Covered"/>; null: none).
     /// </summary>
-    public float? Adrift { get; init; }
+    public int[]? Covered { get; init; }
     /// <summary>
     /// The litres in the chassis' own regular and transport tanks (null: full, and empty). A fuel slot's tank keeps its litres in its item.
     /// </summary>

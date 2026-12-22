@@ -8,10 +8,10 @@ using VehicleFramework.Vehicles;
 namespace VehicleFramework.Tests.Simulation;
 
 /// <summary>
-/// Riders put out of a hull into water deeper than they stand in: thrown in, a swimmer goes in at the surface beside the hull, awake; on its
-/// feet a rider who gets out stands at the surface, not on the bed.
+/// Riders put out of a hull into water deeper than they stand in: thrown in, swimmer or not, as onto land (a knocked-out ragdoll going on as
+/// its seat moved); on its feet a rider who gets out stands at the surface, not on the bed.
 /// </summary>
-public class OverboardTests
+public class OverboardTests(ITestOutputHelper output)
 {
     /// <summary>
     /// The lake's bed: 5 m under the water, deeper than anyone stands in.
@@ -62,28 +62,33 @@ public class OverboardTests
         return (sim, boat, rider);
     }
 
+    /// <summary>
+    /// The boat turned over (<paramref name="axis"/>: on its side or end over end) going ahead at 5 m/s over deep water: its open seat's rider,
+    /// a swimmer or not, is thrown as onto land, knocked out, its ragdoll going on at its seat's motion with the capsize's push.
+    /// </summary>
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void ACapsizeThrowsASwimmerIntoTheSeaAtTheSurfaceAwakeAndAnyoneElseAsOnLand(bool swims)
+    [InlineData(true, 0)]
+    [InlineData(false, 0)]
+    [InlineData(true, 1)]
+    public void ACapsizeUnderWayThrowsAnyRiderAsARagdollGoingOnAsItsSeatMoved(bool swims, int axis)
     {
         var (sim, boat, rider) = Afloat(swims);
         using var _ = sim;
         var v = sim.Get(boat);
-        sim.Send(tick => new PlaceVehicle(boat, v.Position, v.Rotation * Quaternion.CreateFromAxisAngle(Vector3.UnitZ, 150 * MathF.PI / 180))
-        {
-            Tick = tick,
-        });
-        sim.Run(3);
+        var over = Quaternion.CreateFromAxisAngle(axis == 0 ? Vector3.UnitZ : Vector3.UnitX, 150 * MathF.PI / 180);
+        var ahead = v.Forward with { Y = 0 };
+        sim.Send(tick => new PlaceVehicle(boat, v.Position, v.Rotation * over) { Velocity = Vector3.Normalize(ahead) * 50, Tick = tick });
+        for (int t = 0; t < 10 && v.Riders[Seat] == rider; t++) sim.Run(1);
 
-        Assert.True(v.Riders[Seat].IsNone);
-        Assert.Null(Cold(sim, rider).Riding);
-        Assert.Equal(!swims, Cold(sim, rider).Medical!.Incapacitated);
-        if (!swims) return;
-
-        var at = Hot(sim, rider).Position;
-        Assert.Equal(WorldWater.Height, at.Y, 0.01f);
-        Assert.True(Vector2.Distance(new(at.X, at.Z), new(v.Position.X, v.Position.Z)) > v.Definition.Size.X / 2, "it went in inside the hull");
+        var cold = Cold(sim, rider);
+        Assert.True(v.Riders[Seat].IsNone, "not thrown");
+        Assert.Null(cold.Riding);
+        Assert.True(cold.Medical!.Incapacitated, "not knocked out");
+        var launch = Assert.IsType<Vector3>(cold.Launch);
+        output.WriteLine($"launched at {launch / 10} m/s from a hull put going 5 m/s");
+        var along = Vector2.Dot(new(launch.X, launch.Z), Vector2.Normalize(new(ahead.X, ahead.Z)));
+        Assert.True(along > 30, $"launched at {launch}: it lost the hull's way");
+        Assert.True(Hot(sim, rider).Position.Y > WorldWater.Height - 30, "put on the bed");
     }
 
     [Fact]

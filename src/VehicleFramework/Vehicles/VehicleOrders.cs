@@ -140,7 +140,17 @@ internal sealed class VehicleOrders(VehicleSystem vehicles)
         var driven = new List<CharacterId>();
         var moved = new List<Vehicle>();
         foreach (var id in who) Answer(world, command, id, who, driven, moved);
-        if (command is MoveOrder move && moved.Count > 0) VehicleConvoys.Send(world, vehicles, moved, move.Target, ++vehicles.LastConvoy);
+        if (command is MoveOrder move && moved.Count > 0)
+        {
+            // One of them at anchor keeps them all where they are (decided by the user): their drivers stay, the order goes nowhere.
+            if (moved.Find(VehicleAnchors.Holding) is { } anchored)
+                world.Post(Texts.Tr("{1} lies at anchor: weigh the anchor first.", anchored.Definition.Text(anchored.Definition.Name)));
+            else
+            {
+                foreach (var v in moved) vehicles.Combat.Ordered(world, v);
+                VehicleConvoys.Send(world, vehicles, moved, move.Target, ++vehicles.LastConvoy);
+            }
+        }
         if (driven.Count == 0) return command;
 
         changed = true;
@@ -244,7 +254,6 @@ internal sealed class VehicleOrders(VehicleSystem vehicles)
         else if (drives && command is MoveOrder)
         {
             if (!moved.Contains(v)) moved.Add(v);   // several of a team told at once
-            vehicles.Combat.Ordered(world, v);
         }
         else if (drives && command is StopCommand)
         {

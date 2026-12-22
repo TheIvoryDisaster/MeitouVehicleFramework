@@ -103,6 +103,10 @@ internal sealed class Vehicle(VehicleId id, VehicleDefinition definition, BodyHa
     /// </summary>
     public bool[] Sheltering { get; private set; } = new bool[definition.Seats.Count];
     /// <summary>
+    /// The ticks each open seat's rider has been under the water (<see cref="VehicleRiders.Covered"/>; 0: not), saved and hashed.
+    /// </summary>
+    public int[] Covered { get; private set; } = new int[definition.Seats.Count];
+    /// <summary>
     /// Its own item storage, one inventory a grid (<see cref="InventoryDefinition.Count"/>; none: its definition gives none). Its items are
     /// saved with it.
     /// </summary>
@@ -133,13 +137,15 @@ internal sealed class Vehicle(VehicleId id, VehicleDefinition definition, BodyHa
         var riders = Enumerable.Repeat(CharacterId.None, next.Seats.Count).ToArray();
         var seated = new long[next.Seats.Count];
         bool[] passive = new bool[next.Seats.Count], sheltering = new bool[next.Seats.Count];
+        var covered = new int[next.Seats.Count];
+        Array.Copy(Covered, covered, keep);
         Array.Copy(Riders, riders, keep);
         Array.Copy(SeatedAt, seated, keep);
         Array.Copy(Passive, passive, keep);
         Array.Copy(Sheltering, sheltering, keep);
         var kept = Definition.FuelSlots.ToList();
         Stations = VehicleWeapons.Refit(Stations, Definition, next, Unalerted);
-        (Definition, Riders, SeatedAt, Passive, Sheltering) = (next, riders, seated, passive, sheltering);
+        (Definition, Riders, SeatedAt, Passive, Sheltering, Covered) = (next, riders, seated, passive, sheltering, covered);
         OwnFuel = next.BuiltInTanks.Count > 0 ? 0 : MathF.Min(OwnFuel, FuelTanks.Own(next, FuelPool.Tanks));
         if (next.BuiltInTanks.Count != BuiltIn.Length)
         {
@@ -376,14 +382,9 @@ internal sealed class Vehicle(VehicleId id, VehicleDefinition definition, BodyHa
     /// </summary>
     internal DriveInput? Manual;
     /// <summary>
-    /// Where a hull that nothing drives holds its place (<see cref="HullDynamics.Moor"/>; null: under way, or not come to rest); saved and hashed.
+    /// Its anchors (<see cref="VehicleAnchors"/>; none without <see cref="WaterHull.Anchors"/>); saved and hashed.
     /// </summary>
-    internal Vector2? Anchor;
-    /// <summary>
-    /// For how long a hull let go under way has run on with nothing driving it, before it takes its place (<see cref="HullDynamics.Moor"/>;
-    /// seconds, 0: not so); saved and hashed.
-    /// </summary>
-    internal float Adrift;
+    internal AnchorState[] Anchors = VehicleAnchors.Make(definition);
     /// <summary>
     /// A fallen walker's legs in the physics scene (null: none now; made again from its <see cref="Walk"/>).
     /// </summary>

@@ -8,7 +8,7 @@ namespace VehicleFramework.Display;
 /// <summary>
 /// A vehicle's right-click rows and its selection panel. The rows, on the vehicle's menu and on a rider's (for its
 /// vehicle): one per seat ("Sit: " and its name; unavailable while the seat is taken or the vehicle broken or overturned; chosen with Shift
-/// held it gives the seat as a job, as the game's rows do; for one who carries somebody, "Put in: " for each free seat instead), its ramp's
+/// held it gives the seat as a job, as the game's rows do; for one who carries somebody, "Put in: " for each free seat instead), its anchors' and ramps'
 /// for its driver, its lights' for one with lights, a fire mode's for each weapon station with a weapon, Repair while it
 /// is damaged (with Shift held: the Engineer job), Refuel while it stands and its tanks or transport tank take fuel (with Shift held: the Refuelling job), Recover while it lies flipped, Exit vehicle for the selected characters in it, Inventory for one with its own storage and Vehicle
 /// info. The panel: its name, its speed over the ground, its engine's speed (one with an engine) and its status (Broken, else Normal), and its Condition bar.
@@ -105,6 +105,7 @@ sealed class VehicleMenus(ModContext mod, VehicleDisplay display, EngineRevs rev
         if (lead.Carrying.IsNone) Seats(verbs, vehicle, lead, tick, enqueue, shift);
         else PutIn(verbs, vehicle, lead.Id, shown?.Characters.FirstOrDefault(c => c.Id == lead.Carrying)?.Animal ?? false, tick, enqueue);
 
+        AnchorVerb(verbs, vehicle, selected, tick, enqueue);
         RampVerbs(verbs, vehicle, selected, tick, enqueue);
 
         // Its lights: off, or back to auto.
@@ -238,13 +239,25 @@ sealed class VehicleMenus(ModContext mod, VehicleDisplay display, EngineRevs rev
     }
 
     /// <summary>
+    /// Drop anchor / Weigh anchor: offered when a selected character drives a hull with anchors; Weigh while any anchor is let go (waiting,
+    /// falling or down: one falling is hauled back), else Drop (one being hauled up falls again). The ramp's rows are offered the same way.
+    /// </summary>
+    static void AnchorVerb(List<UiMenuVerb> verbs, VehicleSnapshot vehicle, IReadOnlyList<CharacterId> selected, long tick, Action<SimCommand> enqueue)
+    {
+        if (vehicle.Anchors.Count == 0 || !Drives(vehicle, selected)) return;
+
+        bool drop = !vehicle.Anchors.Any(a => VehicleAnchors.Released(a.Phase));
+        verbs.Add(Refusable(drop ? Texts.Tr("Drop anchor") : Texts.Tr("Weigh anchor"), vehicle.AnchorRefusal,
+            () => enqueue(new AnchorOrder(vehicle.Id, drop) { Tick = tick })));
+    }
+
+    /// <summary>
     /// Lower ramp / Raise ramp: offered when a selected character drives the vehicle and it has a ramp, one for each of its ramps (a named ramp's
-    /// as Lower: and Raise: its name); the simulation says when the rules refuse it.
+    /// as Lower: and Raise: its name); lowering is unavailable with the reason while the simulation would refuse it, raising is told by it.
     /// </summary>
     static void RampVerbs(List<UiMenuVerb> verbs, VehicleSnapshot vehicle, IReadOnlyList<CharacterId> selected, long tick, Action<SimCommand> enqueue)
     {
-        int driverSeat = vehicle.Definition.DriverSeat;
-        if (vehicle.Definition.Ramps.Count == 0 || driverSeat < 0 || !selected.Contains(vehicle.Riders[driverSeat])) return;
+        if (vehicle.Definition.Ramps.Count == 0 || !Drives(vehicle, selected)) return;
 
         for (int i = 0; i < vehicle.Definition.Ramps.Count; i++)
         {
@@ -256,7 +269,21 @@ sealed class VehicleMenus(ModContext mod, VehicleDisplay display, EngineRevs rev
             string label = name.Length == 0
                 ? lower ? Texts.Tr("Lower ramp") : Texts.Tr("Raise ramp")
                 : lower ? Texts.Tr("Lower: {1}", name) : Texts.Tr("Raise: {1}", name);
-            verbs.Add(new UiMenuVerb(label, Give));
+            verbs.Add(Refusable(label, lower ? vehicle.RampRefusal : null, Give));
         }
     }
+
+    /// <summary>
+    /// Whether one of <paramref name="selected"/> drives <paramref name="vehicle"/>.
+    /// </summary>
+    static bool Drives(VehicleSnapshot vehicle, IReadOnlyList<CharacterId> selected) =>
+        vehicle.Definition.DriverSeat is >= 0 and var seat && selected.Contains(vehicle.Riders[seat]);
+
+    /// <summary>
+    /// A row the simulation would refuse for <paramref name="refusal"/> (null: it would not) is unavailable, the reason after its caption; a
+    /// Shift click still gives it and the simulation tells the reason.
+    /// </summary>
+    static UiMenuVerb Refusable(string caption, string? refusal, Action give) => refusal is null
+        ? new UiMenuVerb(caption, give)
+        : new UiMenuVerb(Texts.Tr("{1} ({2})", caption, refusal.TrimEnd('.', '。')), give) { Unavailable = true };
 }

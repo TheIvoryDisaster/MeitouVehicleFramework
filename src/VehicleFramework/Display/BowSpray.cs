@@ -14,6 +14,11 @@ namespace VehicleFramework.Display;
 /// (torn clumps and streaks at one speed, falling at a quarter of gravity, hung over the bow as a cloud; thrown out from the hull, the
 /// white water stood off it). Its particles stay in the bow's frame (the systems' <c>keep_local</c>): thrown in the world, they fell
 /// behind a fast hull and the spray seemed to start half way along it. On tracked points renewed each frame.
+/// When a layer stops throwing (the bow out of the water, too slow, hidden by a wave, the hull no longer among the nearest) its effect is
+/// not ended but carried on with the bow for as long as its particles live (<see cref="Slot"/>): the engine moves a kept effect only while it
+/// emits, so an ended one left its particles hanging in the world where the bow had been, the hull running on through them. The engine
+/// cannot stop only the emission, so a carried layer is kept at a size too small to see (<see cref="Quiet"/>): what it still emits is
+/// invisible and what it threw lives out as it was (but that it stops growing: the size scales the growth too).
 /// </summary>
 sealed class BowSpray(ModContext mod)
 {
@@ -45,51 +50,137 @@ sealed class BowSpray(ModContext mod)
     /// up by its speed).
     /// </summary>
     const float Height = 8, Lift = 0.6f, SheetSpeed = 25, MinSheet = 0.6f, MaxSheet = 1.8f;
+    /// <summary>
+    /// How long a layer that stopped throwing is carried on with the bow (seconds): past its systems' longest particle life (1 s), so nothing
+    /// it threw is left when it ends. The size it is carried at, too small for what it still emits to be seen.
+    /// </summary>
+    internal const float Coast = 1.25f, Quiet = 1e-3f;
     static readonly int[] Sides = [-1, 1];
 
-    readonly List<(VehicleSnapshot Vehicle, Vector3 Position, Quaternion Rotation, float Froude, float Distance)> _offered = [];
     /// <summary>
-    /// The layers each hull keeps on each side of its bow.
+    /// A layer's effect this frame: kept up throwing, carried on quietly with the bow, or ended.
     /// </summary>
-    readonly HashSet<(VehicleId Vehicle, int Side, int Layer)> _kept = [];
-    readonly HashSet<(VehicleId, int, int)> _wanted = [];
+    internal enum Act { Throw, Carry, End }
+
+    /// <summary>
+    /// One layer on one side of a hull's bow. It plays on one of two tracked points (generations): a kept effect whose tint changes is
+    /// restarted by the engine, which would leave the particles it threw behind, so a new tint starts on the other point while the old one is
+    /// carried on in its own tint until its particles are gone.
+    /// </summary>
+    internal sealed class Slot
+    {
+        /// <summary>
+        /// Each generation's tint and how long it is still carried (infinite while it throws); null: none plays there.
+        /// </summary>
+        readonly (Vector3 Tint, float Left)?[] _plays = new (Vector3, float)?[2];
+        int _current;
+
+        /// <summary>
+        /// Whether nothing plays on either point.
+        /// </summary>
+        internal bool Idle => _plays[0] is null && _plays[1] is null;
+
+        /// <summary>
+        /// The frame's step, <paramref name="seconds"/> of game time after the last: what each generation does, into <paramref name="acts"/>
+        /// (cleared first) with the tint it plays in.
+        /// </summary>
+        internal void Step(bool throws, Vector3 tint, float seconds, List<(int Generation, Act Act, Vector3 Tint)> acts)
+        {
+            acts.Clear();
+            if (throws && _plays[_current] is { } playing && playing.Tint != tint)
+            {
+                _plays[_current] = playing with { Left = MathF.Min(playing.Left, Coast + seconds) };
+                _current ^= 1;
+                // Two changes of tint within a carry: the oldest goes.
+                if (_plays[_current] is { } oldest) acts.Add((_current, Act.End, oldest.Tint));
+                _plays[_current] = null;
+            }
+
+            for (int g = 0; g < 2; g++)
+            {
+                if (g == _current && throws)
+                {
+                    _plays[g] = (tint, float.PositiveInfinity);
+                    acts.Add((g, Act.Throw, tint));
+                    continue;
+                }
+                if (_plays[g] is not { } play) continue;
+
+                float left = float.IsPositiveInfinity(play.Left) ? Coast : play.Left - seconds;
+                if (left > 0)
+                {
+                    _plays[g] = play with { Left = left };
+                    acts.Add((g, Act.Carry, play.Tint));
+                }
+                else
+                {
+                    _plays[g] = null;
+                    acts.Add((g, Act.End, play.Tint));
+                }
+            }
+        }
+
+        /// <summary>
+        /// Ends whatever plays (the hull is gone).
+        /// </summary>
+        internal void End(List<(int Generation, Act Act, Vector3 Tint)> acts)
+        {
+            acts.Clear();
+            for (int g = 0; g < 2; g++)
+                if (_plays[g] is { } play) acts.Add((g, Act.End, play.Tint));
+            _plays[0] = _plays[1] = null;
+        }
+    }
+
+    readonly List<(VehicleSnapshot Vehicle, Vector3 Position, Quaternion Rotation, float Froude, float Distance, bool Wants)> _offered = [];
+    readonly Dictionary<(VehicleId Vehicle, int Side, int Layer), Slot> _slots = [];
+    readonly HashSet<VehicleId> _seen = [];
+    readonly List<(int Generation, Act Act, Vector3 Tint)> _acts = [];
     readonly Func<Vector3, float> _surface = mod.WaterSurface;
     Vector3 _eye;
 
+    /// <summary>
+    /// Offers a hull with its screw <paramref name="wet"/> in the water (0: not afloat). Every hull is offered, so that spray it threw is
+    /// carried on with it after it stops.
+    /// </summary>
     internal void Offer(VehicleSnapshot v, Vector3 position, Quaternion rotation, Vector3 camera, float wet)
     {
-        if (v.Speed <= 0 || v.Ramps.Any(r => r.Lowered > 0) || wet <= 0) return;
-
         float froude = v.Speed / MathF.Sqrt(VehiclePhysics.Gravity * MathF.Max(v.Definition.Size.Z, 1));
         float d2 = Vector3.DistanceSquared(position, camera);
         _eye = camera;
-        if (froude > From && d2 <= Reach * Reach) _offered.Add((v, position, rotation, froude, d2));
+        bool wants = v.Speed > 0 && wet > 0 && !v.Ramps.Any(r => r.Lowered > 0) && froude > From && d2 <= Reach * Reach;
+        if (wants || _slots.Count > 0) _offered.Add((v, position, rotation, froude, d2, wants));
     }
 
     /// <summary>
-    /// After the frame's offers: the nearest hulls' spray kept, the others' stopped.
+    /// After the frame's offers, <paramref name="seconds"/> of game time after the last: the nearest hulls' spray kept, the rest carried on
+    /// until it is gone, a gone hull's ended.
     /// </summary>
-    internal void Show()
+    internal void Show(float seconds)
     {
-        _wanted.Clear();
-        if (_offered.Count > 0 && Systems.All(mod.HasEffect))
+        _seen.Clear();
+        _offered.Sort((a, b) => (b.Wants, a.Distance).CompareTo((a.Wants, b.Distance)));
+        bool loaded = Systems.All(mod.HasEffect);
+        for (int i = 0; i < _offered.Count; i++)
         {
-            _offered.Sort((a, b) => a.Distance.CompareTo(b.Distance));
-            for (int i = 0; i < _offered.Count && i < MaxHulls; i++) Throws(_offered[i].Vehicle, _offered[i].Position, _offered[i].Rotation, _offered[i].Froude);
+            var (v, position, rotation, froude, _, wants) = _offered[i];
+            Spray(v, position, rotation, froude, loaded && wants && i < MaxHulls, seconds);
+            _seen.Add(v.Id);
         }
-
         _offered.Clear();
-        if (_kept.Count == _wanted.Count) return;
 
-        foreach (var key in _kept.Where(k => !_wanted.Contains(k)).ToArray())
+        foreach (var key in _slots.Keys.Where(k => !_seen.Contains(k.Vehicle)).ToArray())
         {
-            mod.StopEffect(Systems[key.Layer], Anchor(key.Vehicle, key.Side, key.Layer, default, default));
-            _kept.Remove(key);
+            _slots[key].End(_acts);
+            Play(key, default, default, 1, _acts);
+            _slots.Remove(key);
         }
     }
 
-    void Throws(VehicleSnapshot v, Vector3 position, Quaternion rotation, float froude)
+    void Spray(VehicleSnapshot v, Vector3 position, Quaternion rotation, float froude, bool throws, float seconds)
     {
+        if (!throws && !_slots.Keys.Any(k => k.Vehicle == v.Id)) return;
+
         var d = v.Definition;
         float churn = Math.Clamp(v.Speed / DrawnSpeed, MinSize, MaxSize);
         float sheet = Math.Clamp(Lift * v.Speed / SheetSpeed, MinSheet, MaxSheet);
@@ -100,13 +191,36 @@ sealed class BowSpray(ModContext mod)
             var aft = HullOutline.FromStem(d, side, (StemAft + Run) * d.Size.X).At - at;
             var point = position + Vector3.Transform(new Vector3(at.X, 0, at.Y), rotation);
             point.Y = mod.WaterSurface(point);
-            // A wave between the camera and the bow hides it: nothing new is thrown there (what flies lives out).
-            if (WaterSight.Hidden(_surface, _eye, point, Height * churn)) continue;
+            // A wave between the camera and the bow hides it: nothing new is thrown there (what flies is carried on).
+            bool seen = throws && !WaterSight.Hidden(_surface, _eye, point, Height * churn);
 
             var along = Flat(new Vector3(aft.X, 0, aft.Y), rotation);
             var away = Flat(new Vector3(outward.X, 0, outward.Y), rotation);
-            Keep((v.Id, side, Churn), Anchor(v.Id, side, Churn, point, Turn(along + away * Out)).Sized(churn), tint);
-            if (froude >= SheetFrom) Keep((v.Id, side, Sheet), Anchor(v.Id, side, Sheet, point, Turn(along + away * SheetOut)).Sized(sheet), tint);
+            Step((v.Id, side, Churn), seen, point, Turn(along + away * Out), churn, tint, seconds);
+            Step((v.Id, side, Sheet), seen && froude >= SheetFrom, point, Turn(along + away * SheetOut), sheet, tint, seconds);
+        }
+    }
+
+    void Step((VehicleId Vehicle, int Side, int Layer) key, bool throws, Vector3 point, Quaternion turn, float size, Vector3 tint, float seconds)
+    {
+        if (!_slots.TryGetValue(key, out var slot))
+        {
+            if (!throws) return;
+            _slots[key] = slot = new Slot();
+        }
+
+        slot.Step(throws, tint, seconds, _acts);
+        Play(key, point, turn, size, _acts);
+        if (slot.Idle) _slots.Remove(key);
+    }
+
+    void Play((VehicleId Vehicle, int Side, int Layer) key, Vector3 point, Quaternion turn, float size, List<(int Generation, Act Act, Vector3 Tint)> acts)
+    {
+        foreach (var (generation, act, tint) in acts)
+        {
+            var anchor = Anchor(key.Vehicle, key.Side, key.Layer, generation, point, turn);
+            if (act == Act.End) mod.StopEffect(Systems[key.Layer], anchor);
+            else mod.KeepEffect(Systems[key.Layer], anchor.Sized(act == Act.Throw ? size : Quiet).LitTranslucent().AtFullResolution(), Renewal, tint);
         }
     }
 
@@ -121,15 +235,6 @@ sealed class BowSpray(ModContext mod)
     /// </summary>
     static Quaternion Turn(Vector3 way) => Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.Atan2(way.X, way.Z));
 
-    /// <summary>
-    /// Keeps a layer on a hull's side in <paramref name="tint"/> (<see cref="HullSurf.Tint"/>).
-    /// </summary>
-    void Keep((VehicleId Vehicle, int Side, int Layer) key, EffectAnchor anchor, Vector3 tint)
-    {
-        if (mod.KeepEffect(Systems[key.Layer], anchor.LitTranslucent().AtFullResolution(), Renewal, tint)) _kept.Add(key);
-        _wanted.Add(key);
-    }
-
-    static EffectAnchor Anchor(VehicleId id, int side, int layer, Vector3 at, Quaternion turn) =>
-        EffectAnchor.Tracked(string.Create(CultureInfo.InvariantCulture, $"bow spray {side} {layer} {id.Value}"), at, turn);
+    static EffectAnchor Anchor(VehicleId id, int side, int layer, int generation, Vector3 at, Quaternion turn) =>
+        EffectAnchor.Tracked(string.Create(CultureInfo.InvariantCulture, $"bow spray {side} {layer} {generation} {id.Value}"), at, turn);
 }

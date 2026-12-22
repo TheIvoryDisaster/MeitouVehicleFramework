@@ -38,6 +38,10 @@ public sealed class DeckPlace(VehicleId vehicle, Vector3 local, float yaw) : Car
     /// Whether it lies in a bed the vehicle carries: <see cref="Local"/> is where the bed has it, and it takes no step of its own.
     /// </summary>
     public bool Abed { get; set; }
+    /// <summary>
+    /// The ticks it has stood under the water (<see cref="VehicleRiders.Covered"/>). Not saved, as a passenger's place is not.
+    /// </summary>
+    public int[] Covered { get; } = [0];
 }
 
 /// <summary>
@@ -255,7 +259,7 @@ internal static class VehicleDecks
     /// After the step (serial): past the tilt limit everyone aboard is thrown; else each passenger takes its walk's step on the deck and is put
     /// where that is now. <paramref name="motion"/> is the body's motion (its point's speed throws), <paramref name="dt"/> the tick.
     /// </summary>
-    public static void Carry(World world, Vehicle v, BepuPhysics.BodyVelocity motion, Vector3 pivot, float dt)
+    public static void Carry(World world, Vehicle v, BepuPhysics.BodyVelocity motion, Vector3 pivot, float dt, HullSea.Water water = default)
     {
         if (v.Aboard.Count == 0 || v.Definition.Deck is not { } deck) return;
 
@@ -277,11 +281,21 @@ internal static class VehicleDecks
                 else Lie(world, v, slot, place);
             }
             else if (!Free(cold)) Leave(world, v, k);
-            else if (tipped) Throw(world, v, slot, cold, place, motion, pivot, deck);
+            else if (tipped || Swamped(world, v, place, water)) Throw(world, v, slot, cold, place, motion, pivot, deck);
             else Step(world, v, slot, cold, place, deck, floor, dt);
         }
 
         if (!tipped) Apart(world, v, deck, floor);
+    }
+
+    /// <summary>
+    /// Whether the water has covered the one standing at <paramref name="place"/> (<see cref="VehicleRiders.Covered"/>): it is thrown as by a
+    /// tilt, as a ragdoll moving with the deck there.
+    /// </summary>
+    static bool Swamped(World world, Vehicle v, DeckPlace place, HullSea.Water water)
+    {
+        var at = v.Position + Vector3.Transform(place.Local, v.Rotation);
+        return VehicleRiders.Covered(world, place.Covered, 0, at, water.At(at.X, at.Z).Height, VehicleRiders.StandingCover);
     }
 
     /// <summary>
