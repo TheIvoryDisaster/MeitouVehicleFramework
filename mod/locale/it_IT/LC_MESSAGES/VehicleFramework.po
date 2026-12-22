@@ -186,6 +186,117 @@ msgstr "Vola e resta in volo"
 msgid "Fly and land"
 msgstr "Vola e atterra"
 
+msgid "Vehicle toolbar"
+msgstr "Barra del veicolo"
+
+msgid "Vertical"
+msgstr "Verticale"
+
+msgid "Horizontal"
+msgstr "Orizzontale"
+
+msgid "Compact"
+msgstr "Compatto"
+
+msgid "Frameless"
+msgstr "Senza cornice"
+
+msgid "The vehicles stand one under the other instead of side by side."
+msgstr "I veicoli sono mostrati uno sotto l'altro invece che affiancati."
+
+msgid "One line a vehicle: its driver's name and percentages in place of the bars."
+msgstr "Una riga per veicolo: il nome del conducente e percentuali al posto delle barre."
+
+msgid "No plate behind it, and clicks beside its icons reach the world."
+msgstr "Nessuno sfondo, e i clic accanto alle sue icone raggiungono il mondo."
+
+msgid "The icons stand one under the other instead of side by side."
+msgstr "Le icone sono mostrate una sotto l'altra invece che affiancate."
+
+msgid "Speed limit for move orders: none, the vehicle's full speed."
+msgstr "Limite di velocità per gli ordini di movimento: nessuno, piena velocità del veicolo."
+
+msgid "Speed limit for move orders: {1}% of the vehicle's full speed."
+msgstr "Limite di velocità per gli ordini di movimento: {1}% della piena velocità del veicolo."
+
+msgid "Flying height: {1,num} m above the ground."
+msgstr "Altezza di volo: {1,num} m dal suolo."
+
+msgid "Flight mode: it lands where it is sent."
+msgstr "Modalità di volo: atterra dove viene mandato."
+
+msgid "Flight mode: it hovers where it is sent."
+msgstr "Modalità di volo: resta in volo dove viene mandato."
+
+msgid "Combat AI: auto. When attacked, the vehicle fights or keeps out of the way, by its own choice."
+msgstr "IA di combattimento: automatica. Se attaccato, il veicolo combatte o si tiene alla larga, a sua scelta."
+
+msgid "Combat AI: evade. When attacked, the vehicle only keeps out of the way. Gunners still fire."
+msgstr "IA di combattimento: evita. Se attaccato, il veicolo si tiene solo alla larga. Gli artiglieri continuano a sparare."
+
+msgid "Combat AI: off. When attacked, the vehicle doesn't move by itself. Gunners still fire."
+msgstr "IA di combattimento: disattivata. Se attaccato, il veicolo non si muove da solo. Gli artiglieri continuano a sparare."
+
+msgid "Anchor: up."
+msgstr "Ancora: su."
+
+msgid "Anchor: moving."
+msgstr "Ancora: in movimento."
+
+msgid "Anchor: down."
+msgstr "Ancora: giù."
+
+msgid "Anchors: only some are down."
+msgstr "Ancore: solo alcune sono giù."
+
+msgid "Ramp: up."
+msgstr "Rampa: su."
+
+msgid "Ramp: moving."
+msgstr "Rampa: in movimento."
+
+msgid "Ramp: down."
+msgstr "Rampa: giù."
+
+msgid "Ramps: only some are down."
+msgstr "Rampe: solo alcune sono giù."
+
+msgid "Lights: auto. They are on at night while somebody drives."
+msgstr "Luci: automatiche. Sono accese di notte mentre qualcuno guida."
+
+msgid "Lights: off."
+msgstr "Luci: spente."
+
+msgid "Lower all ramps"
+msgstr "Abbassa tutte le rampe"
+
+msgid "Raise all ramps"
+msgstr "Alza tutte le rampe"
+
+msgid "Stop: end the move order."
+msgstr "Ferma: termina l'ordine di movimento."
+
+msgid "Click: next. Right click: previous."
+msgstr "Clic: successivo. Clic destro: precedente."
+
+msgid "Click: {1}"
+msgstr "Clic: {1}"
+
+msgid "The vehicles differ: this is the first one's. A click sets them all."
+msgstr "I veicoli differiscono: questo è lo stato del primo. Un clic li imposta tutti."
+
+msgid "Set flying height: {1,num} m"
+msgstr "Altezza di volo: {1,num} m"
+
+msgid "Set combat AI: auto"
+msgstr "IA di combattimento: automatica"
+
+msgid "Set combat AI: evade"
+msgstr "IA di combattimento: evita"
+
+msgid "Set combat AI: off"
+msgstr "IA di combattimento: disattivata"
+
 msgid "Altitude:"
 msgstr "Altitudine:"
 
@@ -635,3 +746,9 @@ msgstr "Apri"
 
 msgid "Fire at will"
 msgstr "Fuoco a volontà"
+
+msgid "Vehicle status"
+msgstr "Stato dei veicoli"
+
+msgid "{1}%"
+msgstr "{1}%"

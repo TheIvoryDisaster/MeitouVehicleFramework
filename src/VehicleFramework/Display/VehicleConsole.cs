@@ -26,21 +26,21 @@ static class VehicleConsole
     const float TipLift = 10, UnitsPerMetre = 10;
 
     const string Usage = "vehicle board <vehicle> [seat] | vehicle put <vehicle> <seat> | vehicle job <vehicle> <seat> | vehicle engineer | vehicle leave | vehicle ramp <vehicle> up|down [ramp id|all] | vehicle anchor <vehicle> drop|weigh | vehicle repair <vehicle> | vehicle refuel <vehicle> | vehicle refuelling | vehicle tap <vehicle> <slot> use|gives|takes on|off | vehicle fuel <vehicle> <litres> [slot] | vehicle stow <vehicle> <item record> [count] | vehicle "
-        + "damage <vehicle> <amount> | vehicle break <vehicle> | vehicle slots <vehicle> | vehicle install <vehicle> <slot> <component> [ground] | vehicle remove <vehicle> <slot> | vehicle lights <vehicle> auto|off | vehicle mode <vehicle> land|hover | vehicle weapons <vehicle> | vehicle fire <vehicle> <station>[:<weapon>] armed|at-will on|off | vehicle recover <vehicle> | vehicle tip <vehicle> [degrees] | vehicle "
+        + "damage <vehicle> <amount> | vehicle break <vehicle> | vehicle slots <vehicle> | vehicle install <vehicle> <slot> <component> [ground] | vehicle remove <vehicle> <slot> | vehicle lights <vehicle> auto|off | vehicle mode <vehicle> land|hover | vehicle speed <vehicle> max|half|quarter | vehicle height <vehicle> <metres> | vehicle stance <vehicle> auto|evade|off | vehicle stop <vehicle> | vehicle settings <vehicle> | vehicle speeds vehicles|characters | vehicle weapons <vehicle> | vehicle fire <vehicle> <station>[:<weapon>] armed|at-will on|off | vehicle recover <vehicle> | vehicle tip <vehicle> [degrees] | vehicle "
         + "launch <vehicle> <degrees> <m/s> [seconds] [--yaw <degrees>] | vehicle shove <vehicle> <m/s> [degrees] | vehicle combat <vehicle> auto|off|ground_assault|ground_range|ground_avoid|mech_assault|mech_range|mech_avoid|air_assault|air_range|air_avoid | vehicle wheels <vehicle> | vehicle ground <vehicle> [cells] | vehicle far <vehicle> [cells] | vehicle sea <vehicle> [cells] | vehicle info <vehicle>";
 
     internal static void Register(ModContext mod, VehicleWindow info)
     {
         mod.AddConsoleCommand("vehicles", "vehicles", "every vehicle: id, definition, position, speed, held, goal and the path points ahead, its "
             + "wheels on the ground of all and how many spin, its riders (~: one who does nothing from its seat, an animal or one who is down), how many stand on its closed deck, its ramp (down or up, how far lowered, its stretch; with several, each by its id: up, down or lowering, and how far), a hull's anchors (each stowed, waiting, falling, down or hauling, with the chain paid out in metres and how taut it is), "
-            + "health (0..1, broken, down, flipped), its up, its mass and load (kg), its components by slot (and whether it is inoperable), its fuel (litres in the tanks its engine uses and its burn now in litres an hour, dry: none left there), each tank's litres of what it holds and its switches (tanks: by slot, chassis and chassis-cargo the chassis' own; u its engine uses it, g it gives fuel, t it takes fuel, - none), its inventory's items and size, its ammo store's items, rounds and size and the tick its horn last sounded (read-only)", List);
+            + "the player's settings that are not as they come (limit half or quarter, height in metres, stance evade or off), health (0..1, broken, down, flipped), its up, its mass and load (kg), its components by slot (and whether it is inoperable), its fuel (litres in the tanks its engine uses and its burn now in litres an hour, dry: none left there), each tank's litres of what it holds and its switches (tanks: by slot, chassis and chassis-cargo the chassis' own; u its engine uses it, g it gives fuel, t it takes fuel, - none), its inventory's items and size, its ammo store's items, rounds and size and the tick its horn last sounded (read-only)", List);
         mod.AddConsoleCommand("vehicle", Usage, "board: the selected characters walk to vehicle <vehicle> (its number in vehicles) and get in, the "
             + "first to seat [seat] (from 0) when given, as a right click on it does; put: the first selected character that carries somebody puts it in "
             + "that seat, as its menu row does; job: the first selected character holds that seat as a job, as the seat picked with Shift held does; engineer: "
             + "the selected characters take the Engineer job, as Repair chosen with Shift does; leave: the selected characters get out; ramp: the ramp goes "
             + "down or up, as its driver's menu row does (the first one; [ramp id] that one, all every one); anchor: a hull's anchors are let go or weighed, as its driver's menu row does; repair: the selected characters repair it, as its Repair row does; refuel: the selected characters refuel its tanks and then its transport tank, as its Refuel row does; refuelling: the selected characters take the Refuelling job, as Refuel chosen with Shift does; tap: switches the tank in that slot being used (its engine burns it; a regular tank's only), giving fuel (workers may take its fuel for other tanks) or taking fuel (workers refuel it) on or off, as its tick buttons on the window's Fuel tab do; fuel (a test): the tank in that slot holds that many litres (no more than it takes), without a slot its regular tanks in their order, the chassis' own first; stow (a test): that many items of that record go into its ammo store when they are ammunition and it has one, else into its storage, as put there by hand; damage (a test): it "
-            + "takes that damage; break (a test): it takes the damage that breaks it; slots (read-only): its slots with their kind, size and component, and what it lacks to work; install: the component of that id goes from the first selected character's inventory (with ground: the nearest such item lying on the ground) into that slot; remove: the slot's component goes to the first selected character's inventory, or beside the vehicle; lights: its lights on auto or off, as its menu row does; mode: what an air vehicle does where it is sent, as its menu row does; weapons (read-only): a line per weapon station: its id, operator (op), worked, unpowered, target, the target it was ordered onto, whether a weapon bears, its carriage's angles (radians), and for each weapon in turn the shots it has fired, its switches (armed, at-will), its status and the shots for it in the ammo store and on an operator who loads it (- none needed or carried), then its ammo store (items, rounds, size); fire: a switch of that station's weapon (its number in the station from 0; without one all of them): armed (off: out of use) or at-will (off: only at the target it is ordered onto), as its tick boxes on the window's Weapons tab do; recover: a flipped one back on its "
-            + "wheels; tip (a test): rolled about its length (180: upside down) a metre up; launch (a test): pitched and thrown ahead; shove (a test): a blow that changes its speed by that much, ahead or [degrees] to the right of its heading; combat (a test): its combat AI on its own choice (auto), never (off) or always in that mode while it fights; wheels "
+            + "takes that damage; break (a test): it takes the damage that breaks it; slots (read-only): its slots with their kind, size and component, and what it lacks to work; install: the component of that id goes from the first selected character's inventory (with ground: the nearest such item lying on the ground) into that slot; remove: the slot's component goes to the first selected character's inventory, or beside the vehicle; lights: its lights on auto or off, as its menu row does; mode: what an air vehicle does where it is sent, as its menu row does; speed: the share of what it makes that its move orders take it at (max all, half, quarter); height: the height over the ground an air vehicle flies at (10 to 50 m); stance: what its combat AI does: its own choice (auto), always keep out of the way (evade) or never drive (off); stop: ends its move order, as a stop to its driver does; settings (read-only): its speed limit, height, stance, flight mode, whether a move order is under way, how full its ammo store is (0..1, - no weapon needs one) and whose speeds the vehicles go by; speeds: every vehicle goes by its own limit (vehicles) or by its driver's walk, run or group setting (characters); weapons (read-only): a line per weapon station: its id, operator (op), worked, unpowered, target, the target it was ordered onto, whether a weapon bears, its carriage's angles (radians), and for each weapon in turn the shots it has fired, its switches (armed, at-will), its status and the shots for it in the ammo store and on an operator who loads it (- none needed or carried), then its ammo store (items, rounds, size); fire: a switch of that station's weapon (its number in the station from 0; without one all of them): armed (off: out of use) or at-will (off: only at the target it is ordered onto), as its tick boxes on the window's Weapons tab do; recover: a flipped one back on its "
+            + "wheels; tip (a test): rolled about its length (180: upside down) a metre up; launch (a test): pitched and thrown ahead; shove (a test): a blow that changes its speed by that much, ahead or [degrees] to the right of its heading; combat (a test): its combat AI by its stance (auto), never (off) or always in that mode while it fights, whatever its stance; wheels "
             + "(read-only): its speed, slope, driver's input and each wheel's tyre forces; info: opens its window, as its menu row does", c => Order(c, info));
     }
 
@@ -58,7 +58,7 @@ static class VehicleConsole
         string riders = string.Join(' ', v.Riders.Select((r, s) => r.IsNone ? "-" : $"c:{r.Slot}.{r.Generation}{(s < v.Passive.Length && v.Passive[s] ? "~" : "")}"));
         int grounded = v.Wheels.Count(w => w.Grounded);
         int spinning = v.Wheels.Count(w => w.Spinning);
-        string ramp = Ramps(v) + Anchors(v);
+        string ramp = Ramps(v) + Anchors(v) + Set(v);
         string health = string.Create(CultureInfo.InvariantCulture, $" health {v.Health:0.00}{(v.Destroyed ? " destroyed" : v.Broken ? " broken" : "")}{(v.Down ? " down" : "")}{(v.Recoverable ? " recoverable" : "")}");
         if (v.Stranded) health += " stranded";
         if (v.Definition.EngineSound is not null) health += " engine " + (!v.EngineOn ? "off" : v.EngineAge < VehicleEngines.StartFor(v.Definition) ? "starting" : "on");
@@ -83,6 +83,32 @@ static class VehicleConsole
             + $"speed {v.Speed:0.0} held {v.Held} goal {goal} path {v.PathLeft} wheels {grounded}/{v.Wheels.Length} spinning {spinning} riders {riders} "
             + $"aboard {v.Aboard.Length}{ramp}{health}");
     }
+
+    /// <summary>
+    /// The player's settings of it that are not as they come, " limit half height 10 stance evade" (metres; empty: none).
+    /// </summary>
+    static string Set(VehicleSnapshot v) => (v.SpeedLimit == SpeedLimit.Max ? "" : " limit " + Word(v.SpeedLimit))
+        + (v.Flight is { } flight && flight.CruiseHeight != v.Definition.Flight?.CruiseHeight ? " height " + Metres(flight.CruiseHeight) : "")
+        + (v.CombatStance == CombatStance.Auto ? "" : " stance " + Word(v.CombatStance));
+
+    /// <summary>
+    /// <c>settings</c>: every setting of the player's as it is, "speed max height 30 mode land stance auto ordered 0 ammo 0.50 speeds vehicles"
+    /// (height and mode an air vehicle's only; ammo -: no weapon fitted needs any).
+    /// </summary>
+    static string Settings(ConsoleCommandContext c, VehicleSnapshot v) => $"speed {Word(v.SpeedLimit)}"
+        + (v.Flight is { } flight ? $" height {Metres(flight.CruiseHeight)} mode {Word(flight.Mode)}" : "")
+        + $" stance {Word(v.CombatStance)} ordered {(v.Ordered ? 1 : 0)} ammo {v.AmmoFill?.ToString("0.00", CultureInfo.InvariantCulture) ?? "-"}"
+        + $" speeds {(c.Snapshot.VehicleCharacterSpeeds ? "characters" : "vehicles")}";
+
+    static string Metres(float units) => (units / UnitsPerMetre).ToString("0.#", CultureInfo.InvariantCulture);
+
+    static string Word<T>(T value) where T : struct, Enum => value.ToString().ToLowerInvariant();
+
+    /// <summary>
+    /// The value of <typeparamref name="T"/> a word names (<see cref="Word"/>; null: none).
+    /// </summary>
+    static T? Named<T>(string word) where T : struct, Enum =>
+        Enum.GetValues<T>().Where(value => Word(value) == word).Select(value => (T?)value).FirstOrDefault();
 
     /// <summary>
     /// A tank in the listing: its slot (chassis, chassis-cargo: the chassis' own), its litres of what it holds and its switches (u used, g gives,
@@ -115,6 +141,7 @@ static class VehicleConsole
         if (sub == "wheels" && a.Count == 2) return Find(c, a) is { } shown ? Wheels(shown) : throw new ArgumentException("no such vehicle");
         if (sub == "slots" && a.Count == 2) return Find(c, a) is { } fitted ? Slots(fitted) : throw new ArgumentException("no such vehicle");
         if (sub == "weapons" && a.Count == 2) return Find(c, a) is { } armed ? Weapons(armed) : throw new ArgumentException("no such vehicle");
+        if (sub == "settings" && a.Count == 2) return Settings(c, Find(c, a) ?? throw new ArgumentException("no such vehicle"));
         if (sub == "fire" && a.Count == 5 && a[3] is "armed" or "at-will" && a[4] is "on" or "off")
             return Fire(c, Find(c, a) ?? throw new ArgumentException("no such vehicle"), a[2], a[3] == "armed" ? WeaponSwitch.Armed : WeaponSwitch.AtWill, a[4] == "on");
 
@@ -149,6 +176,15 @@ static class VehicleConsole
                 (new VehicleLightsOrder(v, a[2] == "off") { Tick = c.Tick }, "lights " + a[2] + " issued"),
             "mode" when a.Count == 3 && Id(a, 1) is { } v && a[2] is "land" or "hover" =>
                 (new FlightModeOrder(v, a[2] == "hover" ? FlightMode.Hover : FlightMode.Land) { Tick = c.Tick }, "mode " + a[2] + " issued"),
+            "speed" when a.Count == 3 && Id(a, 1) is { } v && Named<SpeedLimit>(a[2]) is { } limit =>
+                (new SetSpeedLimit(v, limit) { Tick = c.Tick }, "speed " + a[2] + " issued"),
+            "height" when a.Count == 3 && Id(a, 1) is { } v && Num(a[2]) is { } metres =>
+                (new SetFlightHeight(v, metres) { Tick = c.Tick }, "height " + a[2] + " issued"),
+            "stance" when a.Count == 3 && Id(a, 1) is { } v && Named<CombatStance>(a[2]) is { } stance =>
+                (new SetCombatStance(v, stance) { Tick = c.Tick }, "stance " + a[2] + " issued"),
+            "stop" when a.Count == 2 && Id(a, 1) is { } v => (new StopVehicle(v) { Tick = c.Tick }, "stop issued"),
+            "speeds" when a.Count == 2 && a[1] is "vehicles" or "characters" =>
+                (new SetSpeedControl(a[1] == "characters") { Tick = c.Tick }, "speeds " + a[1] + " issued"),
             "install" when a.Count == 4 && Id(a, 1) is { } v && c.Selected.Count > 0 =>
                 (new InstallComponent(v, a[2]) { Character = c.Selected[0], Item = a[3], Tick = c.Tick }, "install issued"),
             "install" when a.Count == 5 && a[4] == "ground" && Find(c, a) is { } v && Lying(c, v, a[3]) is { } lying =>

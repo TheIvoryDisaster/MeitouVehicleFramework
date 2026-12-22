@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <path id="dial" fill="none" d="M10.5 28A21.5 21.5 0 0 1 53.5 28"/>
+    <g id="needle">
+      <path fill="none" d="M32 28L32 16.5"/>
+      <circle cx="32" cy="28" r="2"/>
+    </g>
+    <g id="figure">
+      <path fill="none" transform="translate(18.5 37.5)" d="M10 0h-9v8c12-3 12 12 4 12c-3 0-5-1-5-3"/>
+      <path fill="none" transform="translate(35.5 37.5)" d="M0 5a5 5 0 0 1 10 0v10a5 5 0 0 1-10 0z"/>
+    </g>
+  </defs>
+  <use href="#dial" fill="#000" stroke="#000" stroke-width="11"/>
+  <use href="#needle" fill="#000" stroke="#000" stroke-width="11"/>
+  <use href="#figure" fill="#000" stroke="#000" stroke-width="11"/>
+  <use href="#dial" fill="#fff" stroke="#fff" stroke-width="5"/>
+  <use href="#needle" fill="#fff" stroke="#fff" stroke-width="5"/>
+  <use href="#figure" fill="#fff" stroke="#fff" stroke-width="5"/>
+</svg>

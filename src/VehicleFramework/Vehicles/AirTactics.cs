@@ -483,7 +483,7 @@ internal static class AirAvoid
         var v = c.Vehicle;
         bool fresh = c.State.HoldUntil == long.MinValue;
         if (fresh) c.State.HoldUntil = c.World.Tick;
-        float height = MathF.Max(Height, v.Definition.Flight!.CruiseHeight);
+        float height = MathF.Max(Height, v.CruiseHeight);
         float radius = MathF.Max(Radius, AirTactics.LeastRadius(v));
         var centre = AirTactics.Follow(c, Rear(c), radius, fresh);
         float top = v.Definition.TopSpeed;

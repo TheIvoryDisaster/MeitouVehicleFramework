@@ -91,8 +91,8 @@ internal static class VehicleRiders
         if (cold.Riding is not { } seat || world.SystemOf<VehicleSystem>()?.Find(seat.Vehicle) is not { } v) return true;
         if (seat.Seat >= v.Definition.Seats.Count || v.Definition.Seats[seat.Seat] is not { Walks: false } place) return true;
         if (v.Steers(seat.Seat) && Driven(v)) return false;
-        // Under the combat AI a held seat's rider stays in, as in one under way.
-        if (!place.Secured || !VehicleExits.Moving(v) && !VehicleCombat.Holds(v)) return true;
+        // Under the combat AI, or told to keep out of fights, a held seat's rider stays in, as in one under way.
+        if (!place.Secured || !VehicleExits.Moving(v) && !VehicleCombat.Holds(v) && !VehicleCombat.Kept(v)) return true;
 
         return v.Mans(seat.Seat) || cold.Fighter?.Crossbow is not null && Player.Orders.RangedMode(cold);
     }

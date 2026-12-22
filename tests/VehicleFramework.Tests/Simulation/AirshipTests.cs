@@ -158,7 +158,7 @@ public class AirshipTests
     [Fact]
     public void AnAirshipUnderWaySentBackTurnsItsPropellerAsternAtOnce()
     {
-        var (sim, ship, _) = UnderWay(25);
+        var (sim, ship, _) = UnderWay(35);
         using var _1 = sim;
         var d = ship.Definition;
         var gas = d.Flight!.Gas!;

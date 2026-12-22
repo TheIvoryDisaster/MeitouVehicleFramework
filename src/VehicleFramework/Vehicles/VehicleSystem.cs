@@ -125,6 +125,12 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     public int NoticeRead { get; private set; }
 
     /// <summary>
+    /// Whether the vehicles go by their drivers' speed modes, not by limits of their own (<see cref="SetSpeedControl"/>). Saved and hashed while it
+    /// is so: it decides how every order is driven, and a world loaded where no interface sets it must go on as the one it was saved from.
+    /// </summary>
+    public bool CharacterSpeeds { get; private set; }
+
+    /// <summary>
     /// The system over the registered <paramref name="definitions"/>; <paramref name="environment"/> and <paramref name="ground"/> are the host's
     /// (null: the world's walkable ground, <see cref="PlainGround"/>); it tells <paramref name="listeners"/> (null: none) what happens.
     /// <paramref name="components"/> are the registered components (null: none), besides the definitions' stock ones;
@@ -629,6 +635,13 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
                 Combat.Ordered(world, flown, mode.Mode);
                 SetMode(flight, mode.Mode);
             }
+            else if (command is SetSpeedLimit limit && Find(limit.Vehicle) is { Destroyed: false } limited && Enum.IsDefined(limit.Limit))
+                limited.SpeedLimit = limit.Limit;
+            else if (command is SetFlightHeight height && Find(height.Vehicle) is { Flight: not null, Destroyed: false } raised)
+                FlightHeights.Set(raised, height.Metres, Wedges.Of(raised)?.Wedge);
+            else if (command is SetCombatStance stance && Find(stance.Vehicle) is { Destroyed: false } told && Enum.IsDefined(stance.Stance))
+                Combat.Set(world, told, stance.Stance);
+            else if (command is SetSpeedControl control) CharacterSpeeds = control.Characters;
             else if (command is FlightSteerOrder steer && Find(steer.Vehicle) is { Flight: { } steerFlight, Destroyed: false } steered)
                 SteerFlight(world, steered, steerFlight, steer);
             else if (command is DamageVehicle hit && Find(hit.Vehicle) is { } hurt && hit.Damage > 0) Hurt(world, hurt, hit.Damage, DamageCause.Command);
@@ -845,8 +858,9 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
 
         foreach (var lost in VehicleConvoys.Check(_vehicles, Wedges))
             if (Halt(world, lost, "can't go on")) world.Post(HaltText(world, lost));
-        Columns.Step(world, _vehicles, _paths.Map, _paths.TerrainAt, world.TickSeconds);
-        VehicleConvoys.Step(world, _vehicles, Columns, Wedges);
+        SpeedLimits.Step(_vehicles, CharacterSpeeds);
+        Columns.Step(world, _vehicles, _paths.Map, _paths.TerrainAt, world.TickSeconds, CharacterSpeeds);
+        VehicleConvoys.Step(world, _vehicles, Columns, Wedges, CharacterSpeeds);
         foreach (var (lost, text) in Wedges.Step(_vehicles, world.TickSeconds, v => Who(world, v)))
         {
             world.Post(text);
@@ -1425,8 +1439,9 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     /// <see cref="VehicleRiders.LimpTilt"/> (<see cref="Roll"/>); every other rider of a vehicle
     /// that broke or lies overturned (<see cref="VehicleRiders.Usable"/>) stays seated while it still slides or tumbles and gets out once it is
     /// slower than <see cref="VehicleExits.ExitSpeed"/>. One in a fight gets out once it may (<see cref="VehicleExits.MayLeave"/>: the vehicle slow
-    /// and the rider past its boarding grace), but one who works a weapon station (<see cref="Vehicle.Mans"/>) fights from it; so does one the chooser started on another job
-    /// of its list. One who may not fight where it sits (<see cref="VehicleRiders.MayFight"/>: a busy driver, one shut in without a crossbow
+    /// and the rider past its boarding grace), but one who works a weapon station (<see cref="Vehicle.Mans"/>) fights from it, and one whose
+    /// vehicle is told to keep out of fights (<see cref="VehicleCombat.Kept"/>) stays. One the chooser started on another job
+    /// of its list gets out so too. One who may not fight where it sits (<see cref="VehicleRiders.MayFight"/>: a busy driver, one shut in without a crossbow
     /// while the vehicle is under way) stops fighting. One not the player's who comes to in its seat gets out once it may.
     /// </summary>
     void CheckRiders(World world, Vehicle v)
@@ -1460,7 +1475,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             // One whose list has a job to do elsewhere (not its seat's) gets out for it as for a fight, once it may.
             bool called = seated && !down && cold!.Running is { Source: Ai.TaskSource.Job, Implicit: false } job && job.Row != VehicleSeatJobs.Type;
             // Nobody gets out to fight or for a job while the driver is after an order, the combat AI's included (MayLeave).
-            bool leaves = seated && !down && (called || cold!.InCombat && !gunner) && VehicleExits.MayLeave(world, v, s, ordered: false);
+            bool leaves = seated && !down && (called || cold!.InCombat && !gunner && !VehicleCombat.Kept(v)) && VehicleExits.MayLeave(world, v, s, ordered: false);
             bool stays = !wrecked && seated && !leaves;
             if (stays) continue;
 
@@ -1911,11 +1926,12 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     /// a snapshot without it is a world just made or loaded that tells nothing yet (the notice read in its save, for one).
     /// </summary>
     public object? Publish(World world) =>
-        _vehicles.Count == 0 && _cheats.Count == 0 && NoticeRead == 0 && Shells.Count == 0 && Shells.Bursts().Length == 0
+        _vehicles.Count == 0 && _cheats.Count == 0 && NoticeRead == 0 && !CharacterSpeeds && Shells.Count == 0 && Shells.Bursts().Length == 0
             ? VehicleViews.None
             : new VehicleViews(Views())
             {
-                Cheats = new HashSet<VehicleCheat>(_cheats), NoticeRead = NoticeRead, Shells = Shells.Views(), Bursts = Shells.Bursts(),
+                Cheats = new HashSet<VehicleCheat>(_cheats), NoticeRead = NoticeRead, CharacterSpeeds = CharacterSpeeds, Shells = Shells.Views(),
+                Bursts = Shells.Bursts(),
             };
 
     VehicleSnapshot[] Views()
@@ -2011,6 +2027,9 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             PathLeft = Math.Max(0, v.Route.Path.Count - v.Route.Next),
             Column = Columns.Describe(v),
             SpeedCap = v.SpeedCap,
+            SpeedLimit = v.SpeedLimit,
+            CombatStance = v.CombatStance,
+            Ordered = VehicleOrders.Ordered(v),
             Watts = v.Watts,
             FarAhead = v.Route.PlanFor is not null && v.Route.Path.Count > v.Route.Next ? [.. v.Route.Path.Skip(v.Route.Next)] : [],
             PathAhead = v.Route.Path.Count > v.Route.Next ? [.. v.Route.Path.Skip(v.Route.Next)] : [],
@@ -2052,6 +2071,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             Items = v.Inventories.Sum(i => i.Items.Count),
             AmmoItems = v.AmmoStore?.Items.Count ?? 0,
             AmmoRounds = VehicleAmmo.Rounds(v.AmmoStore),
+            AmmoFill = VehicleAmmo.Fill(v),
             Stores = VehicleStores.Of(v, Fuels, _components),
             Load = v.Load,
             Fuel = v.Fuel,
@@ -2079,7 +2099,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             BlastPoint = v.BlastPoint,
             BlastFloor = v.BlastFloor,
             Blown = v.Blown,
-            Flight = v.Flight is { } f ? new FlightView(f.Mode, f.Phase, f.Rotor, f.Lift, f.Above) { Thrust = f.Thrust, Turn = f.Turn } : null,
+            Flight = v.Flight is { } f ? new FlightView(f.Mode, f.Phase, f.Rotor, f.Lift, f.Above) { CruiseHeight = v.CruiseHeight, Thrust = f.Thrust, Turn = f.Turn } : null,
         };
     }
 
@@ -2119,7 +2139,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     public void Write(Stream stream)
     {
         var (shells, next) = Shells.Saved();
-        VehicleSave.Write(stream, Saved(), NoticeRead, FuelCharged, shells, next);
+        VehicleSave.Write(stream, Saved(), NoticeRead, FuelCharged, shells, next, CharacterSpeeds);
     }
 
     /// <summary>
@@ -2131,6 +2151,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         var save = VehicleSave.Read(stream);
         NoticeRead = save.NoticeRead;
         FuelCharged = save.FuelCharges;
+        CharacterSpeeds = save.CharacterSpeeds;
         Shells.Restore(save.Shells, save.NextShell);
         foreach (var (saved, items) in save.Vehicles)
         {
@@ -2169,6 +2190,9 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
                     : null,
                 FlightMode = v.Flight?.Mode ?? FlightMode.Land,
                 Flying = v.Flight is { Flown: true },
+                SpeedLimit = v.SpeedLimit,
+                CombatStance = v.CombatStance,
+                CruiseHeight = HeightSet(v) ? v.CruiseHeight : null,
                 SeatJobs = v.JobsWaiting ?? (_world is { } w ? SeatJobs.Holders(w, v) : null),
                 Wheels = [.. v.Wheels.Select(wheel => wheel.Compression)],
                 Motion = Motion(v),
@@ -2192,6 +2216,11 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             };
         }
     }
+
+    /// <summary>
+    /// Whether <paramref name="v"/>'s height is another than its definition's (<see cref="Vehicle.CruiseHeight"/>).
+    /// </summary>
+    static bool HeightSet(Vehicle v) => v.Definition.Flight is { } flight && v.CruiseHeight != flight.CruiseHeight;
 
     /// <summary>
     /// The fuel slots' ids and built-in tanks' keys (<see cref="FuelTanks.BuiltInKey"/>) of <paramref name="v"/>'s tanks with the switch
@@ -2296,6 +2325,8 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         v.Destroyed = saved.Damage >= d.Health;
         if (v.Destroyed) (v.Inventories, v.AmmoStore) = ([], null);
         v.LightsOff = saved.LightsOff;
+        (v.SpeedLimit, v.CombatStance) = (saved.SpeedLimit, saved.CombatStance);
+        if (d.Flight is not null && saved.CruiseHeight is { } height && float.IsFinite(height) && height > 0) v.CruiseHeight = height;
         // Absent: the chassis' own regular tank full, its transport tank empty.
         // Built-in tanks: their own litres, else (another layout's, or an older save's single figure) their sum spread over them by size.
         bool builtInSaved = saved.BuiltIn is { } savedBuiltIn && savedBuiltIn.All(float.IsFinite);
@@ -2443,6 +2474,13 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
                 hasher.Add(v.Definition.Installed.TryGetValue(slot.Id, out var component) ? Rng.StableHash(component.Id) : 0);
             hasher.Add(v.Broken);
             hasher.Add(v.Destroyed);
+            // Only once the player set one: the hash of a vehicle left as it came stays as it was.
+            if (v.SpeedLimit != SpeedLimit.Max || v.CombatStance != CombatStance.Auto || HeightSet(v))
+            {
+                hasher.Add((int)v.SpeedLimit);
+                hasher.Add((int)v.CombatStance);
+                hasher.Add(v.CruiseHeight);
+            }
             // Only while somebody is under the water: a world without it keeps its hash.
             if (v.Covered.Any(ticks => ticks != 0))
                 foreach (int ticks in v.Covered) hasher.Add(ticks);
@@ -2542,6 +2580,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         Shells.Hash(ref hasher);
         foreach (var cheat in _cheats.Order()) hasher.Add((int)cheat);
         hasher.Add(NoticeRead);
+        if (CharacterSpeeds) hasher.Add(true);
     }
 
     public void Dispose()

@@ -294,6 +294,37 @@ public sealed record SetWeaponSwitch(VehicleId Vehicle, string Station, int Weap
 public sealed record FlightModeOrder(VehicleId Vehicle, FlightMode Mode) : SimCommand, IPausedCommand;
 
 /// <summary>
+/// Sets how fast a vehicle is taken by the player's move orders (<see cref="Vehicle.SpeedLimit"/>; not under direct control, nor by the combat
+/// AI). Vehicles sent together go by the slowest of them, its limit counted. Taken while paused too.
+/// </summary>
+public sealed record SetSpeedLimit(VehicleId Vehicle, SpeedLimit Limit) : SimCommand, IPausedCommand;
+
+/// <summary>
+/// Sets the height an air vehicle flies at over the ground (<see cref="Vehicle.CruiseHeight"/>), <paramref name="Metres"/> kept within
+/// <see cref="FlightHeights.Steps"/>; one in the air goes to it at once. Taken while paused too.
+/// </summary>
+public sealed record SetFlightHeight(VehicleId Vehicle, float Metres) : SimCommand, IPausedCommand;
+
+/// <summary>
+/// Sets what the combat AI may do with a vehicle (<see cref="Vehicle.CombatStance"/>), in the middle of a fight too. Taken while paused too.
+/// </summary>
+public sealed record SetCombatStance(VehicleId Vehicle, CombatStance Stance) : SimCommand, IPausedCommand;
+
+/// <summary>
+/// Sets whose speed settings the world's vehicles go by: their own limits (<see cref="SetSpeedLimit"/>), those one order sent going together
+/// (false, the default), or their drivers' speed modes, only the ones in group speed going together (true: for an interface with no way to set
+/// the vehicles' own). Taken while paused too.
+/// </summary>
+public sealed record SetSpeedControl(bool Characters) : SimCommand, IPausedCommand;
+
+/// <summary>
+/// Ends a vehicle's move order as a stop to its driver does (nothing without one under way, <see cref="VehicleSnapshot.Ordered"/>); an air
+/// vehicle then does where it stops what its mode says (<see cref="FlightModeOrder"/>). Not taken while paused: it would come before a move
+/// order given ahead of it.
+/// </summary>
+public sealed record StopVehicle(VehicleId Vehicle) : SimCommand;
+
+/// <summary>
 /// Direct 3D steering for an air vehicle (a mod's keyboard or stick flight): horizontal X and Z (world, -1..1 of its top speed) and vertical
 /// Y (-1..1 of its climb or descent rate). While orders arrive (send every frame: the hold is <see cref="VehicleRoute.SteerGap"/> of game
 /// time) the player flies with no terrain-clearance protection; when orders stop or a zero vector arrives, the stock pilot resumes its

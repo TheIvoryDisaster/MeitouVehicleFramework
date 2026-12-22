@@ -485,12 +485,11 @@ internal static partial class FlightPilot
     /// </summary>
     static void Climb(World world, VehicleSystem system, VehiclePhysics physics, Vehicle v, FlightState f)
     {
-        var flight = v.Definition.Flight!;
         Hold(v, f, f.Station, Vector3.Zero);
         var (floor, _, _) = Level(world, system, physics, v, Heading(v), ClimbRate(v));
         floor = MathF.Max(floor, f.TallFloor);
         f.Rise = MathF.Min(Rise(v, floor), LiftOffRise + MathF.Max(0, f.Above) * LiftOffGain);
-        if (f.Above < flight.CruiseHeight * SetOffShare && v.Position.Y < floor - flight.CruiseHeight * (1 - SetOffShare)) return;
+        if (f.Above < v.CruiseHeight * SetOffShare && v.Position.Y < floor - v.CruiseHeight * (1 - SetOffShare)) return;
 
         if (v.Route.Goal is null) f.Station = v.Position;
         f.Phase = v.Route.Goal is null ? FlightPhase.Hover : FlightPhase.Cruise;
@@ -695,13 +694,14 @@ internal static partial class FlightPilot
             }
         }
 
-        // On its way over to a spot it turns its nose there and looks at the ground that way.
+        // On its way over to a spot it turns its nose there and looks at the ground that way; in its place it needs no height for the ground its
+        // nose happens to point at.
         var to = Flat(over - v.Position);
         bool moving = to.Length() > MoveFar;
         if (moving) f.Yaw = MathF.Atan2(to.X, to.Y);
 
         Hold(v, f, over, off);
-        var (floor, _, _) = Level(world, system, physics, v, moving ? Vector2.Normalize(to) : Heading(v), ClimbRate(v));
+        var (floor, _, _) = Level(world, system, physics, v, moving ? Vector2.Normalize(to) : Heading(v), ClimbRate(v), means: moving ? HoldSpeed : 0);
         floor = MathF.Max(floor, f.TallFloor);
         f.Rise = Rise(v, floor + off.Y);
     }
@@ -876,21 +876,22 @@ internal static partial class FlightPilot
     /// its speed, under the middle and both edges of its rotor's sweep): its cruise height over the ground or the water, its clearance
     /// over what stands there; and the fastest it may go to be clear of each point (its clearance over the ground, half of it over what
     /// stands there) by the time its rotor is over it, climbing at <paramref name="climb"/>. <paramref name="tacticHeight"/> stands for its cruise
-    /// height when given (the combat AI's, <see cref="FlightTactic"/>).
+    /// height when given (the combat AI's, <see cref="FlightTactic"/>), <paramref name="means"/> for the speed it means to go at (null: all it
+    /// may).
     /// </summary>
     internal static (float Floor, float Limit, Vector2 Around) Level(World world, VehicleSystem system, VehiclePhysics physics, Vehicle v, Vector2 way,
-        float climb, float? tacticHeight = null)
+        float climb, float? tacticHeight = null, float? means = null)
     {
         var flight = v.Definition.Flight!;
         var f = v.Flight!;
-        float cruise = tacticHeight ?? flight.CruiseHeight, clearance = flight.Clearance;
+        float cruise = tacticHeight ?? v.CruiseHeight, clearance = flight.Clearance;
         float bottom = FlightSpots.Bottom(v.Definition), radius = flight.Sweep;
         // As far as it flies in a few seconds, and as far as it takes it to stop.
         // For the speed it means to fly, not the one it has: looking only as far as its speed took it, a thing ahead held it
         // back, fell out of its look as it slowed, let it speed up, came into its look again, and so on (its nose up and down,
         // up and down) until it had climbed enough.
-        float means = MathF.Max(v.GroundSpeed, MathF.Min(v.Makes, MathF.Min(v.SpeedCap, f.WedgeCap)));
-        float far = MathF.Max(2 * radius + means * LookSeconds, SightFor(v, means) + radius);
+        float speed = MathF.Max(v.GroundSpeed, means ?? MathF.Min(v.Makes, MathF.Min(v.SpeedCap, f.WedgeCap)));
+        float far = MathF.Max(2 * radius + speed * LookSeconds, SightFor(v, speed) + radius);
         float lookStep = MathF.Max(LookStep, far / LookMost);
         var at = Flat(v.Position);
         var across = new Vector2(way.Y, -way.X);
@@ -1154,7 +1155,7 @@ internal static partial class FlightPilot
             for (int k = -2; k <= 2; k++)
             {
                 var p = at + way * s + across * (half * k / 2);
-                Count(s, MathF.Max(world.Walkability.TerrainHeight(p.X, p.Y), WorldWater.Height) + MathF.Min(flight.CruiseHeight, clearance), 'g');
+                Count(s, MathF.Max(world.Walkability.TerrainHeight(p.X, p.Y), WorldWater.Height) + MathF.Min(v.CruiseHeight, clearance), 'g');
             }
 
             var middle = at + way * s;
@@ -1289,7 +1290,7 @@ internal static partial class FlightPilot
             {
                 var p = at + way * s + side * k;
                 float ground = MathF.Max(world.Walkability.TerrainHeight(p.X, p.Y), WorldWater.Height);
-                need = MathF.Max(need, ground + flight.CruiseHeight - bottom - s * slope);
+                need = MathF.Max(need, ground + v.CruiseHeight - bottom - s * slope);
             }
         }
 

@@ -1,6 +1,5 @@
 using System.Numerics;
 using Meitou.Simulation;
-using Meitou.Simulation.Movement;
 using Meitou.Simulation.Player;
 using VehicleFramework.Vehicles;
 
@@ -8,7 +7,7 @@ namespace VehicleFramework.Tests.Simulation;
 
 /// <summary>
 /// The vehicles one order sent stop as a whole when one of them can't go on, whatever took it (<see cref="VehicleConvoys.Check"/>), in a
-/// column (group speed, a long way) and in a loose group alike.
+/// column (a long way) and in a loose group (their drivers' own speeds, <see cref="SetSpeedControl"/>) alike.
 /// </summary>
 public class ConvoyStopTests
 {
@@ -131,21 +130,17 @@ public class ConvoyStopTests
     }
 
     /// <summary>
-    /// Three cars side by side sent 500 m on by one order of the player's, at group speed as a column or at their own as a loose group.
+    /// Three cars side by side sent 500 m on by one order of the player's, as a column or, by their drivers' own speeds, as a loose group.
     /// </summary>
     static (List<Vehicle> Cars, CharacterId[] Drivers) Sent(SimWorld sim, bool column)
     {
+        if (!column) sim.Send(tick => new SetSpeedControl(Characters: true) { Tick = tick });
         var cars = new List<Vehicle>();
         var drivers = new List<CharacterId>();
         for (int i = 0; i < 3; i++)
         {
             var v = sim.Get(sim.Spawn(FuelTests.FuelCar, i * 80, 0, 0));
             var driver = sim.AddCharacter(i * 80 - 30, -30, player: true);
-            sim.InTick(world =>
-            {
-                Assert.True(world.Characters.TryResolveNext(driver, out int slot));
-                world.Characters.Cold(slot)!.RunSpeed = column ? SpeedMode.Group : SpeedMode.Free;
-            });
             Assert.True(sim.Seat(v.Id, driver));
             cars.Add(v);
             drivers.Add(driver);

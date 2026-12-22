@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <g id="craft" transform="translate(9 26)">
+      <path fill="none" d="M2 0H34M18 0V7"/>
+      <path d="M2 15C2 10 8 7 16 7H24L40 10V4H44V14L27 17C25 21 21 22 16 22H9C4 22 2 19 2 15Z"/>
+    </g>
+    <path id="ground" fill="none" d="M7 57H57"/>
+    <path id="way" fill="none" d="M14 9l9 8l9-8"/>
+  </defs>
+  <use href="#craft" fill="#000" stroke="#000" stroke-width="10.5"/>
+  <use href="#ground" fill="#000" stroke="#000" stroke-width="11"/>
+  <use href="#way" fill="#000" stroke="#000" stroke-width="12"/>
+  <use href="#craft" fill="#fff" stroke="#fff" stroke-width="4.5"/>
+  <use href="#ground" fill="#fff" stroke="#fff" stroke-width="5"/>
+  <use href="#way" fill="#fff" stroke="#fff" stroke-width="6"/>
+</svg>

@@ -104,6 +104,23 @@ public static class VehicleAmmo
     internal static int Rounds(Inventory? store) => store is null ? 0 : (int)store.Items.Sum(Shots);
 
     /// <summary>
+    /// How full <paramref name="v"/>'s store is (0 to 1; null: no weapon fitted on it uses ammunition): the cells its items take, each by the
+    /// share of its charges left, over the store's cells. None at all is empty.
+    /// </summary>
+    internal static float? Fill(Vehicle v)
+    {
+        if (!v.Definition.Stations.Any(s => s.Weapons.Any(w => w.Weapon.Ammo.Count > 0))) return null;
+        if (v.AmmoStore is not { } store || store.Width * store.Height is not (> 0 and var cells)) return 0;
+
+        return Math.Clamp(store.Items.Sum(i => i.Width * i.Height * Left(i)) / cells, 0, 1);
+    }
+
+    /// <summary>
+    /// The share of <paramref name="item"/>'s shots left in it (<see cref="Shots"/>): a stack's of as many full units.
+    /// </summary>
+    static float Left(ItemInstance item) => Shots(item) / MathF.Max(item.Quantity * MathF.Max(item.MaxCharges, 1), 1);
+
+    /// <summary>
     /// The item of <paramref name="kinds"/> the next shot is taken from: a started one first (part of its charges used: a can that is open is
     /// emptied before another is opened), the earliest kind in the list and the one with the fewest charges left among them; else the first item
     /// of the earliest kind the store holds. Null: none.

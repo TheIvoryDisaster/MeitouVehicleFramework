@@ -72,6 +72,17 @@ public sealed record VehicleSnapshot(VehicleId Id, VehicleDefinition Definition,
     /// </summary>
     public float SpeedCap { get; init; }
     /// <summary>
+    /// The player's settings of it (<see cref="SetSpeedLimit"/>, <see cref="SetCombatStance"/>; an air vehicle's height is its flight's,
+    /// <see cref="FlightView.CruiseHeight"/>).
+    /// </summary>
+    public SpeedLimit SpeedLimit { get; init; }
+    public CombatStance CombatStance { get; init; }
+    /// <summary>
+    /// Whether a move order of the player's is under way: being planned, waiting for its turn, on any of its stages (<see cref="StopVehicle"/>
+    /// ends it). Not under direct control, nor while the combat AI drives.
+    /// </summary>
+    public bool Ordered { get; init; }
+    /// <summary>
     /// The drive's power now, in watts (an engine's; a manual one's the work of who drives, pushes and pulls it, 0 with nobody).
     /// </summary>
     public float Watts { get; init; }
@@ -287,6 +298,10 @@ public sealed record VehicleSnapshot(VehicleId Id, VehicleDefinition Definition,
     public int AmmoItems { get; init; }
     public int AmmoRounds { get; init; }
     /// <summary>
+    /// How full its ammo store is, 0 to 1 (<see cref="VehicleAmmo.Fill"/>); null: no weapon fitted on it uses ammunition.
+    /// </summary>
+    public float? AmmoFill { get; init; }
+    /// <summary>
     /// Its inventories, each a container of its own: its storage's grids in order, then its ammo store (none for a wreck).
     /// </summary>
     public StoreView[] Stores { get; init; } = [];
@@ -378,6 +393,10 @@ public sealed record VehicleSnapshot(VehicleId Id, VehicleDefinition Definition,
 public sealed record FlightView(FlightMode Mode, FlightPhase Phase, float Rotor, float Lift, float Above)
 {
     /// <summary>
+    /// The height over the ground it is set to fly at (units; <see cref="SetFlightHeight"/>).
+    /// </summary>
+    public float CruiseHeight { get; init; }
+    /// <summary>
     /// An airship's propellers, each -1 to 1 of its most: the push along its nose (negative: back) and the turn of its nose.
     /// </summary>
     public float Thrust { get; init; }
@@ -410,6 +429,10 @@ public sealed record VehicleViews(IReadOnlyList<VehicleSnapshot> All)
     /// </summary>
     public int NoticeRead { get; init; }
     /// <summary>
+    /// Whether the vehicles go by their drivers' speed modes and not by their own limits (<see cref="SetSpeedControl"/>).
+    /// </summary>
+    public bool CharacterSpeeds { get; init; }
+    /// <summary>
     /// The shells in flight, and those that burst within the last second (<see cref="VehicleShells"/>).
     /// </summary>
     public IReadOnlyList<ShellView> Shells { get; init; } = [];
@@ -438,6 +461,11 @@ public static class VehicleSnapshots
         /// The number of the framework's last notice read in this game (0: none).
         /// </summary>
         public int VehicleNoticeRead => snapshot.Extra<VehicleViews>()?.NoticeRead ?? 0;
+
+        /// <summary>
+        /// Whether the vehicles go by their drivers' speed modes and not by their own limits (<see cref="SetSpeedControl"/>).
+        /// </summary>
+        public bool VehicleCharacterSpeeds => snapshot.Extra<VehicleViews>()?.CharacterSpeeds ?? false;
 
         /// <summary>
         /// Whether the snapshot is of a tick the world published with the vehicles in it: false for a world just made or loaded, whose
@@ -640,6 +668,12 @@ internal readonly record struct SavedVehicle(string Definition, Vector3 Position
     /// </summary>
     public FlightMode FlightMode { get; init; }
     public bool Flying { get; init; }
+    /// <summary>
+    /// The player's settings of it, and the height it is set to fly at (units; null: its definition's).
+    /// </summary>
+    public SpeedLimit SpeedLimit { get; init; }
+    public CombatStance CombatStance { get; init; }
+    public float? CruiseHeight { get; init; }
 }
 
 /// <summary>

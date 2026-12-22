@@ -212,6 +212,40 @@ public class DeckBoardingTests
             $"ended at {sim.Get(car).Position}, ordered to ({x}, {z})");
     }
 
+    /// <summary>
+    /// A trip aboard is one order to the display (<see cref="VehicleSnapshot.Ordered"/>) from the moment it is given until the car is parked, also for
+    /// one that waits its turn before the ramp; a stop ends it on any stage.
+    /// </summary>
+    [Fact]
+    public void AnOrderAboardIsUnderWayOnEveryStageAndAStopEndsIt()
+    {
+        var (sim, c) = Carrier(Back, 0);
+        using var _ = sim;
+        var cars = new[] { Car(sim, -80, -500, 0), Car(sim, 80, -520, 0) };
+        bool Ordered(VehicleId id) => sim.Vehicles.View(sim.World, id)!.Ordered;
+        Order(sim, OnDeck(c, 0, 60), cars[0].Driver, cars[1].Driver);
+        sim.Run(1);
+        bool waited = false;
+        for (float t = 0; t < 120 && cars.Any(x => Ordered(x.Car)); t += 0.5f)
+        {
+            sim.RunSeconds(0.5f);
+            waited |= t > 5 && cars.Any(x => Ordered(x.Car) && sim.Get(x.Car).GroundSpeed < 1);
+            Assert.All(cars, x => Assert.True(Ordered(x.Car) || VehicleLoads.OnDeck(sim.Get(x.Car), c)));
+        }
+
+        Assert.True(waited, "neither had to wait");
+        Assert.All(cars, x => Assert.False(Ordered(x.Car)));
+
+        Order(sim, new Vector3(0, SimWorld.Ground, -900), cars[0].Driver, cars[1].Driver);
+        sim.RunSeconds(2);
+        Assert.All(cars, x => Assert.True(Ordered(x.Car)));
+        foreach (var (car, _) in cars) sim.Send(tick => new StopVehicle(car) { Tick = tick });
+        sim.Run(1);
+        Assert.All(cars, x => Assert.True(!Ordered(x.Car) && sim.Get(x.Car).Route is { Goal: null, Final: null }));
+        sim.RunSeconds(5);
+        Assert.All(cars, x => Assert.True(sim.Get(x.Car).GroundSpeed < 1));
+    }
+
     [Fact]
     public void SeveralCarsOrderedTogetherBoardOneAfterAnotherAndParkApart()
     {

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <path id="body" d="M19 7H40V46H12C9 46 7 44 7 41V29Z"/>
+    <path id="ground" fill="none" d="M7 57H57"/>
+    <path id="ramp" fill="none" d="M44 43L56 53"/>
+  </defs>
+  <use href="#body" fill="#000" stroke="#000" stroke-width="11"/>
+  <use href="#ground" fill="#000" stroke="#000" stroke-width="11"/>
+  <use href="#body" fill="#fff" stroke="#fff" stroke-width="5"/>
+  <use href="#ground" fill="#fff" stroke="#fff" stroke-width="5"/>
+  <path fill="#000" stroke="#000" stroke-width="3" d="M12.5 27.5L19 15H21.5V27.5ZM30 15H44V37H30Z"/>
+  <use href="#ramp" fill="#000" stroke="#000" stroke-width="14"/>
+  <use href="#ramp" fill="#fff" stroke="#fff" stroke-width="8"/>
+</svg>

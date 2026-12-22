@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <g id="pump">
+      <path d="M12 9H36V55H12Z"/>
+      <path fill="none" d="M8 56H40"/>
+      <path fill="none" d="M36 32H44V46C44 53 54 53 54 46V24L46 15"/>
+    </g>
+  </defs>
+  <use href="#pump" fill="#000" stroke="#000" stroke-width="11"/>
+  <use href="#pump" fill="#fff" stroke="#fff" stroke-width="5"/>
+  <path fill="#000" stroke="#000" stroke-width="4" d="M18.5 17H29.5V25H18.5Z"/>
+</svg>

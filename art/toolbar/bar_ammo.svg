@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <g id="rounds">
+      <path d="M10 55V27C10 18 14 12 17 9C20 12 24 18 24 27V55Z"/>
+      <path d="M40 55V27C40 18 44 12 47 9C50 12 54 18 54 27V55Z"/>
+    </g>
+  </defs>
+  <use href="#rounds" fill="#000" stroke="#000" stroke-width="11"/>
+  <use href="#rounds" fill="#fff" stroke="#fff" stroke-width="5"/>
+  <path fill="none" stroke="#000" stroke-width="4" d="M8 44H26M38 44H56"/>
+</svg>

@@ -137,11 +137,41 @@ internal readonly record struct CombatPlan(System.Numerics.Vector2 Point, float 
     bool Seek = false);
 
 /// <summary>
-/// The combat AI's setting for one vehicle (the dev console's <c>vehicle combat</c>): its own choice, never, or always the given mode while it
-/// fights.
+/// What the player lets the combat AI do with a vehicle (<see cref="Vehicle.CombatStance"/>, <see cref="SetCombatStance"/>). What the player
+/// orders and its gunners' weapons are none of its: both go on under any.
+/// </summary>
+public enum CombatStance : byte
+{
+    /// <summary>
+    /// It fights or keeps out of the way, by its own choice (<see cref="CombatChoice"/>).
+    /// </summary>
+    Auto,
+    /// <summary>
+    /// It keeps out of the way however well it is armed.
+    /// </summary>
+    Evade,
+    /// <summary>
+    /// It never drives the vehicle: attacked, the vehicle stays as it is.
+    /// </summary>
+    Off,
+}
+
+/// <summary>
+/// The combat AI's setting for one vehicle: its own choice, never, or always the given mode while it fights. The dev console's
+/// <c>vehicle combat</c> where that is set, else what the vehicle's stance comes to (<see cref="Of(Vehicle)"/>).
 /// </summary>
 internal readonly record struct CombatSetting(bool Off, CombatMode Forced)
 {
+    /// <summary>
+    /// What decides <paramref name="v"/>'s mode now.
+    /// </summary>
+    public static CombatSetting Of(Vehicle v) => v.Combat is { } state && state.Setting != Auto ? state.Setting : v.CombatStance switch
+    {
+        CombatStance.Off => new(true, CombatMode.None),
+        CombatStance.Evade => new(false, v.Flight is not null ? CombatMode.AirAvoid : v.Definition.Walker is not null ? CombatMode.MechAvoid : CombatMode.GroundAvoid),
+        _ => Auto,
+    };
+
     public static readonly CombatSetting Auto = new(false, CombatMode.None);
 
     /// <summary>

@@ -186,6 +186,117 @@ msgstr "비행 후 제자리 비행"
 msgid "Fly and land"
 msgstr "비행 후 착륙"
 
+msgid "Vehicle toolbar"
+msgstr "차량 도구 모음"
+
+msgid "Vertical"
+msgstr "세로"
+
+msgid "Horizontal"
+msgstr "가로"
+
+msgid "Compact"
+msgstr "간략"
+
+msgid "Frameless"
+msgstr "테두리 없음"
+
+msgid "The vehicles stand one under the other instead of side by side."
+msgstr "차량을 옆으로 나란히 두지 않고 위아래로 늘어놓습니다."
+
+msgid "One line a vehicle: its driver's name and percentages in place of the bars."
+msgstr "차량마다 한 줄: 운전자 이름과 막대 대신 백분율을 표시합니다."
+
+msgid "No plate behind it, and clicks beside its icons reach the world."
+msgstr "배경이 없고, 아이콘 밖을 클릭하면 게임 세계에 전달됩니다."
+
+msgid "The icons stand one under the other instead of side by side."
+msgstr "아이콘을 옆으로 나란히 두지 않고 위아래로 늘어놓습니다."
+
+msgid "Speed limit for move orders: none, the vehicle's full speed."
+msgstr "이동 명령의 속도 제한: 없음, 차량의 최대 속력."
+
+msgid "Speed limit for move orders: {1}% of the vehicle's full speed."
+msgstr "이동 명령의 속도 제한: 차량 최대 속력의 {1}%."
+
+msgid "Flying height: {1,num} m above the ground."
+msgstr "비행 높이: 지면 위 {1,num} m."
+
+msgid "Flight mode: it lands where it is sent."
+msgstr "비행 모드: 보낸 곳에 착륙한다."
+
+msgid "Flight mode: it hovers where it is sent."
+msgstr "비행 모드: 보낸 곳에서 제자리 비행한다."
+
+msgid "Combat AI: auto. When attacked, the vehicle fights or keeps out of the way, by its own choice."
+msgstr "전투 AI: 자동. 공격받으면 차량이 스스로 판단해 싸우거나 피한다."
+
+msgid "Combat AI: evade. When attacked, the vehicle only keeps out of the way. Gunners still fire."
+msgstr "전투 AI: 회피. 공격받으면 차량이 피하기만 한다. 사수는 계속 쏜다."
+
+msgid "Combat AI: off. When attacked, the vehicle doesn't move by itself. Gunners still fire."
+msgstr "전투 AI: 끔. 공격받아도 차량이 스스로 움직이지 않는다. 사수는 계속 쏜다."
+
+msgid "Anchor: up."
+msgstr "닻: 올라가 있음."
+
+msgid "Anchor: moving."
+msgstr "닻: 움직이는 중."
+
+msgid "Anchor: down."
+msgstr "닻: 내려가 있음."
+
+msgid "Anchors: only some are down."
+msgstr "닻: 일부만 내려가 있음."
+
+msgid "Ramp: up."
+msgstr "경사판: 올라가 있음."
+
+msgid "Ramp: moving."
+msgstr "경사판: 움직이는 중."
+
+msgid "Ramp: down."
+msgstr "경사판: 내려가 있음."
+
+msgid "Ramps: only some are down."
+msgstr "경사판: 일부만 내려가 있음."
+
+msgid "Lights: auto. They are on at night while somebody drives."
+msgstr "라이트: 자동. 누군가 운전하는 동안 밤에 켜집니다."
+
+msgid "Lights: off."
+msgstr "라이트: 꺼짐."
+
+msgid "Lower all ramps"
+msgstr "모든 경사판 내리기"
+
+msgid "Raise all ramps"
+msgstr "모든 경사판 올리기"
+
+msgid "Stop: end the move order."
+msgstr "정지: 이동 명령을 끝낸다."
+
+msgid "Click: next. Right click: previous."
+msgstr "클릭: 다음. 우클릭: 이전."
+
+msgid "Click: {1}"
+msgstr "클릭: {1}"
+
+msgid "The vehicles differ: this is the first one's. A click sets them all."
+msgstr "차량마다 다르다: 첫 번째 차량의 상태이다. 클릭하면 모두 설정한다."
+
+msgid "Set flying height: {1,num} m"
+msgstr "비행 높이: {1,num} m"
+
+msgid "Set combat AI: auto"
+msgstr "전투 AI: 자동"
+
+msgid "Set combat AI: evade"
+msgstr "전투 AI: 회피"
+
+msgid "Set combat AI: off"
+msgstr "전투 AI: 끔"
+
 msgid "Altitude:"
 msgstr "고도:"
 
@@ -635,3 +746,9 @@ msgstr "열기"
 
 msgid "Fire at will"
 msgstr "자유 사격"
+
+msgid "Vehicle status"
+msgstr "차량 상태"
+
+msgid "{1}%"
+msgstr "{1}%"

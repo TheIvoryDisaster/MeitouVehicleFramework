@@ -104,7 +104,8 @@ dev)
 
     mkdir -p "$KENSHI_PATH/data"
     touch "$CFG"
-    if grep -qxF "$MOD_NAME.mod" "$CFG"; then
+    # The launcher writes the list with Windows line ends.
+    if tr -d '\r' < "$CFG" | grep -qxF "$MOD_NAME.mod"; then
         echo "    already enabled in $CFG"
     else
         # A last line without a newline would otherwise swallow the new entry.

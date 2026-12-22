@@ -10,7 +10,7 @@ internal sealed class CombatState
 {
     public readonly CombatPicture Picture = new();
     /// <summary>
-    /// The console's setting (<see cref="CombatSetting"/>; auto by default).
+    /// The console's setting (auto by default: the vehicle's stance decides, <see cref="CombatSetting.Of(Vehicle)"/>).
     /// </summary>
     public CombatSetting Setting = CombatSetting.Auto;
     /// <summary>
@@ -185,7 +185,7 @@ internal sealed class CombatState
 /// (<see cref="CombatChoice"/>) and lets the mode plan where to go (<see cref="GroundTactics"/>, <see cref="AirTactics"/>); every tick it drives
 /// the plan as the AI's steer (<see cref="VehicleRoute.Tactic"/>), watching for getting stuck (<see cref="GroundFeel"/>; an air vehicle's height
 /// goes to its pilot, <see cref="FlightTactic"/>). While it has the vehicle its riders stay aboard (<see cref="Holds"/>). Only a vehicle with somebody at its controls, working, fuelled and able to move; the player's own driving
-/// order wins (<see cref="Yields"/>). Stock behaviour of a vehicle never in a fight is untouched.
+/// order wins (<see cref="Yields"/>), and so does the vehicle's stance (<see cref="CombatStance"/>). Stock behaviour of a vehicle never in a fight is untouched.
 /// </summary>
 internal sealed class VehicleCombat(VehicleSystem vehicles)
 {
@@ -212,6 +212,18 @@ internal sealed class VehicleCombat(VehicleSystem vehicles)
     public static bool Holds(Vehicle v) => v.Combat is { Fighting: true };
 
     /// <summary>
+    /// Whether the AI drives <paramref name="v"/>: its route is the AI's steer, its near search or the drive back to its place after a fight.
+    /// </summary>
+    public static bool Drives(Vehicle v) =>
+        v.Route.Tactic is not null || v.Combat is { } state && (state.Homing || state.Seeking && v.Route.Chase is not null);
+
+    /// <summary>
+    /// Whether <paramref name="v"/>'s stance keeps its riders in their seats in a fight, moving or not: told to keep out of it, nobody gets out
+    /// to fight but by the player's order.
+    /// </summary>
+    public static bool Kept(Vehicle v) => v.CombatStance != CombatStance.Auto;
+
+    /// <summary>
     /// The player gave <paramref name="v"/>'s driver a move or stop order.
     /// </summary>
     public void Ordered(World world, Vehicle v)
@@ -220,7 +232,8 @@ internal sealed class VehicleCombat(VehicleSystem vehicles)
         state.OrderTick = world.Tick;
         state.PlayerDrives = state.Engaged;
         // A new order moves its place (read from its route while it drives, Step); given out of a fight, its group is the order's too.
-        (state.HasHome, state.Homing) = (false, false);
+        // The route is the order's from here on, no search of the AI's.
+        (state.HasHome, state.Homing, state.Seeking) = (false, false, false);
         if (!state.Engaged) state.Group = 0;
     }
 
@@ -244,13 +257,39 @@ internal sealed class VehicleCombat(VehicleSystem vehicles)
     public static void Hurt(World world, Vehicle v) => (v.Combat ??= new CombatState()).HurtTick = world.Tick;
 
     /// <summary>
-    /// The console's setting for <paramref name="v"/>; one turned off lets the vehicle go at once.
+    /// The console's setting for <paramref name="v"/>.
     /// </summary>
     public void Set(World world, Vehicle v, CombatSetting setting)
     {
-        var state = v.Combat ??= new CombatState();
-        state.Setting = setting;
-        if (setting.Off && state.Engaged) Release(world, v, state, "turned off");
+        (v.Combat ??= new CombatState()).Setting = setting;
+        Follow(world, v);
+    }
+
+    /// <summary>
+    /// The player's stance for <paramref name="v"/>.
+    /// </summary>
+    public void Set(World world, Vehicle v, CombatStance stance)
+    {
+        v.CombatStance = stance;
+        Follow(world, v);
+    }
+
+    /// <summary>
+    /// A changed setting (<see cref="CombatSetting.Of(Vehicle)"/>) taken up in the middle of a fight: one turned off lets the vehicle go at once,
+    /// where it stands; a forced mode is switched to.
+    /// </summary>
+    static void Follow(World world, Vehicle v)
+    {
+        if (v.Combat is not { } state) return;
+
+        var setting = CombatSetting.Of(v);
+        if (Kept(v)) state.GaveUp = false;
+        if (setting.Off)
+        {
+            if (state.Engaged) Release(world, v, state, "turned off");
+            if (state.Homing) v.Route.Set(null);
+            state.Homing = false;
+        }
         else if (state.Engaged && setting.Forced != CombatMode.None) Switch(world, v, state, setting.Forced, "forced");
     }
 
@@ -348,8 +387,8 @@ internal sealed class VehicleCombat(VehicleSystem vehicles)
         var state = v.Combat!;
         state.AheadCount = 0;
         if (state.Homing && v.Route.Goal is null) state.Homing = false;
-        if (Ordered(v, state) && (v.Route.Final ?? v.Route.Goal) is { } place) (state.Home, state.HasHome) = (place, true);
-        else if (state.Engaged && !state.HasHome && !Ordered(v, state)) (state.Home, state.HasHome) = (v.Position, true);
+        if (Ordered(v) && (v.Route.Final ?? v.Route.Goal) is { } place) (state.Home, state.HasHome) = (place, true);
+        else if (state.Engaged && !state.HasHome && !Ordered(v)) (state.Home, state.HasHome) = (v.Position, true);
         var group = Mates(v);
         long threat = group is null ? state.ThreatTick : Math.Max(state.ThreatTick, group.ThreatTick);
         bool threatened = threat != long.MinValue && world.Tick - threat <= CalmSeconds / dt;
@@ -368,6 +407,9 @@ internal sealed class VehicleCombat(VehicleSystem vehicles)
             return;
         }
 
+        // Told to do nothing, it stays as it is; its mates fight with its threats as with their own.
+        if (CombatSetting.Of(v).Off) return;
+
         // Its driver gave up among them (Pinned): the riders are free to fight on foot until the fight is over.
         if (state.GaveUp)
         {
@@ -376,7 +418,7 @@ internal sealed class VehicleCombat(VehicleSystem vehicles)
         }
 
         // A player's order stands until it is done or given up: the AI takes the wheel only then (its gunners fight meanwhile).
-        if (!state.Engaged && Ordered(v, state)) return;
+        if (!state.Engaged && Ordered(v)) return;
 
         // Parked on a carrier's deck it stays parked: the AI's ways know nothing of decks and ramps (its gunners fight meanwhile).
         if (VehicleDeckRoutes.Aboard(vehicles, v))
@@ -414,7 +456,8 @@ internal sealed class VehicleCombat(VehicleSystem vehicles)
 
         if (look)
         {
-            if (Pinned(world, v, state))
+            // Giving up only lets the riders out to fight.
+            if (!Kept(v) && Pinned(world, v, state))
             {
                 Release(world, v, state, "gave up");
                 state.GaveUp = true;
@@ -540,8 +583,8 @@ internal sealed class VehicleCombat(VehicleSystem vehicles)
     /// Whether <paramref name="v"/>'s driver is after a player's order (not the AI's own route): a goal or a staged one, steering by hand, an air
     /// vehicle landing.
     /// </summary>
-    internal static bool Ordered(Vehicle v, CombatState state) =>
-        v.Route.Tactic is null && !state.Homing && !(state.Seeking && v.Route.Chase is not null)
+    internal static bool Ordered(Vehicle v) =>
+        !Drives(v)
         && (v.Route.Goal is not null || v.Route.Final is not null || v.Route.Steering || v.Flight is { Landing: true } or { LandAsked: true });
 
     /// <summary>
@@ -591,7 +634,7 @@ internal sealed class VehicleCombat(VehicleSystem vehicles)
         float inMode = (world.Tick - state.ModeTick) * world.TickSeconds;
         string? unarmed = v.Definition.Walker is null ? null : MechSight.Unarmed(world, v);
         state.Unarmed = unarmed is null ? 0 : state.Unarmed + LookTicks * world.TickSeconds;
-        var (mode, why) = state.Setting.Forced != CombatMode.None ? (state.Setting.Forced, "forced")
+        var (mode, why) = CombatSetting.Of(v).Forced is not CombatMode.None and var forced ? (forced, "forced")
             : CombatChoice.Choose(v, state.Mode, inMode, state.Unarmed, unarmed);
         if (mode != state.Mode) Switch(world, v, state, mode, why);
 

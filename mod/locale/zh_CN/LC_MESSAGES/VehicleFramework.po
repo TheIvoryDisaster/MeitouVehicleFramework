@@ -186,6 +186,117 @@ msgstr "飞行并悬停"
 msgid "Fly and land"
 msgstr "飞行并降落"
 
+msgid "Vehicle toolbar"
+msgstr "载具工具栏"
+
+msgid "Vertical"
+msgstr "纵向"
+
+msgid "Horizontal"
+msgstr "横向"
+
+msgid "Compact"
+msgstr "紧凑"
+
+msgid "Frameless"
+msgstr "无框"
+
+msgid "The vehicles stand one under the other instead of side by side."
+msgstr "载具上下排列，而不是左右并排。"
+
+msgid "One line a vehicle: its driver's name and percentages in place of the bars."
+msgstr "每辆载具一行：驾驶员姓名，以百分比代替进度条。"
+
+msgid "No plate behind it, and clicks beside its icons reach the world."
+msgstr "没有背景板，点击图标以外的地方会作用于游戏世界。"
+
+msgid "The icons stand one under the other instead of side by side."
+msgstr "图标上下排列，而不是左右并排。"
+
+msgid "Speed limit for move orders: none, the vehicle's full speed."
+msgstr "移动命令的限速：无，载具全速。"
+
+msgid "Speed limit for move orders: {1}% of the vehicle's full speed."
+msgstr "移动命令的限速：载具全速的{1}%。"
+
+msgid "Flying height: {1,num} m above the ground."
+msgstr "飞行高度：离地{1,num}米。"
+
+msgid "Flight mode: it lands where it is sent."
+msgstr "飞行模式：到达目的地后降落。"
+
+msgid "Flight mode: it hovers where it is sent."
+msgstr "飞行模式：到达目的地后悬停。"
+
+msgid "Combat AI: auto. When attacked, the vehicle fights or keeps out of the way, by its own choice."
+msgstr "战斗AI：自动。遭到攻击时，载具自行决定战斗或避开。"
+
+msgid "Combat AI: evade. When attacked, the vehicle only keeps out of the way. Gunners still fire."
+msgstr "战斗AI：规避。遭到攻击时，载具只会避开。炮手仍会开火。"
+
+msgid "Combat AI: off. When attacked, the vehicle doesn't move by itself. Gunners still fire."
+msgstr "战斗AI：关闭。遭到攻击时，载具不会自行移动。炮手仍会开火。"
+
+msgid "Anchor: up."
+msgstr "船锚：已收起。"
+
+msgid "Anchor: moving."
+msgstr "船锚：正在移动。"
+
+msgid "Anchor: down."
+msgstr "船锚：已放下。"
+
+msgid "Anchors: only some are down."
+msgstr "船锚：只放下了一部分。"
+
+msgid "Ramp: up."
+msgstr "坡道：已收起。"
+
+msgid "Ramp: moving."
+msgstr "坡道：正在移动。"
+
+msgid "Ramp: down."
+msgstr "坡道：已放下。"
+
+msgid "Ramps: only some are down."
+msgstr "坡道：只放下了一部分。"
+
+msgid "Lights: auto. They are on at night while somebody drives."
+msgstr "车灯：自动。有人驾驶时，夜间会亮起。"
+
+msgid "Lights: off."
+msgstr "车灯：关闭。"
+
+msgid "Lower all ramps"
+msgstr "放下所有坡道"
+
+msgid "Raise all ramps"
+msgstr "收起所有坡道"
+
+msgid "Stop: end the move order."
+msgstr "停止：结束移动命令。"
+
+msgid "Click: next. Right click: previous."
+msgstr "单击：下一个。右键单击：上一个。"
+
+msgid "Click: {1}"
+msgstr "单击：{1}"
+
+msgid "The vehicles differ: this is the first one's. A click sets them all."
+msgstr "各载具不同：显示的是第一辆的状态。单击会统一设置全部。"
+
+msgid "Set flying height: {1,num} m"
+msgstr "飞行高度：{1,num}米"
+
+msgid "Set combat AI: auto"
+msgstr "战斗AI：自动"
+
+msgid "Set combat AI: evade"
+msgstr "战斗AI：规避"
+
+msgid "Set combat AI: off"
+msgstr "战斗AI：关闭"
+
 msgid "Altitude:"
 msgstr "高度："
 
@@ -635,3 +746,9 @@ msgstr "打开"
 
 msgid "Fire at will"
 msgstr "自由开火"
+
+msgid "Vehicle status"
+msgstr "载具状态"
+
+msgid "{1}%"
+msgstr "{1}%"

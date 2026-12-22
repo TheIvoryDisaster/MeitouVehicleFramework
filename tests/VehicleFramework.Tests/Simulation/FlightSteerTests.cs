@@ -10,6 +10,11 @@ namespace VehicleFramework.Tests.Simulation;
 /// </summary>
 public class FlightSteerTests
 {
+    /// <summary>
+    /// How fast one that has levelled out still rises or sinks at most (units per second).
+    /// </summary>
+    const float Level = 5;
+
     static (SimWorld Sim, VehicleId Id, Vehicle Heli) Hovering(FlightMode mode = FlightMode.Hover, bool player = false, bool combat = false)
     {
         var sim = new SimWorld(combat: combat);
@@ -19,7 +24,8 @@ public class FlightSteerTests
         sim.RunSeconds(1);
         sim.Vehicles.DriveTo(id, new Vector3(0, SimWorld.Ground, 5));
         var heli = sim.Get(id);
-        for (int i = 0; i < 20 && heli.Flight?.Phase != FlightPhase.Hover; i++) sim.RunSeconds(1);
+        // It counts as hovering from most of the way up: its climb over, too.
+        for (int i = 0; i < 20 && !(heli.Flight?.Phase == FlightPhase.Hover && MathF.Abs(heli.Velocity.Y) < Level); i++) sim.RunSeconds(1);
         Assert.Equal(FlightPhase.Hover, heli.Flight?.Phase);
         return (sim, id, heli);
     }

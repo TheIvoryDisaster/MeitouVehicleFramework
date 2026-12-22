@@ -127,6 +127,16 @@ internal sealed class VehicleOrders(VehicleSystem vehicles)
             return null;
         }
 
+        if (command is StopVehicle halted)
+        {
+            changed = true;
+            if (vehicles.Find(halted.Vehicle) is not { } v || !Ordered(v)) return null;
+
+            Stop(world, v);
+            if (v.Flight is { Airborne: true, Mode: FlightMode.Land } flight) flight.LandAsked = true;
+            return null;
+        }
+
         if (command is LeaveVehicleOrder leave)
         {
             changed = true;
@@ -282,11 +292,7 @@ internal sealed class VehicleOrders(VehicleSystem vehicles)
         {
             if (!moved.Contains(v)) moved.Add(v);   // several of a team told at once
         }
-        else if (drives && command is StopCommand)
-        {
-            v.Route.Set(null);
-            vehicles.Combat.Ordered(world, v);
-        }
+        else if (drives && command is StopCommand) Stop(world, v);
         else if (!VehicleExits.MayLeave(world, v, seat.Seat, ordered: true) && !led)
             vehicles.Exits.Hold(world, id, v, OrderGiver.With(command, [id]));
         else if (!led)
@@ -297,6 +303,21 @@ internal sealed class VehicleOrders(VehicleSystem vehicles)
 
         driven.Add(id);
     }
+
+    /// <summary>
+    /// The player's stop: <paramref name="v"/>'s order ends where it is (<see cref="VehicleColumns"/> stops its column with it).
+    /// </summary>
+    void Stop(World world, Vehicle v)
+    {
+        v.Route.Set(null);
+        vehicles.Combat.Ordered(world, v);
+    }
+
+    /// <summary>
+    /// Whether a move order takes <paramref name="v"/> somewhere now (planned, waiting for its turn, on any of its stages): not under direct
+    /// control, nor while the combat AI drives it.
+    /// </summary>
+    public static bool Ordered(Vehicle v) => VehicleConvoys.UnderWay(v) && !v.Route.Steering && !VehicleCombat.Drives(v);
 
     /// <summary>
     /// The character the player's order attacks or shoots at (null: it is no such order). An attack the player did not pick (a fight its

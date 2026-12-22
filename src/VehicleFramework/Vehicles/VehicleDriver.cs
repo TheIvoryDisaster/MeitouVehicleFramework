@@ -157,6 +157,11 @@ internal static class VehicleDriver
     /// </summary>
     const float ProgressSeconds = 90, DrivingSpeed = 3;
     /// <summary>
+    /// How many times the seconds <see cref="ProgressStep"/> takes at the speed a speed limit leaves it a vehicle gets at least for that step: a
+    /// cart at a quarter of its pace needs longer for it than <see cref="ProgressSeconds"/>.
+    /// </summary>
+    const float SlowTimes = 2;
+    /// <summary>
     /// The slack (units) and seconds of an order that starts within <see cref="ArriveSlack"/> (a short move, behind the vehicle too).
     /// </summary>
     const float ShortSlack = 80, ShortSeconds = 4;
@@ -792,19 +797,20 @@ internal static class VehicleDriver
     /// while it drives, and on a planned path while it stands too, unless a column holds it back. Not a column's follower (its leader
     /// answers for it), nor on a deck's lane. A hull gets the time it takes to come round as well, a whole turn (twice its
     /// <see cref="HullDynamics.HalfTurn"/>): sent astern, it goes away from its goal round half its circle and comes back round the other half
-    /// before it is any nearer, and a 90 m barge allowed a half turn gave its order up in the game as it came back past its start.
+    /// before it is any nearer, and a 90 m barge allowed a half turn gave its order up in the game as it came back past its start. One a speed
+    /// limit slows (its own or its convoy's, <see cref="Vehicle.Slowed"/>) gets <see cref="SlowTimes"/> what the step takes at that speed.
     /// </summary>
     static bool Wanders(Vehicle v, VehicleRoute route, Vector3 goal, float dt)
     {
         if (route.Forced != 0 || route.Final is not null || route.Trailing || route.Chase is not null) return false;
 
-        bool driving = v.GroundSpeed > DrivingSpeed || route.PlanFor is not null && Cap(v) > SoftLeast && !v.Held;
+        bool driving = v.GroundSpeed > DrivingSpeed || route.PlanFor is not null && Cap(v) > SoftLeast * v.LimitShare && !v.Held;
         float left = PlanLeft(v, goal);
         if (left < route.Best - ProgressStep || route.Best == float.MaxValue) (route.Best, route.SinceBest) = (left, 0);
         else if (driving) route.SinceBest += dt;
 
         float seconds = v.Definition.Medium == VehicleMedium.Water ? ProgressSeconds + 2 * HullDynamics.HalfTurn(v.Definition, v.Mass, v.Attainable > 0 ? v.Attainable : v.Definition.TopSpeed) : ProgressSeconds;
-        return route.SinceBest > seconds;
+        return route.SinceBest > MathF.Max(seconds, SlowTimes * ProgressStep / v.Slowed);
     }
 
     /// <summary>
@@ -1413,7 +1419,7 @@ internal static class VehicleDriver
     }
 
     /// <summary>
-    /// The cap on the driver's speed this tick: the convoy's (<see cref="Vehicle.SpeedCap"/>), on a straight leg <see cref="LegSpeed"/>, on the
+    /// The cap on the driver's speed this tick: its convoy's and its speed limit's (<see cref="Vehicle.SpeedCap"/>), on a straight leg <see cref="LegSpeed"/>, on the
     /// combat AI's leg its pace (<see cref="VehicleRoute.Pace"/>).
     /// </summary>
     static float Cap(Vehicle v) => MathF.Min(v.Route.Forced != 0 ? MathF.Min(v.SpeedCap, LegSpeed) : v.SpeedCap, v.Route.Pace);

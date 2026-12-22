@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linecap="round" stroke-linejoin="round">
+  <!-- A line of no length (h0) is a dot: its round ends. -->
+  <defs>
+    <path id="level" fill="none" d="M8 56H14M8 44H14M8 32H14M8 20H14"/>
+    <path id="scale" fill="none" d="M8 8h0"/>
+    <g id="craft" transform="translate(24 7.5)">
+      <path fill="none" d="M1 0H27M14 0V7"/>
+      <path d="M1 13C1 9 6 7 12 7H19L30 9V4H33V12L22 14C20 17 17 18 12 18H7C3 18 1 16 1 13Z"/>
+    </g>
+    <g id="figure">
+      <path fill="none" transform="translate(28 37.5)" d="M7 20v-20l-7 14h11"/>
+      <path fill="none" transform="translate(47 37.5)" d="M0 5a5 5 0 0 1 10 0v10a5 5 0 0 1-10 0z"/>
+    </g>
+  </defs>
+  <use href="#level" fill="#000" stroke="#000" stroke-width="13"/>
+  <use href="#scale" fill="#000" stroke="#000" stroke-width="11"/>
+  <use href="#craft" fill="#000" stroke="#000" stroke-width="10.5"/>
+  <use href="#figure" fill="#000" stroke="#000" stroke-width="11"/>
+  <use href="#level" fill="#fff" stroke="#fff" stroke-width="7"/>
+  <use href="#scale" fill="#fff" stroke="#fff" stroke-width="5"/>
+  <use href="#craft" fill="#fff" stroke="#fff" stroke-width="4.5"/>
+  <use href="#figure" fill="#fff" stroke="#fff" stroke-width="5"/>
+</svg>

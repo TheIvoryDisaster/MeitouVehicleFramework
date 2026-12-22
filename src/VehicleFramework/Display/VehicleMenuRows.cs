@@ -7,7 +7,13 @@ namespace VehicleFramework.Display;
 /// What a vehicle's menu is built over: the snapshot on screen, the selected characters and the tick as it opened, where its rows' commands go,
 /// whether Shift is held (asked as a row is chosen) and the windows its rows open.
 /// </summary>
-sealed record MenuAsk(WorldSnapshot Shown, IReadOnlyList<CharacterId> Selected, long Tick, Action<SimCommand> Enqueue, Func<bool> Shift, IMenuWindows Windows);
+sealed record MenuAsk(WorldSnapshot Shown, IReadOnlyList<CharacterId> Selected, long Tick, Action<SimCommand> Enqueue, Func<bool> Shift, IMenuWindows Windows)
+{
+    /// <summary>
+    /// Whether the toolbar sets the vehicle (<see cref="VehicleToolbar.Sets"/>): the menu leaves out what is there.
+    /// </summary>
+    public bool OnToolbar { get; init; }
+}
 
 /// <summary>
 /// The windows a vehicle's rows open: a picker, a container and the vehicle's own.
@@ -24,9 +30,11 @@ interface IMenuWindows
 /// somebody, Change seat when it sits in the vehicle, else Board; each opens the seat picker (<see cref="SeatPicker"/>), but a vehicle's only seat is
 /// taken directly while it is free (with Shift held, as a job). Several characters only have Board, and take the free seats in their order (with
 /// Shift held, the first of them gets a vehicle's only seat as a job). Then Exit
-/// vehicle for those in it, its anchors' and ramps' for its driver, its lights and flight mode, Repair while it is damaged (with Shift held: the
-/// Engineer job), Refuel while it stands and its tanks or transport tank take fuel (with Shift held: the Refuelling job), Recover while it lies
-/// flipped, Inventory (its only one, else the inventory picker, <see cref="StorePicker"/>) and Vehicle info.
+/// vehicle for those in it, its anchors' and ramps' for its driver, its lights and flight mode, its flying height and combat stance for its
+/// driver, Repair while it is damaged (with Shift held: the Engineer job), Refuel while it stands and its tanks or transport tank take fuel (with
+/// Shift held: the Refuelling job), Recover while it lies flipped, Inventory (its only one, else the inventory picker, <see cref="StorePicker"/>)
+/// and Vehicle info. While the toolbar has the vehicle (<see cref="MenuAsk.OnToolbar"/>), its anchors, an only ramp, lights, flight mode,
+/// height and stance are left to it.
 /// </summary>
 static class VehicleMenuRows
 {
@@ -123,22 +131,24 @@ static class VehicleMenuRows
     /// </summary>
     static void Anchor(List<UiMenuVerb> rows, VehicleSnapshot vehicle, MenuAsk ask)
     {
-        if (vehicle.Anchors.Count == 0 || !Drives(vehicle, ask.Selected)) return;
+        if (ask.OnToolbar || vehicle.Anchors.Count == 0 || !Drives(vehicle, ask.Selected)) return;
 
-        bool drop = !vehicle.Anchors.Any(a => VehicleAnchors.Released(a.Phase));
+        bool drop = VehicleSettings.DropsAnchor(vehicle);
         rows.Add(Refusable(drop ? Texts.Tr("Drop anchor") : Texts.Tr("Weigh anchor"), vehicle.AnchorRefusal,
             () => ask.Enqueue(new AnchorOrder(vehicle.Id, drop) { Tick = ask.Tick })));
     }
 
     /// <summary>
     /// Lower ramp / Raise ramp: offered when a selected character drives the vehicle and it has a ramp, one for each of its ramps (a named ramp's
-    /// as Lower: and Raise: its name); lowering is unavailable with the reason while the simulation would refuse it, raising is told by it.
+    /// as Lower: and Raise: its name); lowering is unavailable with the reason while the simulation would refuse it, raising is told by it. The
+    /// toolbar moves all of a vehicle's ramps together, so several keep their rows beside it.
     /// </summary>
     static void Ramps(List<UiMenuVerb> rows, VehicleSnapshot vehicle, MenuAsk ask)
     {
-        if (vehicle.Definition.Ramps.Count == 0 || !Drives(vehicle, ask.Selected)) return;
+        int count = vehicle.Definition.Ramps.Count;
+        if (count == 0 || ask.OnToolbar && count == 1 || !Drives(vehicle, ask.Selected)) return;
 
-        for (int i = 0; i < vehicle.Definition.Ramps.Count; i++)
+        for (int i = 0; i < count; i++)
         {
             var ramp = vehicle.Definition.Ramps[i];
             int index = i;
@@ -153,10 +163,13 @@ static class VehicleMenuRows
     }
 
     /// <summary>
-    /// Its lights, off or back to auto, and its flight mode, what it does where it is sent.
+    /// Its lights, off or back to auto, its flight mode, what it does where it is sent, and for its driver its flying height and combat stance,
+    /// each row naming the state it sets, the one after the present one; none of them beside the toolbar, which sets them all.
     /// </summary>
     static void Switches(List<UiMenuVerb> rows, VehicleSnapshot vehicle, MenuAsk ask)
     {
+        if (ask.OnToolbar) return;
+
         if (vehicle.Definition.Lights.Count > 0)
         {
             bool off = !vehicle.LightsOff;
@@ -166,10 +179,28 @@ static class VehicleMenuRows
 
         if (vehicle.Flight is { } flight)
         {
-            var next = flight.Mode == FlightMode.Land ? FlightMode.Hover : FlightMode.Land;
+            var next = VehicleSettings.Next(flight.Mode);
             rows.Add(new(next == FlightMode.Hover ? Texts.Tr("Set mode: fly and hover") : Texts.Tr("Set mode: fly and land"),
                 () => ask.Enqueue(new FlightModeOrder(vehicle.Id, next) { Tick = ask.Tick })));
         }
+
+        if (!Drives(vehicle, ask.Selected)) return;
+
+        if (vehicle.Flight is { } flown)
+        {
+            float metres = VehicleSettings.NextHeight(flown.CruiseHeight);
+            rows.Add(new(Texts.Tr("Set flying height: {1,num} m", (int)metres),
+                () => ask.Enqueue(new SetFlightHeight(vehicle.Id, metres) { Tick = ask.Tick })));
+        }
+
+        var stance = VehicleSettings.Next(vehicle.CombatStance);
+        string caption = stance switch
+        {
+            CombatStance.Evade => Texts.Tr("Set combat AI: evade"),
+            CombatStance.Off => Texts.Tr("Set combat AI: off"),
+            _ => Texts.Tr("Set combat AI: auto"),
+        };
+        rows.Add(new(caption, () => ask.Enqueue(new SetCombatStance(vehicle.Id, stance) { Tick = ask.Tick })));
     }
 
     /// <summary>

@@ -126,6 +126,58 @@ public class AmmoStorageTests
         Assert.Equal(0, sim.World.GroundItems.Count);
     }
 
+    /// <summary>
+    /// The fill for a bar: the cells taken, each item by the share of its charges left, over the store's; none where no weapon fitted needs any.
+    /// </summary>
+    [Fact]
+    public void TheFillIsTheShareOfTheStoresCellsTakenAStartedItemCountingByWhatIsLeftInIt()
+    {
+        using var sim = new SimWorld(definitions: Definitions);
+        var id = Spawned(sim);
+        float? Fill() => sim.Vehicles.View(sim.World, id)!.AmmoFill;
+        Assert.Null(Fill());
+
+        sim.Fit(id, SlotA, Pedestal);
+        Assert.Equal(0f, Fill());
+
+        Put(sim, id, Rounds());
+        Assert.Equal(1 / 16f, Fill());
+        Put(sim, id, Rounds(50));
+        Assert.Equal(1.5f / 16, Fill()!.Value, 4);
+        Put(sim, id, new ItemInstance
+        {
+            Record = TestVehicles.Ammo.Id, Name = "Crate", Type = FcsRecordType.Item, Width = 2, Height = 2, Charges = 25, MaxCharges = 100,
+        });
+        Assert.Equal(2.5f / 16, Fill()!.Value, 4);
+
+        // Its room grows with another mount, and the fill falls; full of whole items it is 1.
+        sim.Fit(id, SlotB, Arm);
+        Assert.Equal(2.5f / (8 * 12), Fill()!.Value, 4);
+        sim.InTick(_ => sim.Get(id).AmmoStore!.Items.Clear());
+        Put(sim, id, [.. Enumerable.Range(0, 8 * 12).Select(_ => Rounds())]);
+        Assert.Equal(1f, Fill());
+    }
+
+    /// <summary>
+    /// A stack counts by its units, the one in use by what is left in it; a wreck, whose store is gone while its weapons are not, is empty.
+    /// </summary>
+    [Fact]
+    public void AStackFillsByWhatIsLeftInItsUnitsAndAWreckIsEmpty()
+    {
+        using var sim = new SimWorld(definitions: Definitions);
+        var id = Spawned(sim, Pedestal);
+        // Four units pooled, one of them half used.
+        Put(sim, id, new ItemInstance
+        {
+            Record = TestVehicles.Ammo.Id, Name = "Ammo", Type = FcsRecordType.Item, Width = 1, Height = 1, StackLimit = 8, Quantity = 4, Charges = 50, MaxCharges = 100,
+        });
+        Assert.Equal(3.5f / 4 / 16, sim.Vehicles.View(sim.World, id)!.AmmoFill!.Value, 4);
+
+        sim.Hit(id, sim.Get(id).Definition.Health * 2);
+        Assert.Null(sim.Get(id).AmmoStore);
+        Assert.Equal(0f, sim.Vehicles.View(sim.World, id)!.AmmoFill);
+    }
+
     [Fact]
     public void WhatIsNoAmmunitionIsPutOutBesideTheVehicle()
     {

@@ -142,7 +142,6 @@ public class SetOffTests
         {
             var v = sim.Get(sim.Spawn(TestVehicles.Car, i * 20, 0, 0));
             var driver = sim.AddCharacter(i * 20 - 30, -30, player: column);
-            if (column) sim.InTick(world => { if (world.Characters.TryResolveNext(driver, out int slot)) world.Characters.Cold(slot)!.RunSpeed = Meitou.Simulation.Movement.SpeedMode.Group; });
             Assert.True(sim.Seat(v.Id, driver));
             cars.Add(v);
         }

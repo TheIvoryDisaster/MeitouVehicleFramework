@@ -27,6 +27,11 @@ sealed class VehicleDisplay(ModContext mod, IReadOnlyList<Func<BlastEffect, bool
     /// </summary>
     internal VehiclePicker Picker => field ??= new VehiclePicker(mod);
 
+    readonly DrivenVehicles _driven = new();
+    readonly HudSettings _hud = new();
+    VehicleHud Hud => field ??= new VehicleHud(mod, _driven, _hud, vehicle => Info.Open(vehicle));
+    internal VehicleToolbar Toolbar => field ??= new VehicleToolbar(mod, _driven, _hud);
+
     /// <summary>
     /// The running engines' speed and load, which the drawing's exhaust and the engine sounds follow.
     /// </summary>
@@ -76,6 +81,9 @@ sealed class VehicleDisplay(ModContext mod, IReadOnlyList<Func<BlastEffect, bool
         MapPatch.Install(mod, routes.Draw);
         Info.Register();
         Picker.Register();
+        var settings = mod.AddSettings(_hud);
+        Hud.Register(settings);
+        Toolbar.Register(settings);
         mod.AddPlacementRule(new PlacementRule { Refuse = Refuse });
         VehicleConsole.Register(mod, Info);
         VehicleIntro.Register(mod);
@@ -174,6 +182,7 @@ sealed class VehicleDisplay(ModContext mod, IReadOnlyList<Func<BlastEffect, bool
         _nav.Update(frame.Snapshot);
         Info.Sync();
         Picker.Sync(frame);
+        Toolbar.Update(frame);
     }
 
     internal void PanelAsked(VehicleId id) => (_panelVehicle, _panelFrame) = (id, _frames);

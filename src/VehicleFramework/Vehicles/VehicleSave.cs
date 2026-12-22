@@ -46,6 +46,16 @@ static class VehicleSave
         public int FlightMode { get; init; }
         public bool Flying { get; init; }
         /// <summary>
+        /// The player's settings of it (<see cref="SpeedLimit"/>'s and <see cref="CombatStance"/>'s numbers, an air vehicle's height in units),
+        /// each absent as it comes (also in a save from before them).
+        /// </summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+        public int SpeedLimit { get; init; }
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+        public int CombatStance { get; init; }
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public float? CruiseHeight { get; init; }
+        /// <summary>
         /// Who holds each seat as a job, by seat, as <see cref="Riders"/> are written (null: nobody).
         /// </summary>
         public string[]? SeatJobs { get; init; }
@@ -126,6 +136,11 @@ static class VehicleSave
     {
         public bool FuelCharges { get; init; }
         /// <summary>
+        /// Whether the vehicles go by their drivers' speed modes (<see cref="SetSpeedControl"/>; absent: by their own limits).
+        /// </summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+        public bool CharacterSpeeds { get; init; }
+        /// <summary>
         /// The shells in flight (absent: none) and the number the last one launched got.
         /// </summary>
         public List<ShellEntry>? Shells { get; init; }
@@ -140,11 +155,12 @@ static class VehicleSave
 
     /// <summary>
     /// What a save holds: the number of the last notice read (0: none), the vehicles, each with its inventory's items as written (null: none),
-    /// and whether its fuel items have their charges.
+    /// whether its fuel items have their charges and whether the vehicles go by their drivers' speed modes.
     /// </summary>
     public sealed record Saved(int NoticeRead, IReadOnlyList<(SavedVehicle Vehicle, string? Items)> Vehicles)
     {
         public bool FuelCharges { get; init; }
+        public bool CharacterSpeeds { get; init; }
         /// <summary>
         /// The shells in flight (a malformed one left out) and the number the last one launched got.
         /// </summary>
@@ -153,7 +169,7 @@ static class VehicleSave
     }
 
     public static void Write(Stream stream, IEnumerable<SavedVehicle> vehicles, int noticeRead = 0, bool fuelCharges = true,
-        IReadOnlyList<SavedShell>? shells = null, int nextShell = 0)
+        IReadOnlyList<SavedShell>? shells = null, int nextShell = 0, bool characterSpeeds = false)
     {
         var entries = vehicles.Select(v => new Entry(v.Definition,
             [v.Position.X, v.Position.Y, v.Position.Z, v.Rotation.X, v.Rotation.Y, v.Rotation.Z, v.Rotation.W],
@@ -169,6 +185,9 @@ static class VehicleSave
             Engine = v.Engine,
             FlightMode = (int)v.FlightMode,
             Flying = v.Flying,
+            SpeedLimit = (int)v.SpeedLimit,
+            CombatStance = (int)v.CombatStance,
+            CruiseHeight = v.CruiseHeight,
             SeatJobs = v.SeatJobs is { } jobs && jobs.Any(j => !j.IsNone) ? [.. jobs.Select(j => j.ToString())] : null,
             Wheels = v.Wheels,
             Motion = v.Motion,
@@ -194,7 +213,7 @@ static class VehicleSave
             ? shells.Select(s => new ShellEntry(s.Id, s.Definition, [s.Position.X, s.Position.Y, s.Position.Z, s.Velocity.X, s.Velocity.Y, s.Velocity.Z],
                 s.Age, s.Shooter.ToString())).ToList()
             : null;
-        JsonSerializer.Serialize(stream, new File(noticeRead, entries) { FuelCharges = fuelCharges, Shells = flying, NextShell = nextShell });
+        JsonSerializer.Serialize(stream, new File(noticeRead, entries) { FuelCharges = fuelCharges, CharacterSpeeds = characterSpeeds, Shells = flying, NextShell = nextShell });
     }
 
     /// <summary>
@@ -210,6 +229,7 @@ static class VehicleSave
         return new Saved(file?.Notice ?? 0, [.. Vehicles(file?.Vehicles ?? [])])
         {
             FuelCharges = file?.FuelCharges ?? false,
+            CharacterSpeeds = file?.CharacterSpeeds ?? false,
             Shells = [.. Shells(file?.Shells ?? [])],
             NextShell = file?.NextShell ?? 0,
         };
@@ -243,6 +263,9 @@ static class VehicleSave
                 Engine = e.Engine,
                 FlightMode = e.FlightMode == (int)FlightMode.Hover ? FlightMode.Hover : FlightMode.Land,
                 Flying = e.Flying,
+                SpeedLimit = Known((SpeedLimit)Math.Clamp(e.SpeedLimit, byte.MinValue, byte.MaxValue)),
+                CombatStance = Known((CombatStance)Math.Clamp(e.CombatStance, byte.MinValue, byte.MaxValue)),
+                CruiseHeight = e.CruiseHeight,
                 SeatJobs = e.SeatJobs?.Select(Rider).ToArray(),
                 Wheels = e.Wheels,
                 Motion = e.Motion,
@@ -268,6 +291,11 @@ static class VehicleSave
             }, e.Items);
         }
     }
+
+    /// <summary>
+    /// A saved setting, the default for a value this version does not know.
+    /// </summary>
+    static T Known<T>(T value) where T : struct, Enum => Enum.IsDefined(value) ? value : default;
 
     /// <summary>
     /// A rider's lasting id as written (hexadecimal; none for an empty seat).

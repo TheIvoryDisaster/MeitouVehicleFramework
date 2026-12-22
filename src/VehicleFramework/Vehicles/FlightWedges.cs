@@ -30,7 +30,7 @@ internal sealed class FlightWedge
 /// <summary>
 /// Air vehicles flying together: the ones one move order sends form a wedge (one ahead,
 /// two behind it either side, three behind those), each sent to its place of that wedge at the order's point. On the way a follower
-/// keeps its place off the leader (<see cref="FlightState.Slot"/>), the leader keeps to what its slowest member makes and waits for
+/// keeps its place off the leader (<see cref="FlightState.Slot"/>), the leader keeps to what its slowest member is taken at (what it makes, less by its speed limit) and waits for
 /// one that falls behind or is not up yet (<see cref="FlightState.WedgeCap"/>). Any two air vehicles close in the air push each other
 /// apart (<see cref="FlightState.Avoid"/>). Not saved: after a load each flies to its own place. Serial phases.
 /// </summary>

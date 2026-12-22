@@ -3290,10 +3290,10 @@ public sealed record FlightDefinition
     /// </summary>
     public float Efficiency { get; init; } = 0.62f;
     /// <summary>
-    /// The height it flies at over the ground (units), and the least it keeps over anything standing on the ground (buildings, trees,
-    /// rocks, other vehicles).
+    /// The height it flies at over the ground (units) until the player sets another (<see cref="FlightHeights"/>), and the least it keeps over
+    /// anything standing on the ground (buildings, trees, rocks, other vehicles).
     /// </summary>
-    public float CruiseHeight { get; init; } = 220;
+    public float CruiseHeight { get; init; } = 300;
     public float Clearance { get; init; } = 70;
     /// <summary>
     /// The most it leans to speed up, slow down and turn (radians), and the fastest its nose turns (radians per second).

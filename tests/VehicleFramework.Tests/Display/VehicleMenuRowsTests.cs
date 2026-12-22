@@ -73,14 +73,14 @@ public class VehicleMenuRowsTests
         CharacterId ruka = scene.Add("Ruka", MenuScene.DriverSeat), beep = scene.Add("Beep"), hep = scene.Add("Hep", MenuScene.Bench);
         scene.Selected = [ruka, beep, hep];
 
-        Assert.Equal(["Board", "Exit vehicle", "Vehicle info"], scene.Captions());
+        Assert.Equal(["Board", "Exit vehicle", "Set combat AI: evade", "Vehicle info"], scene.Captions());
         scene.Row("Board").Choose();
         scene.Row("Exit vehicle").Choose();
         Assert.Equal([beep], Assert.IsType<BoardOrder>(scene.Sent[0]).Characters);
         Assert.Equal([ruka, hep], Assert.IsType<LeaveVehicleOrder>(scene.Sent[1]).Characters);
 
         scene.Selected = [ruka, hep];
-        Assert.Equal(["Exit vehicle", "Vehicle info"], scene.Captions());
+        Assert.Equal(["Exit vehicle", "Set combat AI: evade", "Vehicle info"], scene.Captions());
     }
 
     [Fact]
@@ -134,7 +134,7 @@ public class VehicleMenuRowsTests
         Assert.Empty(scene.Sent);
 
         scene.Selected = [hep];
-        Assert.Equal(["Change seat", "Exit vehicle", "Vehicle info"], scene.Captions());
+        Assert.Equal(["Change seat", "Exit vehicle", "Set combat AI: evade", "Vehicle info"], scene.Captions());
         scene.Row("Change seat").Choose();
         Assert.Equal(2, scene.Pickers.Count);
     }
@@ -162,7 +162,7 @@ public class VehicleMenuRowsTests
 
         scene = new MenuScene(MenuScene.Cart);
         scene.Selected = [scene.Add("Ruka", seat: 0)];
-        Assert.Equal(["Change seat", "Let go", "Vehicle info"], scene.Captions());
+        Assert.Equal(["Change seat", "Let go", "Set combat AI: evade", "Vehicle info"], scene.Captions());
     }
 
     [Fact]
@@ -225,14 +225,53 @@ public class VehicleMenuRowsTests
         scene.Selected = [scene.Add("Ruka", MenuScene.DriverSeat)];
         scene.Change(v => v with
         {
-            Health = 0.5f, Refuelable = true, Recoverable = true, Stores = [Store("grid")], Flight = new FlightView(FlightMode.Land, default, 0, 0, 0),
+            Health = 0.5f, Refuelable = true, Recoverable = true, Stores = [Store("grid")],
+            Flight = new FlightView(FlightMode.Land, default, 0, 0, 0) { CruiseHeight = 300 },
         });
 
-        Assert.Equal(["Change seat", "Exit vehicle", "Lower ramp", "Turn lights off", "Set mode: fly and hover", "Repair", "Refuel", "Recover",
-            "Inventory", "Vehicle info"], scene.Captions());
+        Assert.Equal(["Change seat", "Exit vehicle", "Lower ramp", "Turn lights off", "Set mode: fly and hover", "Set flying height: 40 m",
+            "Set combat AI: evade", "Repair", "Refuel", "Recover", "Inventory", "Vehicle info"], scene.Captions());
         // The game's sort knows its own captions to the letter: one of the same word would leave its place.
         Assert.All(scene.Rows(), row => Assert.NotEqual(row.Caption.Trim(), row.Caption));
         scene.Row("Vehicle info").Choose();
         Assert.Equal(1, scene.InfoShown);
+    }
+    [Fact]
+    public void WhatTheToolbarSetsIsLeftOutOfTheMenu()
+    {
+        var ramp = new RampDefinition(default, 1, 1);
+        var oneRamp = MenuScene.ArmedCar with { Lights = [new VehicleLight(default, default)], Ramps = [ramp] };
+        foreach (var definition in new[] { oneRamp, oneRamp with { Ramps = [ramp with { Name = "Bow" }, ramp with { Name = "Stern" }] } })
+        {
+            var scene = new MenuScene(definition) { OnToolbar = true };
+            scene.Selected = [scene.Add("Ruka", MenuScene.DriverSeat)];
+            scene.Change(v => v with
+            {
+                Flight = new FlightView(FlightMode.Land, default, 0, 0, 0), Anchors = [new AnchorView(AnchorPhase.Stowed, default, default, default, 0, 0, 0)],
+            });
+
+            string[] ramps = definition.Ramps.Count == 1 ? [] : ["Lower: Bow", "Lower: Stern"];
+            Assert.Equal(["Change seat", "Exit vehicle", .. ramps, "Vehicle info"], scene.Captions());
+        }
+    }
+
+    [Fact]
+    public void ADriverSetsHeightAndCombatAiInTheMenuAndAPassengerDoesNot()
+    {
+        var scene = new MenuScene(MenuScene.ArmedCar);
+        CharacterId ruka = scene.Add("Ruka", MenuScene.DriverSeat), beep = scene.Add("Beep", MenuScene.Bench);
+        scene.Selected = [ruka];
+        scene.Change(v => v with { CombatStance = CombatStance.Off, Flight = new FlightView(FlightMode.Land, default, 0, 0, 0) { CruiseHeight = 500 } });
+
+        scene.Row("Set flying height: 10 m").Choose();
+        scene.Row("Set combat AI: auto").Choose();
+        Assert.Equal(
+        [
+            new SetFlightHeight(MenuScene.Vehicle, 10) { Tick = MenuScene.Tick },
+            new SetCombatStance(MenuScene.Vehicle, CombatStance.Auto) { Tick = MenuScene.Tick },
+        ], scene.Sent);
+
+        scene.Selected = [beep];
+        Assert.Equal(["Change seat", "Exit vehicle", "Set mode: fly and hover", "Vehicle info"], scene.Captions());
     }
 }

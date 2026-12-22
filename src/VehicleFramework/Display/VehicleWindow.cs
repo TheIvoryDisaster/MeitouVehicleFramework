@@ -672,12 +672,11 @@ sealed class VehicleWindow(ModContext mod, VehicleDisplay display, EngineRevs re
     static Figures Overview(VehicleSnapshot v, EngineRevs revs, UiWindowBind bind)
     {
         var d = v.Definition;
-        string health = N(v.Health * d.Health), most = N(d.Health);
         int taken = v.Riders.Count(r => !r.IsNone);
         float chassis = d.Bare.Mass;
         return new(
         [
-            (Texts.Tr("Condition"), v.Destroyed ? Texts.Tr("Destroyed") : v.Broken ? Texts.Tr("{1} of {2}, broken", health, most) : Texts.Tr("{1} of {2}", health, most)),
+            (Texts.Tr("Condition"), Condition(v)),
             (Texts.Tr("Speed"), bind.SpeedText(MathF.Abs(v.Speed))),
             (Texts.Tr("RPM"), Rpm(v, revs)),
             (Texts.Tr("Mass"), Texts.Tr("{1} kg", N(d.Mass + v.Load))),
@@ -687,6 +686,25 @@ sealed class VehicleWindow(ModContext mod, VehicleDisplay display, EngineRevs re
             (Texts.Tr("Seats"), Texts.Tr("{1} of {2} taken", taken, d.Seats.Count)),
         ]);
     }
+
+    /// <summary>
+    /// The health <paramref name="v"/> has left of all of it, and whether it is broken.
+    /// </summary>
+    internal static string Condition(VehicleSnapshot v)
+    {
+        string health = N(v.Health * v.Definition.Health), most = N(v.Definition.Health);
+        return v.Destroyed ? Texts.Tr("Destroyed") : v.Broken ? Texts.Tr("{1} of {2}, broken", health, most) : Texts.Tr("{1} of {2}", health, most);
+    }
+
+    /// <summary>
+    /// The litres in the tanks the engine of <paramref name="v"/> uses, of what those hold (<see cref="UsedCapacity"/>).
+    /// </summary>
+    internal static string FuelLeft(VehicleSnapshot v) => Texts.Tr("{1} / {2} l", N(v.Fuel), N(UsedCapacity(v)));
+
+    /// <summary>
+    /// The litres the tanks the engine of <paramref name="v"/> uses hold when full.
+    /// </summary>
+    internal static float UsedCapacity(VehicleSnapshot v) => v.Tanks.Where(t => !t.Transport && t.Tap.Use).Sum(t => t.Capacity);
 
     /// <summary>
     /// What drives a vehicle and how fast it goes.
@@ -716,12 +734,11 @@ sealed class VehicleWindow(ModContext mod, VehicleDisplay display, EngineRevs re
     {
         var d = v.Definition;
         float rate = MathF.Max(v.FuelRate, 0);
-        float usable = v.Tanks.Where(t => !t.Transport && t.Tap.Use).Sum(t => t.Capacity);
         var headings = new HashSet<int>();
         List<(string Name, string Value)> rows = d.Fuelled
             ? [
                 (Texts.Tr("Internal tanks"), ""),
-                (Texts.Tr("Fuel"), Texts.Tr("{1} / {2} l", N(v.Fuel), N(usable))),
+                (Texts.Tr("Fuel"), FuelLeft(v)),
                 (Texts.Tr("Consumption"), v.FuelRate < 0 ? "-" : Texts.Tr("{1} l/h", rate.ToString(rate >= WholeLitres ? "0" : "0.0", CultureInfo.InvariantCulture))),
                 (Texts.Tr("Lasts"), rate > 0 ? Texts.Tr("{1} h", (v.Fuel / rate).ToString("0.0", CultureInfo.InvariantCulture)) : "-"),
             ]

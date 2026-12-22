@@ -4,7 +4,7 @@ using Meitou.Simulation.Movement;
 namespace VehicleFramework.Vehicles;
 
 /// <summary>
-/// A convoy on its way: the vehicles of one far move order whose player drivers keep group speed, in single
+/// A convoy on its way: the vehicles of one far move order going together (<see cref="VehicleConvoys.Together"/>), in single
 /// file, in an order given at the start (a manned turret at the head and one at the tail). The leader drives to the order's point as any vehicle
 /// does, at a steady pace, and leaves a trail; the others set off one by one and follow the trail behind the vehicle ahead, at a gap that grows
 /// with their speed. Once the leader is there, the others close up behind it and stop. A member that gets stuck, finds no way, breaks, loses its
@@ -377,7 +377,7 @@ internal sealed class VehicleColumns
     #region Forming
 
     /// <summary>
-    /// A move order's vehicles (nearest the target first) and their places: those on plain drives there whose player drivers keep group speed
+    /// A move order's vehicles (nearest the target first) and their places: those on plain drives there that go together (<see cref="Grouped"/>)
     /// make a column when they are at least two of one medium and start <see cref="Far"/> from the target, a ground column in the order its
     /// members get out of their cluster (<see cref="Gather"/>), a sea column by <see cref="SeaLeader"/>; its leader is sent to the target itself. The same vehicles sent again while they are a column stay one, with its trail.
     /// </summary>
@@ -386,7 +386,7 @@ internal sealed class VehicleColumns
     {
         foreach (var medium in new[] { VehicleMedium.Ground, VehicleMedium.Water })
         {
-            var members = ordered.Where(v => v.Definition.Medium == medium && Grouped(world, v) && places.TryGetValue(v, out var place)
+            var members = ordered.Where(v => v.Definition.Medium == medium && Grouped(world, v, system.CharacterSpeeds) && places.TryGetValue(v, out var place)
                 && v.Route.Goal == place && v.Route.Final is null && v.Route.Forced == 0).ToList();
             if (members.Count < 2 || Vector2.Distance(Flat(members[0].Position), Flat(target)) < Far)
             {
@@ -489,10 +489,10 @@ internal sealed class VehicleColumns
     }
 
     /// <summary>
-    /// Whether a player's driver takes <paramref name="v"/> at group speed.
+    /// Whether <paramref name="v"/>'s driver takes it along with the others of its order (<see cref="VehicleConvoys.Together"/>).
     /// </summary>
-    static bool Grouped(World world, Vehicle v) =>
-        world.Characters.TryResolveNext(v.Driver, out int slot) && world.Characters.Cold(slot) is { IsPlayer: true, RunSpeed: SpeedMode.Group };
+    static bool Grouped(World world, Vehicle v, bool characters) =>
+        world.Characters.TryResolveNext(v.Driver, out int slot) && world.Characters.Cold(slot) is { } driver && VehicleConvoys.Together(driver, characters);
 
     #endregion
 
@@ -741,7 +741,7 @@ internal sealed class VehicleColumns
     }
 
     /// <summary>
-    /// A group sent by one order that makes no column (a short way, or not at group speed): those of its ground vehicles parked in a cluster
+    /// A group sent by one order that makes no column (a short way, or not going together): those of its ground vehicles parked in a cluster
     /// (<see cref="ClusterGap"/> of each other) set off one at a time as a column's do (<see cref="Depart"/>), each on its way out and then
     /// on its own to its own place; the others wait still. Two or more, or one sent alone from among parked vehicles, else nothing is done.
     /// All their ways are planned before the first moves, each from the way out it would have with those before it gone.
@@ -843,9 +843,10 @@ internal sealed class VehicleColumns
     /// Before the drivers drive: each column's members checked, a ground column's next member let go (<see cref="Depart"/>), its trail grown,
     /// its followers' paths and everyone's caps set; once the leader is there the followers close up and stop, and with all of them stopped
     /// the column is gone. A column's member that was told to stop on the way stops the others too (<see cref="Cancel"/>); one that can't go on
-    /// stopped them before (<see cref="VehicleConvoys.Check"/>).
+    /// stopped them before (<see cref="VehicleConvoys.Check"/>). <paramref name="characters"/>: the drivers' own speed modes hold
+    /// (<see cref="SetSpeedControl"/>).
     /// </summary>
-    public void Step(World world, IReadOnlyList<Vehicle> all, GroundMap? map, Func<float, float, float>? terrain, float dt)
+    public void Step(World world, IReadOnlyList<Vehicle> all, GroundMap? map, Func<float, float, float>? terrain, float dt, bool characters)
     {
         _all = all;
         foreach (var (key, column) in _columns.ToArray())
@@ -866,8 +867,8 @@ internal sealed class VehicleColumns
                 continue;
             }
 
-            // A member sent elsewhere or out of group speed goes its own way; when the leader does, the next one leads.
-            foreach (var gone in column.Members.Where(v => !column.Arrived.Contains(v) && (v.Route.Goal != column.Places[v] || !Grouped(world, v))).ToArray())
+            // A member sent elsewhere or no longer going with the others (Grouped) goes its own way; when the leader does, the next one leads.
+            foreach (var gone in column.Members.Where(v => !column.Arrived.Contains(v) && (v.Route.Goal != column.Places[v] || !Grouped(world, v, characters))).ToArray())
             {
                 if (CombatTrace.On) CombatTrace.State(world, gone, "column-left", "sent elsewhere");
                 Release(column, gone);
@@ -944,8 +945,8 @@ internal sealed class VehicleColumns
     /// <summary>
     /// The leader's cap: on its way out of the cluster <see cref="ExitSpeed"/>; while the column forms up, <see cref="FormSpeed"/> to its
     /// forming point (<see cref="VehicleColumn.FormArc"/> along its trail), held there until every follower is out and closed up to within
-    /// <see cref="ClosedGap"/> of its gap (or <see cref="FormMost"/> passed); then a steady pace (<see cref="LeadShare"/> of its own top speed,
-    /// <see cref="FollowShare"/> of the slowest follower's at most; its own driver slows for the ground and the bends), less the farther the
+    /// <see cref="ClosedGap"/> of its gap (or <see cref="FormMost"/> passed); then a steady pace (<see cref="LeadShare"/> of what it is taken
+    /// at (<see cref="Vehicle.Ceiling"/>), <see cref="FollowShare"/> of the slowest follower's at most; its own driver slows for the ground and the bends), less the farther the
     /// column is stretched past <see cref="Slack"/>; stopped from <see cref="WaitStretch"/> until it is down to <see cref="GoStretch"/>. It
     /// starts at <see cref="Creep"/> and changes by <see cref="LeaderEase"/> a second at most.
     /// </summary>
@@ -969,7 +970,7 @@ internal sealed class VehicleColumns
             }
         }
 
-        float cruise = MathF.Min(leader.Makes * LeadShare, column.Members.Skip(1).Min(v => v.Makes) * FollowShare);
+        float cruise = MathF.Min(leader.Ceiling * LeadShare, column.Members.Skip(1).Min(v => v.Ceiling) * FollowShare);
         float cap;
         if (column.Forming)
         {
@@ -1571,15 +1572,10 @@ internal sealed class VehicleColumns
     static float Depth(VehicleColumn column) => column.Members.Max(m => VehiclePaths.HoldOf(m).Depth);
 
     /// <summary>
-    /// The speed a hull makes at full throttle (<see cref="Vehicle.Attainable"/>: its top speed is only where its drive cuts out).
-    /// </summary>
-    static float Makes(Vehicle v) => v.Attainable > 0 ? v.Attainable : v.Definition.TopSpeed;
-
-    /// <summary>
     /// The member the others keep their places by: the slowest (of several, the largest), which sails the route as fast as it goes.
     /// </summary>
     static Vehicle Slowest(VehicleColumn column) =>
-        column.Members.OrderBy(Makes).ThenByDescending(v => v.Definition.Size.X * v.Definition.Size.Z).ThenBy(v => v.Id.Value).First();
+        column.Members.OrderBy(v => v.Ceiling).ThenByDescending(v => v.Definition.Size.X * v.Definition.Size.Z).ThenBy(v => v.Id.Value).First();
 
     /// <summary>
     /// The point <paramref name="arc"/> along the column's route and the way the route goes there; past either end, on along its first
@@ -1735,7 +1731,7 @@ internal sealed class VehicleColumns
         (column.Layout, column.Sequence) = Layout(column, across, arcs);
         (column.Stage, column.Speed, column.Stranded) = (2, 0, 0);
         RouteTrace.Write($"column route {column.Trail.Count} points, {column.Arc[^1]:0} long; "
-            + string.Join(", ", column.Members.Select(v => $"{v.Definition.Id}#{v.Id.Value} side {column.Layout[v].Side:0} back {column.Layout[v].Back:0} makes {Makes(v):0}")));
+            + string.Join(", ", column.Members.Select(v => $"{v.Definition.Id}#{v.Id.Value} side {column.Layout[v].Side:0} back {column.Layout[v].Back:0} makes {v.Ceiling:0}")));
         return true;
     }
 
@@ -1910,11 +1906,11 @@ internal sealed class VehicleColumns
             f.Line += Math.Clamp(wanted - f.Line, -slide, slide);
             float lag = Keep(column, v, f, column.Reference - back, length - back, f.Line, Water, dt);
             formed &= f.Joined && MathF.Abs(f.Behind) < FormedGap;
-            if (v == pace) f.Cap = leads ? Makes(slowest) * column.Share : Makes(v);
+            if (v == pace) f.Cap = leads ? slowest.Ceiling * column.Share : v.Ceiling;
             else
             {
                 // What it makes up by itself within CatchSeconds is nothing to slow for.
-                lag -= MathF.Max(0, Makes(v) - Makes(slowest)) * CatchSeconds;
+                lag -= MathF.Max(0, v.Ceiling - slowest.Ceiling) * CatchSeconds;
                 if (lag > worst) (worst, hindmost) = (lag, v);
             }
 
@@ -2089,7 +2085,7 @@ internal sealed class VehicleColumns
             }
 
             route.Trailing = false;
-            f.Cap = f.Behind > 0 ? float.MaxValue : MathF.Max(column.Speed * AheadShare, Makes(v) * OwnCapShare);
+            f.Cap = f.Behind > 0 ? float.MaxValue : MathF.Max(column.Speed * AheadShare, v.Ceiling * OwnCapShare);
             return MathF.Max(0, f.Behind) + off / 2;
         }
 

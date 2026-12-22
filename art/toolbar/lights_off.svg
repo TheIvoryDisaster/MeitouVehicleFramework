@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <path id="lamp" d="M29 7H34C49 7 57 18 57 32C57 46 49 57 34 57H29Z"/>
+    <path id="beams" fill="none" d="M18 32H7M18 52L8 48.5"/>
+    <path id="off" fill="none" d="M9 9L55 55"/>
+  </defs>
+  <use href="#lamp" fill="#000" stroke="#000" stroke-width="11"/>
+  <use href="#beams" fill="#000" stroke="#000" stroke-width="11"/>
+  <use href="#lamp" fill="#fff" stroke="#fff" stroke-width="5"/>
+  <use href="#beams" fill="#fff" stroke="#fff" stroke-width="5"/>
+  <use href="#off" fill="#000" stroke="#000" stroke-width="11"/>
+  <use href="#off" fill="#fff" stroke="#fff" stroke-width="5"/>
+</svg>

@@ -145,6 +145,8 @@ internal sealed class Vehicle(VehicleId id, VehicleDefinition definition, BodyHa
         Array.Copy(Sheltering, sheltering, keep);
         var kept = Definition.FuelSlots.ToList();
         Stations = VehicleWeapons.Refit(Stations, Definition, next, Unalerted);
+        // A height nobody set goes with the definition's.
+        if (CruiseHeight == (Definition.Flight?.CruiseHeight ?? 0)) CruiseHeight = next.Flight?.CruiseHeight ?? 0;
         (Definition, Riders, SeatedAt, Passive, Sheltering, Covered) = (next, riders, seated, passive, sheltering, covered);
         OwnFuel = next.BuiltInTanks.Count > 0 ? 0 : MathF.Min(OwnFuel, FuelTanks.Own(next, FuelPool.Tanks));
         if (next.BuiltInTanks.Count != BuiltIn.Length)
@@ -494,8 +496,16 @@ internal sealed class Vehicle(VehicleId id, VehicleDefinition definition, BodyHa
     /// </summary>
     public bool Down;
     /// <summary>
-    /// The fastest its driver takes it this tick (units per second; <see cref="VehicleConvoys"/>: the speed mode, the convoy, one of its convoy
-    /// ahead).
+    /// The player's settings of it, its own and not its driver's: how fast its orders take it (<see cref="SetSpeedLimit"/>), what its combat AI
+    /// may do (<see cref="SetCombatStance"/>) and, an air vehicle's, the height it flies at over the ground (units;
+    /// <see cref="SetFlightHeight"/>, its definition's until it is set; 0 for any other).
+    /// </summary>
+    public SpeedLimit SpeedLimit;
+    public CombatStance CombatStance;
+    public float CruiseHeight = definition.Flight?.CruiseHeight ?? 0;
+    /// <summary>
+    /// The fastest its driver takes it this tick (units per second; <see cref="VehicleConvoys"/>: its speed limit or its driver's speed mode,
+    /// the convoy, one of its convoy ahead).
     /// </summary>
     internal float SpeedCap = float.MaxValue;
     /// <summary>
@@ -534,6 +544,14 @@ internal sealed class Vehicle(VehicleId id, VehicleDefinition definition, BodyHa
     /// What it makes at full throttle now (<see cref="Attainable"/>), its figure until that is counted.
     /// </summary>
     internal float Makes => Attainable > 0 ? Attainable : Definition.TopSpeed;
+    /// <summary>
+    /// The share of what it makes its speed limit leaves it this tick (<see cref="SpeedLimits"/>; 1: no limit holds), the most it is taken at by
+    /// that (units per second), and the slowest such ceiling among the vehicles it is under way with, its own included
+    /// (<see cref="float.MaxValue"/>: none is limited). Found again every tick, not saved.
+    /// </summary>
+    internal float LimitShare = 1;
+    internal float Ceiling => Makes * LimitShare;
+    internal float Slowed = float.MaxValue;
     /// <summary>
     /// The last tick its driver had a task (<see cref="VehicleExits.Committed"/>; min: none since the load). Not saved: after a load a parked
     /// vehicle's riders are free.

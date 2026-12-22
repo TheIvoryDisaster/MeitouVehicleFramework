@@ -5,11 +5,13 @@ namespace VehicleFramework.Vehicles;
 
 /// <summary>
 /// Vehicles driven together (engine choice): the vehicles one move order sends make a convoy of their own
-/// (<see cref="Vehicle.Convoy"/>), several of them each to its own place of a grid round the target, and those in group speed far from it a
-/// column (<see cref="VehicleColumns"/>); each tick a player's driver keeps to its column's cap, else to the speed mode the HUD gives it (walk:
-/// its walk speed, run: half its top speed by the ground's grip (<see cref="RunCap"/>), free: none, group: its convoy's, what the slowest vehicle
-/// makes now (<see cref="Vehicle.Makes"/>), and for one ahead of the convoy's hindmost that one's speed, less the farther ahead it is), and keeps behind another vehicle of
-/// its convoy on its way, at that one's speed along the way. A convoy stops as a whole when one of it can't go on (<see cref="Check"/>). Serial phases.
+/// (<see cref="Vehicle.Convoy"/>), several of them each to its own place of a grid round the target, and those going together
+/// (<see cref="Together"/>) far from it a column (<see cref="VehicleColumns"/>); each tick a player's driver keeps to its column's cap, else to its
+/// convoy's: what the slowest vehicle is taken at now (<see cref="Vehicle.Ceiling"/>: what it makes, less by its speed limit), and for one ahead of
+/// the convoy's hindmost that one's speed, less the farther ahead it is; and it keeps behind another vehicle of
+/// its convoy on its way, at that one's speed along the way. Where the characters' own speeds hold instead (<see cref="SetSpeedControl"/>), it keeps to
+/// the speed mode the HUD gives it (walk: its walk speed, run: half its top speed by the ground's grip (<see cref="RunCap"/>), free: none, group: the
+/// convoy's). A convoy stops as a whole when one of it can't go on (<see cref="Check"/>). Serial phases.
 /// </summary>
 internal static class VehicleConvoys
 {
@@ -60,7 +62,7 @@ internal static class VehicleConvoys
     /// <summary>
     /// Whether <paramref name="v"/> is on its way by an order (its last stage or one on the way to it).
     /// </summary>
-    static bool UnderWay(Vehicle v) => (v.Route.Goal is not null || v.Route.Final is not null) && v.Route.Tactic is null;
+    internal static bool UnderWay(Vehicle v) => (v.Route.Goal is not null || v.Route.Final is not null) && v.Route.Tactic is null;
 
     /// <summary>
     /// Each tick before anybody drives: the first of each convoy that was on its way and no longer can go on (<see cref="Vehicle.Able"/>),
@@ -262,12 +264,13 @@ internal static class VehicleConvoys
     #region Speed
 
     /// <summary>
-    /// Before the drivers drive: each vehicle's cap for this tick (<see cref="Vehicle.SpeedCap"/>), its speed mode's and its convoy's for a
-    /// player's driver, and the one that keeps it behind another of its convoy on its way; and the tip it drives by (<see cref="Vehicle.Tip"/>).
+    /// Before the drivers drive: each vehicle's cap for this tick (<see cref="Vehicle.SpeedCap"/>), its convoy's and its own limit's for a
+    /// player's driver (its speed mode's where the <paramref name="characters"/> set the speeds, <see cref="SetSpeedControl"/>), and the one that
+    /// keeps it behind another of its convoy on its way; and the tip it drives by (<see cref="Vehicle.Tip"/>).
     /// </summary>
-    public static void Step(World world, IReadOnlyList<Vehicle> vehicles, VehicleColumns columns, FlightWedges wedges)
+    public static void Step(World world, IReadOnlyList<Vehicle> vehicles, VehicleColumns columns, FlightWedges wedges, bool characters)
     {
-        var groups = Groups(world, vehicles);
+        var groups = Groups(world, vehicles, characters);
         foreach (var v in vehicles)
         {
             (v.SpeedCap, v.SoftCap) = (float.MaxValue, false);
@@ -283,7 +286,11 @@ internal static class VehicleConvoys
 
             if (cold.IsPlayer && columns.Cap(v) is { } column) (v.SpeedCap, v.SoftCap) = (column, true);
             // A wedge keeps its own together (FlightWedges): group speed adds nothing to it.
-            else if (cold.IsPlayer && !(cold.RunSpeed == SpeedMode.Group && wedges.Of(v) is not null)) v.SpeedCap = ModeCap(world, v, cold, groups);
+            else if (cold.IsPlayer && !(Together(cold, characters) && wedges.Of(v) is not null))
+                v.SpeedCap = characters ? ModeCap(world, v, cold, groups) : GroupCap(v, groups);
+
+            // Its own limit: whatever its convoy has it do to catch up, it goes no faster.
+            if (cold.IsPlayer && v.LimitShare < 1 && v.Ceiling < v.SpeedCap) (v.SpeedCap, v.SoftCap) = (v.Ceiling, false);
 
             // Those who walk with it go no faster than the slowest of them does now.
             if (Legs(world, v) is var legs && legs < v.SpeedCap) (v.SpeedCap, v.SoftCap) = (legs, false);
@@ -308,27 +315,37 @@ internal static class VehicleConvoys
     }
 
     /// <summary>
-    /// The cap of a player's driver's speed mode: its walk speed, <see cref="RunCap"/>, none, or in group speed what its convoy's slowest makes now, and past
-    /// <see cref="LeadSlack"/> ahead of the convoy's hindmost that one's ground speed less <see cref="FallBack"/> of the rest (at least
-    /// <see cref="LeadCreep"/>; none of that within <see cref="ParkReach"/> of its place, nor for one the hindmost keeps behind).
+    /// Whether the vehicle <paramref name="driver"/> drives goes with the others its order sent: any player's driver's does; where the
+    /// <paramref name="characters"/> set the speeds (<see cref="SetSpeedControl"/>), one in group speed.
     /// </summary>
-    static float ModeCap(World world, Vehicle v, CharacterCold cold, Dictionary<int, Convoy> groups)
+    internal static bool Together(CharacterCold driver, bool characters) => driver.IsPlayer && (!characters || driver.RunSpeed == SpeedMode.Group);
+
+    /// <summary>
+    /// The cap of a player's driver's speed mode: its walk speed, <see cref="RunCap"/>, none, or in group speed its convoy's (<see cref="GroupCap"/>).
+    /// </summary>
+    static float ModeCap(World world, Vehicle v, CharacterCold cold, Dictionary<int, Convoy> groups) => cold.RunSpeed switch
     {
-        switch (cold.RunSpeed)
-        {
-            case SpeedMode.Walk:
-                return world.Characters.TryResolveNext(v.Driver, out int slot) ? world.Characters.Next[slot].WalkSpeed : float.MaxValue;
-            case SpeedMode.Run:
-                return RunCap(v);
-            case SpeedMode.Group when groups.TryGetValue(v.Convoy, out var group):
-                float left = VehicleDriver.Remaining(v), ahead = group.Left - left - LeadSlack;
-                // Nor one on the hindmost's way just ahead of it: that one keeps behind it (FollowCap), and held for it, both crept at the
-                // lead creep and a converging group stood 35-55 m short of its places.
-                bool before = group.Hind is { } hind && hind != v && Gap(hind, v) is not null;
-                return ahead <= 0 || left <= ParkReach || before ? group.Top : MathF.Min(group.Top, MathF.Max(LeadCreep, group.HindSpeed - ahead * FallBack));
-            default:
-                return float.MaxValue;
-        }
+        SpeedMode.Walk => world.Characters.TryResolveNext(v.Driver, out int slot) ? world.Characters.Next[slot].WalkSpeed : float.MaxValue,
+        SpeedMode.Run => RunCap(v),
+        SpeedMode.Group => GroupCap(v, groups),
+        _ => float.MaxValue,
+    };
+
+    /// <summary>
+    /// The cap of one of a convoy going together: what its slowest is taken at now, and past
+    /// <see cref="LeadSlack"/> ahead of the convoy's hindmost that one's ground speed less <see cref="FallBack"/> of the rest (at least
+    /// <see cref="LeadCreep"/>; none of that within <see cref="ParkReach"/> of its place, nor for one the hindmost keeps behind). None for one in no
+    /// such convoy.
+    /// </summary>
+    static float GroupCap(Vehicle v, Dictionary<int, Convoy> groups)
+    {
+        if (!groups.TryGetValue(v.Convoy, out var group)) return float.MaxValue;
+
+        float left = VehicleDriver.Remaining(v), ahead = group.Left - left - LeadSlack;
+        // Nor one on the hindmost's way just ahead of it: that one keeps behind it (FollowCap), and held for it, both crept at the
+        // lead creep and a converging group stood 35-55 m short of its places.
+        bool before = group.Hind is { } hind && hind != v && Gap(hind, v) is not null;
+        return ahead <= 0 || left <= ParkReach || before ? group.Top : MathF.Min(group.Top, MathF.Max(LeadCreep, group.HindSpeed - ahead * FallBack));
     }
 
     /// <summary>
@@ -348,27 +365,32 @@ internal static class VehicleConvoys
     }
 
     /// <summary>
-    /// A convoy this tick: what its slowest makes now, the most way any of it has left (its hindmost's) and the hindmost's ground speed.
+    /// A convoy this tick: what its slowest is taken at now, the most way any of it has left (its hindmost's) and the hindmost's ground speed.
     /// </summary>
-    readonly record struct Convoy(float Top, float Left, float HindSpeed, Vehicle? Hind);
+    readonly record struct Convoy(float Top, float Left, float HindSpeed, Vehicle? Hind, int Count);
 
     /// <summary>
-    /// The convoys of the player's drivers in group speed, by convoy (its members on their way).
+    /// The convoys going together (<see cref="Together"/>), by convoy (its members on their way). One vehicle by itself is no group where the
+    /// vehicles' own limits hold: a cap at what it makes would keep it off full throttle.
     /// </summary>
-    static Dictionary<int, Convoy> Groups(World world, IReadOnlyList<Vehicle> vehicles)
+    static Dictionary<int, Convoy> Groups(World world, IReadOnlyList<Vehicle> vehicles, bool characters)
     {
         var groups = new Dictionary<int, Convoy>();
         foreach (var v in vehicles)
         {
             // One on its way aboard or about a deck goes by its stages and turn (VehicleDeckRoutes): no group to wait for.
             // Convoy 0 is no convoy (the combat AI's, a goal given by no order): each goes on its own.
-            if (v.Convoy == 0 || v.Route.Goal is null || v.Route.Final is not null || DriverOf(world, v) is not { IsPlayer: true, RunSpeed: SpeedMode.Group }) continue;
+            if (v.Convoy == 0 || v.Route.Goal is null || v.Route.Final is not null || DriverOf(world, v) is not { } cold || !Together(cold, characters)) continue;
 
             float left = VehicleDriver.Remaining(v);
-            var had = groups.GetValueOrDefault(v.Convoy, new Convoy(float.MaxValue, -1, 0, null));
-            groups[v.Convoy] = left > had.Left ? new Convoy(MathF.Min(had.Top, v.Makes), left, v.GroundSpeed, v)
-                : had with { Top = MathF.Min(had.Top, v.Makes) };
+            var had = groups.GetValueOrDefault(v.Convoy, new Convoy(float.MaxValue, -1, 0, null, 0));
+            groups[v.Convoy] = (left > had.Left ? new Convoy(MathF.Min(had.Top, v.Ceiling), left, v.GroundSpeed, v, 0)
+                : had with { Top = MathF.Min(had.Top, v.Ceiling) }) with { Count = had.Count + 1 };
         }
+
+        if (!characters)
+            foreach (var (convoy, group) in groups)
+                if (group.Count == 1) groups.Remove(convoy);
 
         return groups;
     }

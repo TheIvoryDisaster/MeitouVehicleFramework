@@ -90,7 +90,10 @@ sealed class VehicleMenus(ModContext mod, VehicleDisplay display, EngineRevs rev
     /// <paramref name="shift"/> is asked when a row is chosen.
     /// </summary>
     List<UiMenuVerb> Rows(VehicleSnapshot vehicle, IReadOnlyList<CharacterId> selected, long tick, Action<SimCommand> enqueue, Func<bool> shift, Vector2 cursor) =>
-        display.Shown is { } shown ? VehicleMenuRows.Of(vehicle, new MenuAsk(shown, selected, tick, enqueue, shift, new Windows(mod, display, cursor))) : [];
+        display.Shown is not { } shown ? [] : VehicleMenuRows.Of(vehicle, new MenuAsk(shown, selected, tick, enqueue, shift, new Windows(mod, display, cursor))
+        {
+            OnToolbar = display.Toolbar.Sets(vehicle.Id, shown),
+        });
 
     /// <summary>
     /// The windows of the display, for a menu opened at <paramref name="cursor"/> (screen pixels).

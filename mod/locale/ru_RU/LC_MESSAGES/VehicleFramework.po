@@ -186,6 +186,117 @@ msgstr "Лететь и зависнуть"
 msgid "Fly and land"
 msgstr "Лететь и сесть"
 
+msgid "Vehicle toolbar"
+msgstr "Панель машины"
+
+msgid "Vertical"
+msgstr "Вертикально"
+
+msgid "Horizontal"
+msgstr "Горизонтально"
+
+msgid "Compact"
+msgstr "Компактно"
+
+msgid "Frameless"
+msgstr "Без рамки"
+
+msgid "The vehicles stand one under the other instead of side by side."
+msgstr "Машины показаны одна под другой, а не в ряд."
+
+msgid "One line a vehicle: its driver's name and percentages in place of the bars."
+msgstr "Одна строка на машину: имя водителя и проценты вместо полос."
+
+msgid "No plate behind it, and clicks beside its icons reach the world."
+msgstr "Без подложки; щелчки мимо значков попадают в игровой мир."
+
+msgid "The icons stand one under the other instead of side by side."
+msgstr "Значки стоят один под другим, а не в ряд."
+
+msgid "Speed limit for move orders: none, the vehicle's full speed."
+msgstr "Ограничение скорости по приказам движения: нет, полный ход машины."
+
+msgid "Speed limit for move orders: {1}% of the vehicle's full speed."
+msgstr "Ограничение скорости по приказам движения: {1}% от полного хода машины."
+
+msgid "Flying height: {1,num} m above the ground."
+msgstr "Высота полёта: {1,num} м над землёй."
+
+msgid "Flight mode: it lands where it is sent."
+msgstr "Режим полёта: садится там, куда послали."
+
+msgid "Flight mode: it hovers where it is sent."
+msgstr "Режим полёта: зависает там, куда послали."
+
+msgid "Combat AI: auto. When attacked, the vehicle fights or keeps out of the way, by its own choice."
+msgstr "Боевой ИИ: авто. При нападении машина сама решает, драться или держаться в стороне."
+
+msgid "Combat AI: evade. When attacked, the vehicle only keeps out of the way. Gunners still fire."
+msgstr "Боевой ИИ: уклонение. При нападении машина только держится в стороне. Стрелки продолжают огонь."
+
+msgid "Combat AI: off. When attacked, the vehicle doesn't move by itself. Gunners still fire."
+msgstr "Боевой ИИ: выключен. При нападении машина сама не двигается. Стрелки продолжают огонь."
+
+msgid "Anchor: up."
+msgstr "Якорь: поднят."
+
+msgid "Anchor: moving."
+msgstr "Якорь: движется."
+
+msgid "Anchor: down."
+msgstr "Якорь: опущен."
+
+msgid "Anchors: only some are down."
+msgstr "Якоря: опущены только некоторые."
+
+msgid "Ramp: up."
+msgstr "Трап: поднят."
+
+msgid "Ramp: moving."
+msgstr "Трап: движется."
+
+msgid "Ramp: down."
+msgstr "Трап: опущен."
+
+msgid "Ramps: only some are down."
+msgstr "Трапы: опущены только некоторые."
+
+msgid "Lights: auto. They are on at night while somebody drives."
+msgstr "Фары: авто. Горят ночью, пока кто-то ведёт машину."
+
+msgid "Lights: off."
+msgstr "Фары: выключены."
+
+msgid "Lower all ramps"
+msgstr "Опустить все трапы"
+
+msgid "Raise all ramps"
+msgstr "Поднять все трапы"
+
+msgid "Stop: end the move order."
+msgstr "Стоп: прервать приказ движения."
+
+msgid "Click: next. Right click: previous."
+msgstr "Щелчок: следующее. Правый щелчок: предыдущее."
+
+msgid "Click: {1}"
+msgstr "Щелчок: {1}"
+
+msgid "The vehicles differ: this is the first one's. A click sets them all."
+msgstr "У машин по-разному: показано для первой. Щелчок задаст всем одно."
+
+msgid "Set flying height: {1,num} m"
+msgstr "Высота полёта: {1,num} м"
+
+msgid "Set combat AI: auto"
+msgstr "Боевой ИИ: авто"
+
+msgid "Set combat AI: evade"
+msgstr "Боевой ИИ: уклонение"
+
+msgid "Set combat AI: off"
+msgstr "Боевой ИИ: выключен"
+
 msgid "Altitude:"
 msgstr "Высота:"
 
@@ -635,3 +746,9 @@ msgstr "Открыть"
 
 msgid "Fire at will"
 msgstr "Огонь по готовности"
+
+msgid "Vehicle status"
+msgstr "Состояние машин"
+
+msgid "{1}%"
+msgstr "{1}%"

@@ -33,6 +33,11 @@ sealed class MenuScene : IMenuWindows
     public CharacterId[] Selected { get; set; } = [];
     public bool Shift { get; set; }
 
+    /// <summary>
+    /// Whether the toolbar sets the vehicle.
+    /// </summary>
+    public bool OnToolbar { get; set; }
+
     public List<SimCommand> Sent { get; } = [];
     public List<string> Opened { get; } = [];
     public List<IPicker> Pickers { get; } = [];
@@ -76,7 +81,7 @@ sealed class MenuScene : IMenuWindows
     /// <summary>
     /// The vehicle's rows for the characters selected.
     /// </summary>
-    public List<UiMenuVerb> Rows() => VehicleMenuRows.Of(_vehicle, new MenuAsk(Shown, Selected, Tick, Sent.Add, () => Shift, this));
+    public List<UiMenuVerb> Rows() => VehicleMenuRows.Of(_vehicle, new MenuAsk(Shown, Selected, Tick, Sent.Add, () => Shift, this) { OnToolbar = OnToolbar });
 
     /// <summary>
     /// The rows' captions as the player reads them.

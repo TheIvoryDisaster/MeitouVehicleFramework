@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <g id="anchor">
+      <circle fill="none" cx="32" cy="11.5" r="4.5"/>
+      <path fill="none" d="M32 16V49M23 24H41"/>
+      <path fill="none" d="M12 35C14 44 22 49 32 49C42 49 50 44 52 35"/>
+      <path d="M7.5 39.5L11.5 31L18.5 36.5ZM56.5 39.5L52.5 31L45.5 36.5Z"/>
+    </g>
+    <path id="bed" fill="none" d="M7 57H57"/>
+  </defs>
+  <use href="#anchor" fill="#000" stroke="#000" stroke-width="11"/>
+  <use href="#bed" fill="#000" stroke="#000" stroke-width="11"/>
+  <use href="#anchor" fill="#fff" stroke="#fff" stroke-width="5"/>
+  <use href="#bed" fill="#fff" stroke="#fff" stroke-width="5"/>
+</svg>

@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using VehicleFramework.Display;
 using VehicleFramework.Vehicles;
 
 namespace VehicleFramework.Tests.Texts;
@@ -24,7 +25,7 @@ public partial class TranslationTests
     static IEnumerable<string> SourceTexts() =>
         Sources().SelectMany(file => TrCall().Matches(File.ReadAllText(file)).Select(m => m.Groups[1].Value.Replace("\\\"", "\"").Replace("\\\\", "\\")));
 
-    static IEnumerable<string> RegisteredTexts() => [VehicleSeatJobs.Name, VehicleRepairs.RowName, VehicleRefuels.Name];
+    static IEnumerable<string> RegisteredTexts() => [VehicleSeatJobs.Name, VehicleRepairs.RowName, VehicleRefuels.Name, .. HudSettings.EveryText()];
 
     static Dictionary<string, PoCatalogue> Catalogues() => PoCatalogue.Files().Select(PoCatalogue.Read).ToDictionary(c => c.Language);
 

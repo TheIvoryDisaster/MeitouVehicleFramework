@@ -55,7 +55,7 @@ internal sealed class CombatGroup
                 continue;
             }
 
-            if (!(state.Engaged ? state.PlayerDrives : VehicleCombat.Ordered(v, state))) (live, lives) = (live + at, lives + 1);
+            if (!(state.Engaged ? state.PlayerDrives : VehicleCombat.Ordered(v))) (live, lives) = (live + at, lives + 1);
             if (state.HasHome) (anchor, anchored) = (anchor + new Vector2(state.Home.X, state.Home.Z), anchored + 1);
             ThreatTick = Math.Max(ThreatTick, state.ThreatTick);
             if (state.Picture.Count == 0) continue;
