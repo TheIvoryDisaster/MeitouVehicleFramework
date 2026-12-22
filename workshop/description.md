@@ -24,7 +24,7 @@ The framework has no vehicles of its own: it is the base that vehicle mods are b
 - An optional casualty counter over the vehicles' fights: start the game with the environment variable `MEITOU_VF_CASUALTIES_REPORT=1`
 - The water takes whoever sits in an open seat or stands on a deck once it covers them to the chest: they float off as ragdolls with the motion they had (a swamped or capsized boat, a car driven into deep water); spray and wet feet take nobody, a cabin keeps its riders
 - Crashes, damage, repairs through the Engineer job, explosions and wrecks; some of a destroyed vehicle's light cargo survives, thrown out round the wreck
-- Synthesized engine, gunshot, Gatling and rocket sounds, lights and navigation lights, smoke, wakes, bow spray at speed, foam and spray from waves breaking on hulls, tyre tracks and walkers' footprints
+- Synthesized engine, gunshot, Gatling and rocket sounds, lights and navigation lights, smoke, wakes, bow spray at speed, foam and spray from waves breaking on hulls, churn beside working side thrusters, tyre tracks and walkers' footprints
 
 ## Limitations of the preview
 - Vehicles are not part of the world yet: they come from the console (`vehicle-spawn`, with a mod's templates: `vehicle-spawn <vehicle>:<template>`; `vehicle-clone` copies one, `vehicle-template` refits one) or the debug menu (F10)

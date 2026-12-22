@@ -89,6 +89,31 @@ public class StorageTests
     }
 
     [Fact]
+    public void AnotherComponentLeavesTheStorageAsItLay()
+    {
+        using var sim = new SimWorld(definitions: Stored);
+        var id = sim.Spawn(TestVehicles.Car);
+        var (a, b) = (Goods("test-iron", 1, 3), Goods("test-cloth", 1, 2));
+        (a.X, a.Y, b.X, b.Y) = (5, 5, 3, 2);
+        sim.InTick(_ =>
+        {
+            sim.Get(id).Inventories[0].Items.Add(a);
+            sim.Get(id).Inventories[1].Items.Add(b);
+        });
+        var before = sim.Get(id).Inventories;
+
+        sim.Fit(id, TestVehicles.EngineSlot, TestVehicles.StrongEngine);
+        sim.Run(1);
+
+        var v = sim.Get(id);
+        Assert.Same(TestVehicles.StrongEngine, v.Definition.Installed[TestVehicles.EngineSlot]);
+        Assert.NotSame(before, v.Inventories);
+        Assert.Equal((5, 5), (Assert.Single(v.Inventories[0].Items).X, v.Inventories[0].Items[0].Y));
+        Assert.Equal((3, 2), (Assert.Single(v.Inventories[1].Items).X, v.Inventories[1].Items[0].Y));
+        Assert.Equal(0, sim.World.GroundItems.Count);
+    }
+
+    [Fact]
     public void ADestroyedVehicleThrowsOutSomeOfItsLightGoodsUnitByUnitAndNoneOfItsHeavyOnes()
     {
         using var sim = new SimWorld(definitions: Stored);

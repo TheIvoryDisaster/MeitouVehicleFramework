@@ -359,7 +359,7 @@ internal static class WalkerDynamics
         }
 
         (walk.Rise, walk.RiseFrom, walk.RiseTurn, walk.RiseTo, walk.RiseYaw) = (1e-4f, frame.Origin, frame.Pose.Orientation, origin, yaw);
-        (walk.Toppling, walk.Balance, walk.Stagger, walk.Speed, walk.Turn) = (false, 0, Vector2.Zero, 0, 0);
+        (walk.Toppling, walk.Balance, walk.Stagger, walk.Speed, walk.Turn, walk.Striking, walk.StrikeAsk) = (false, 0, Vector2.Zero, 0, 0, -1, null);
     }
 
     /// <summary>
@@ -948,7 +948,8 @@ internal static class WalkerDynamics
         }
 
         if (walk.Toward.LengthSquared() < 1e-8f) walk.Toward = forward;
-        (walk.Toppling, walk.Phase, walk.Swinging, walk.Stagger) = (true, 0, -1, Vector2.Zero);
+        // A kick under way or asked ends with the fall: left set, its gait never stepped again once it got up.
+        (walk.Toppling, walk.Phase, walk.Swinging, walk.Stagger, walk.Striking, walk.StrikeAsk) = (true, 0, -1, Vector2.Zero, -1, null);
         body.Awake = true;
         // It falls from how it went, not from how its legs were moving its body just then: brought up at once onto a foot that
         // landed high (on another vehicle) and let go with that speed, it was thrown tens of metres into the air.

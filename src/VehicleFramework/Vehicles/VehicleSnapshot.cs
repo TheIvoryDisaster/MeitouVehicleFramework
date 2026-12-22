@@ -270,6 +270,13 @@ public sealed record VehicleSnapshot(VehicleId Id, VehicleDefinition Definition,
     /// </summary>
     public float Rudder { get; init; }
     /// <summary>
+    /// A hull's bow and stern side thrusters as they push now, each a signed share of its push at rest (-1 .. 1, positive pushing the hull
+    /// toward +x, its jet leaving on the -x side; fading with the hull's way; 0 without thrusters, with its engine off, held or out of the
+    /// water, and for any other vehicle). What the churn at their tunnels is drawn by.
+    /// </summary>
+    public float BowThruster { get; init; }
+    public float SternThruster { get; init; }
+    /// <summary>
     /// How many items its inventories hold, all grids together (0 without one).
     /// </summary>
     public int Items { get; init; }

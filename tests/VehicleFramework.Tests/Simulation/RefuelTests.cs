@@ -357,6 +357,24 @@ public class RefuelTests
     }
 
     [Fact]
+    public void ARepairOrderReplacesARefuellingAndTheOtherWayRound()
+    {
+        var (sim, car, worker) = Beside(fuel: 30);
+        using var _ = sim;
+        Give(sim, Carried(sim, worker), 1);
+        sim.Hit(car.Id, car.Definition.Health / 2);
+
+        Order(sim, worker, car);
+        Assert.Equal(1, sim.Vehicles.Refuels.Count);
+        sim.Send(tick => new RepairVehicleOrder([worker], car.Id) { Tick = tick });
+        sim.Run(1);
+        Assert.Equal((0, 1), (sim.Vehicles.Refuels.Count, sim.Vehicles.Repairs.Count));
+
+        Order(sim, worker, car);
+        Assert.Equal((1, 0), (sim.Vehicles.Refuels.Count, sim.Vehicles.Repairs.Count));
+    }
+
+    [Fact]
     public void AFullVehicleIsNotRefuelled()
     {
         var (sim, car, worker) = Beside(fuel: FuelTests.Full);

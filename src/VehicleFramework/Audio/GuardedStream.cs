@@ -4,7 +4,7 @@ using Meitou.Modding;
 namespace VehicleFramework.Audio;
 
 /// <summary>
-/// A mod's own voice as the game's audio reads it. A voice that throws, when made, read or set, goes silent from then on instead of taking the
+/// A mod's own voice as the game's audio reads it. A voice that throws, when made, read or set, or gives a sample that is no finite number, goes silent from then on instead of taking the
 /// audio thread down; the failure is logged once, by <see cref="Report"/> from the host thread.
 /// </summary>
 sealed class GuardedStream<T> : ISampleStream where T : class, ISampleStream
@@ -42,6 +42,9 @@ sealed class GuardedStream<T> : ISampleStream where T : class, ISampleStream
         try
         {
             Voice.Read(buffer);
+            // A sample that is not a number spoils the whole mix it goes into, every other sound's too.
+            foreach (float sample in buffer)
+                if (!float.IsFinite(sample)) throw new ArithmeticException($"the voice gave {sample}");
         }
         catch (Exception e)
         {

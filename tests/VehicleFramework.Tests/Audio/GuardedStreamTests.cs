@@ -72,6 +72,19 @@ public class GuardedStreamTests
         Assert.All(Read(stream), s => Assert.Equal(0, s));
     }
 
+    [Theory]
+    [InlineData(float.NaN)]
+    [InlineData(float.PositiveInfinity)]
+    public void AVoiceThatGivesNoNumberGoesSilentAndStaysSo(float level)
+    {
+        var voice = new Voice { Level = level };
+        var stream = new GuardedStream<Voice>(() => voice, "test");
+
+        Assert.All(Read(stream), s => Assert.Equal(0, s));
+        voice.Level = 0.5f;
+        Assert.All(Read(stream), s => Assert.Equal(0, s));
+    }
+
     [Fact]
     public void AVoiceThatThrowsWhenSetGoesSilent()
     {

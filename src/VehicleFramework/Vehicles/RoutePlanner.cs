@@ -145,6 +145,11 @@ internal static class RoutePlanner
             {
                 plans[k] = One(world, coarse, fine, ask, way, before, k, progress, watch, cancelled, wait);
             }
+            catch (Exception e)
+            {
+                // On a thread of its own a fault would end the game: the candidate is lost, the others go on.
+                Console.Error.WriteLine($"vehicles  route plan candidate {k} failed: {e}");
+            }
             finally
             {
                 s_driving.Release();

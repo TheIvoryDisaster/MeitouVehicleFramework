@@ -4,7 +4,7 @@ using Meitou.Data.World;
 namespace VehicleFramework.Vehicles;
 
 /// <summary>
-/// Setting a flipped vehicle back on its wheels: a vehicle without a deck lying more than 60° off upright is put down
+/// Setting a flipped vehicle back on its wheels: one <see cref="VehicleSystem.Recoverable"/> says may be recovered is put down
 /// again, upright and facing its heading, on the nearest spot round it that is walkable, dry and level enough under its footprint.
 /// </summary>
 internal static class VehicleRecovery

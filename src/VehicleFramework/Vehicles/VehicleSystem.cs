@@ -650,7 +650,8 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
 
         Combat.Ordered(world, v);
         if (v.Route.Goal is not null) v.Route.Set(null);
-        (flight.Target, flight.Landing, flight.LandAsked, flight.Spot) = (null, false, false, null);
+        // Flown by hand it is out of its wedge: let go, it looks for a spot round where it is, not round the wedge's old point.
+        (flight.Target, flight.Landing, flight.LandAsked, flight.Spot, flight.Together) = (null, false, false, null, null);
         (flight.DirectSteer, flight.DirectYaw, flight.DirectLeft) = (clamped, order.Yaw, VehicleRoute.SteerGap);
     }
 
@@ -1662,6 +1663,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     public void Ready(World world, bool fromSave)
     {
         _world = world;
+        FoliagePosts.Forget();
         if (fromSave && !FuelCharged) ChargeFuel(world);
         if (fromSave) MarkTanks(world);
         FuelCharged = true;
@@ -1969,6 +1971,9 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             Steer = Steered(v),
             Screws = v.Definition.Medium == VehicleMedium.Water ? [v.ScrewShare, .. v.MoreScrewShares] : [],
             Rudder = v.Definition.Medium == VehicleMedium.Water ? Ruddered(v) : 0,
+            // A held hull is not stepped: what its thrusters last did is not what they do now.
+            BowThruster = v.Definition.Medium == VehicleMedium.Water && !v.Held ? v.BowThrust : 0,
+            SternThruster = v.Definition.Medium == VehicleMedium.Water && !v.Held ? v.SternThrust : 0,
             HornTick = v.HornTick,
             BrokeTick = v.BrokeTick,
             BlastTick = v.BlastTick,
@@ -2257,7 +2262,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             v.TiltedTicks = Math.Max(0, saved.Tilted ?? 0);
             v.ScrewShare = saved.Screw is { } screw && float.IsFinite(screw) ? Math.Clamp(screw, -1, 1) : 0;
             var more = saved.Screws ?? [];
-            v.MoreScrewShares = [.. Enumerable.Range(0, HullScrew.Count(v.Definition) - 1).Select(i => i < more.Length ? Math.Clamp(more[i], -1, 1) : 0)];
+            v.MoreScrewShares = [.. Enumerable.Range(0, HullScrew.Count(v.Definition) - 1).Select(i => i < more.Length && float.IsFinite(more[i]) ? Math.Clamp(more[i], -1, 1) : 0)];
             // A save from before the anchors has them stowed (decided by the user), a ramp down or not.
             if (saved.Anchors is { } anchors) VehicleAnchors.Restore(v, anchors);
         }

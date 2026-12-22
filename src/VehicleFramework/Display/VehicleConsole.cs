@@ -52,19 +52,19 @@ static class VehicleConsole
 
     static string Line(VehicleSnapshot v)
     {
-        string goal = v.Goal is { } g ? $"{g.X:0},{g.Z:0}" : "none";
+        string goal = v.Goal is { } g ? string.Create(CultureInfo.InvariantCulture, $"{g.X:0},{g.Z:0}") : "none";
         if (v.Column is not null) goal += " column " + v.Column;
         if (v.SpeedCap < 1e6f) goal += string.Create(CultureInfo.InvariantCulture, $" cap {v.SpeedCap:0}");
         string riders = string.Join(' ', v.Riders.Select((r, s) => r.IsNone ? "-" : $"c:{r.Slot}.{r.Generation}{(s < v.Passive.Length && v.Passive[s] ? "~" : "")}"));
         int grounded = v.Wheels.Count(w => w.Grounded);
         int spinning = v.Wheels.Count(w => w.Spinning);
         string ramp = Ramps(v) + Anchors(v);
-        string health = $" health {v.Health:0.00}{(v.Destroyed ? " destroyed" : v.Broken ? " broken" : "")}{(v.Down ? " down" : "")}{(v.Recoverable ? " recoverable" : "")}";
+        string health = string.Create(CultureInfo.InvariantCulture, $" health {v.Health:0.00}{(v.Destroyed ? " destroyed" : v.Broken ? " broken" : "")}{(v.Down ? " down" : "")}{(v.Recoverable ? " recoverable" : "")}");
         if (v.Stranded) health += " stranded";
         if (v.Definition.EngineSound is not null) health += " engine " + (!v.EngineOn ? "off" : v.EngineAge < VehicleEngines.StartFor(v.Definition) ? "starting" : "on");
         var up = Vector3.Transform(Vector3.UnitY, v.Rotation);
-        health += $" up {up.X:0.00},{up.Y:0.00},{up.Z:0.00}";
-        health += $" mass {v.Definition.Mass + v.Load:0} load {v.Load:0}";
+        health += string.Create(CultureInfo.InvariantCulture, $" up {up.X:0.00},{up.Y:0.00},{up.Z:0.00}");
+        health += string.Create(CultureInfo.InvariantCulture, $" mass {v.Definition.Mass + v.Load:0} load {v.Load:0}");
         if (v.Slots.Count > 0) health += " components " + string.Join(',', v.Slots.Select(s => s.Slot.Id + "=" + (s.Component?.Id ?? "-")));
         if (!v.Operable) health += " inoperable";
         if (v.Definition.Powerless) health += " powerless";
@@ -448,7 +448,7 @@ static class VehicleConsole
     {
         var ramps = v.Definition.Ramps;
         if (ramps.Count == 0) return "";
-        if (ramps.Count == 1) return $" ramp {(v.RampDown ? "down" : "up")} {v.RampLowered:0.00} x{v.RampFit:0.00}";
+        if (ramps.Count == 1) return string.Create(CultureInfo.InvariantCulture, $" ramp {(v.RampDown ? "down" : "up")} {v.RampLowered:0.00} x{v.RampFit:0.00}");
 
         var parts = ramps.Select((r, i) => i < v.Ramps.Count ? v.Ramps[i] : default).Select((s, i) =>
             string.Create(CultureInfo.InvariantCulture, $"{ramps[i].Id}:{(s.Open ? "down" : s.Lowered <= 0 && !s.Down ? "up" : "lowering")} {s.Lowered:0.00}"));

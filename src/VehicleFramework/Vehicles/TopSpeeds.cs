@@ -60,7 +60,7 @@ public static class TopSpeeds
             case VehicleMedium.Air when d.Flight is { Gas: not null } flight:
                 return Gas(flight, d.Drag, watts);
             case VehicleMedium.Air when d.Flight is { } flight:
-                return d.Resistance > 0 ? Rotor(flight, Along(d), watts, laden) : d.TopSpeed;
+                return d.Resistance > 0 ? Rotor(flight, Along(d), watts, laden) : flight.TakesOff(watts, laden) ? d.TopSpeed : 0;
             default:
                 if (d.Resistance > 0) return OnWheels(d)?.Speed ?? 0;
                 if (!Climbs(d.LeastClimb, Rolling(d), watts, PullSpeed(d), laden)) return 0;

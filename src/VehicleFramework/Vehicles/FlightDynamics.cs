@@ -162,7 +162,7 @@ internal static class FlightDynamics
             float push = flight.Push(v.Watts, MathF.Abs(along));
             float force = Math.Clamp(mass * (wanted - along) * VelocityGain + v.Definition.Drag * MathF.Abs(along) * along, -gas.Astern * push, push);
             body.ApplyImpulse(nose * (force * dt), Vector3.Zero);
-            f.Thrust = force / push;
+            f.Thrust = push > 0 ? force / push : 0;
         }
 
         // Across its length the air holds it.

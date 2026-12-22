@@ -15,6 +15,10 @@
 // vehicle_bow_churn: the white water that leaves the stem and runs aft along the hull: froth riding the surface (it barely falls) and
 // drops hopping over it, at 3 m/s, which the framework's size scales by the hull's speed.
 // vehicle_bow_sheet: the sheet the bow lifts and throws out, breaking into drops: up at 3 m/s, scaled by the hull's speed too.
+// Beside a side thruster's tunnel (Display/ThrusterChurn), kept up by the framework while it pushes, its particles left in the world (the
+// water stays where it boiled). Here +z is out from the hull, the way its jet leaves.
+// vehicle_thruster_churn: the jet boiling up at the surface a tunnel's width out: low froth heaving up and falling back, a few drops
+// hopping over it; at size 1 for a 1.2 m tunnel at full push, which the framework's size scales by the tunnel and the push.
 
 system vehicle_surf_churn
 {
@@ -552,6 +556,142 @@ system vehicle_bow_sheet
         {
             time_colour                         0    1 1 1 0.9
             time_colour                         0.7  1 1 1 0.8
+            time_colour                         1    1 1 1 0
+            colour_operation                    multiply
+        }
+        affector                                TextureRotator Turn
+        {
+            use_own_rotation                    true
+            rotation                            dyn_random
+            {
+                min                             0
+                max                             360
+            }
+            rotation_speed                      dyn_random
+            {
+                min                             -0.5
+                max                             0.5
+            }
+        }
+    }
+}
+
+system vehicle_thruster_churn
+{
+    category                                    vehicle_effects
+    technique
+    {
+        material                                vehicle_spray
+        default_particle_width                  3
+        default_particle_height                 3
+        default_particle_depth                  3
+        renderer                                Billboard
+        {
+            billboard_rotation_type             vertex
+        }
+        emitter                                 Box Froth
+        {
+            emission_rate                       60
+            box_width                           8
+            box_height                          1
+            box_depth                           6
+            direction                           0 1 0.7
+            angle                               35
+            time_to_live                        dyn_random
+            {
+                min                             0.5
+                max                             0.9
+            }
+            velocity                            dyn_random
+            {
+                min                             4
+                max                             10
+            }
+            all_particle_dimensions             dyn_random
+            {
+                min                             2
+                max                             4.5
+            }
+            colour                              1 1 1 1
+        }
+        affector                                LinearForce Fall
+        {
+            force_vector                        0 -40 0
+        }
+        affector                                Scale Spread
+        {
+            xyz_scale                           2.5
+        }
+        affector                                Colour Fade
+        {
+            time_colour                         0    1 1 1 0
+            time_colour                         0.15 1 1 1 0.75
+            time_colour                         0.6  1 1 1 0.55
+            time_colour                         1    1 1 1 0
+            colour_operation                    multiply
+        }
+        affector                                TextureRotator Turn
+        {
+            use_own_rotation                    true
+            rotation                            dyn_random
+            {
+                min                             0
+                max                             360
+            }
+            rotation_speed                      dyn_random
+            {
+                min                             -0.5
+                max                             0.5
+            }
+        }
+    }
+    technique
+    {
+        material                                vehicle_spray_drops
+        default_particle_width                  3
+        default_particle_height                 3
+        default_particle_depth                  3
+        renderer                                Billboard
+        {
+            billboard_rotation_type             vertex
+        }
+        emitter                                 Box Drops
+        {
+            emission_rate                       25
+            box_width                           6
+            box_height                          1
+            box_depth                           4
+            direction                           0 1 0.5
+            angle                               25
+            time_to_live                        dyn_random
+            {
+                min                             0.3
+                max                             0.5
+            }
+            velocity                            dyn_random
+            {
+                min                             8
+                max                             16
+            }
+            all_particle_dimensions             dyn_random
+            {
+                min                             1.5
+                max                             3
+            }
+            colour                              1 1 1 1
+        }
+        affector                                LinearForce Fall
+        {
+            force_vector                        0 -98 0
+        }
+        affector                                Scale Tear
+        {
+            xyz_scale                           2
+        }
+        affector                                Colour Fade
+        {
+            time_colour                         0    1 1 1 0.85
+            time_colour                         0.7  1 1 1 0.7
             time_colour                         1    1 1 1 0
             colour_operation                    multiply
         }

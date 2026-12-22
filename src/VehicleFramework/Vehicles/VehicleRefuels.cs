@@ -365,6 +365,8 @@ internal sealed class VehicleRefuels(VehicleSystem vehicles) : Ai.IJobSource
                 continue;
             }
 
+            // One pair of hands: a refuelling replaces a repair under way.
+            vehicles.Repairs.Forget(id);
             var job = new Job(id, v.Id);
             Assign(job, work);
             _jobs.Add(job);
@@ -721,6 +723,7 @@ internal sealed class VehicleRefuels(VehicleSystem vehicles) : Ai.IJobSource
         if (Pick(world, slot, cold) is not { } pick) return;
 
         Forget(world, id);
+        vehicles.Repairs.Forget(id);
         if (cold.Riding is { } seat && vehicles.Find(seat.Vehicle) is { } ridden) VehicleRiders.Leave(world, ridden, seat.Seat, slot, LeaveReason.Refuel);
 
         var job = new Job(id, pick.Target.Id) { Listed = true, Index = k };

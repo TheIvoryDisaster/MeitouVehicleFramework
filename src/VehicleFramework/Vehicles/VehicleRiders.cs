@@ -227,7 +227,7 @@ internal static class VehicleRiders
         var rider = v.Riders[seat];
         if (CombatTrace.On) CombatTrace.Seat(world, v, seat, rider, slot, why);
         v.Riders[seat] = CharacterId.None;
-        v.Passive[seat] = false;
+        (v.Passive[seat], v.Covered[seat]) = (false, 0);
         VehicleShelter.Set(world, v, seat, slot < 0 ? CharacterId.None : rider, false);
         world.SystemOf<VehicleSystem>()?.SeatJobs.Left(world, rider);
         if (v.Definition.Drives(seat) && v.Driver.IsNone) v.Route.Set(null);   // the last who drove it
@@ -311,7 +311,7 @@ internal static class VehicleRiders
 
         int from = riding.Seat;
         v.Riders[from] = CharacterId.None;
-        (v.Passive[seat], v.Passive[from]) = (v.Passive[from], false);
+        (v.Passive[seat], v.Passive[from], v.Covered[from]) = (v.Passive[from], false, 0);
         VehicleShelter.Set(world, v, from, world.Characters.IdOf(slot), false);
         if (v.Definition.Drives(from) && !v.Definition.Drives(seat) && v.Driver.IsNone) v.Route.Set(null);
         v.Riders[seat] = world.Characters.IdOf(slot);

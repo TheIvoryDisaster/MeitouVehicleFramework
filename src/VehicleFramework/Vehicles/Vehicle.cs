@@ -378,6 +378,11 @@ internal sealed class Vehicle(VehicleId id, VehicleDefinition definition, BodyHa
     /// </summary>
     internal float Rudder;
     /// <summary>
+    /// A hull's bow and stern thrusters as they pushed in the last physics step, each a signed share of its push at rest (-1 .. 1; positive
+    /// pushes the hull toward +x; 0 without thrusters, with the engine off or out of the water; <see cref="HullPlane"/>): drawn only, not saved.
+    /// </summary>
+    internal float BowThrust, SternThrust;
+    /// <summary>
     /// A test's input for a vehicle in place of its driver's while it is set and the vehicle is driven (null: its driver's; not saved).
     /// </summary>
     internal DriveInput? Manual;

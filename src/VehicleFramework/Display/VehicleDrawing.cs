@@ -96,6 +96,7 @@ sealed class VehicleDrawing(ModContext mod, EngineRevs revs, DrawnMuzzles muzzle
     readonly WakeEffects _wakes = new(mod);
     readonly HullSurf _surf = new(mod);
     readonly BowSpray _bow = new(mod);
+    readonly ThrusterChurn _thrusters = new(mod);
     readonly NavigationLights _navigation = new(mod);
     readonly AnchorDrawing _anchors = new(mod);
     /// <summary>
@@ -141,6 +142,7 @@ sealed class VehicleDrawing(ModContext mod, EngineRevs revs, DrawnMuzzles muzzle
             if (afloat) _surf.Offer(v, position, rotation, frame.CameraEye);
             // Offered afloat or not: the spray it threw is carried on with its bow.
             _bow.Offer(v, position, rotation, frame.CameraEye, afloat ? v.Immersion : 0);
+            _thrusters.Offer(v, position, rotation, frame.CameraEye);
             Lamps(v, position, rotation);
         }
         mod.Meshes.Lamps(_lamps);
@@ -148,6 +150,7 @@ sealed class VehicleDrawing(ModContext mod, EngineRevs revs, DrawnMuzzles muzzle
         _wakes.Show();
         _surf.Show(_seconds);
         _bow.Show(_seconds);
+        _thrusters.Show(_seconds);
         _anchors.Show(frame, _seconds);
 
         Forget(now);

@@ -95,9 +95,10 @@ public static class VehicleInventories
         world.Characters.Cold(slot)?.Riding is { } seat && Parse(site, out var id, out _) && id == seat.Vehicle;
 
     /// <summary>
-    /// <paramref name="v"/>'s inventories made again for its definition now (another component): every item they held put in again in order,
-    /// into its own grid where that is still there and has room, else the first other grid with room; what fits in none (or every item, with
-    /// no inventory now) dropped on the ground beside the vehicle.
+    /// <paramref name="v"/>'s inventories made again for its definition now (another component), as a save's are put back (<see cref="Settle"/>):
+    /// every item at its own cell where that is still there and free, the rest in order into its own grid where that has room, else the first
+    /// other grid with room; what fits in none (or every item, with no inventory now) dropped on the ground beside the vehicle. A storage that
+    /// did not change keeps its items as they lay: put in again from the first cell, a full one laid out by hand spilled some of them.
     /// </summary>
     internal static void Refit(World world, Vehicle v)
     {
@@ -107,9 +108,8 @@ public static class VehicleInventories
         if (old.Length == 0) return;
 
         var beside = Beside(world, v);
-        for (int grid = 0; grid < old.Length; grid++)
-            foreach (var item in old[grid].Items.ToArray())
-                if (!Put(made, grid, item, v.Definition.Inventory)) world.GroundItems.Drop(item, beside, 0);
+        foreach (var item in Settle([.. old.Select(grid => (IReadOnlyList<ItemInstance>)grid.Items.ToArray())], made, v.Definition.Inventory))
+            world.GroundItems.Drop(item, beside, 0);
     }
 
     /// <summary>
@@ -154,7 +154,7 @@ public static class VehicleInventories
 
     /// <summary>
     /// Saved items put back, <paramref name="saved"/> by the grid they were in: first each at its own cell of its own grid where that is inside
-    /// it and free (as it was saved), then the rest as <see cref="Refit"/> puts items (a storage changed since: grids smaller or fewer). Returns
+    /// it and free (as it was saved), then the rest in order into its own grid where that has room, else the first other grid with room (a storage changed since: grids smaller or fewer). Returns
     /// the items that found no room at all or that <paramref name="definition"/> does not take (<see cref="InventoryDefinition.Only"/>).
     /// </summary>
     internal static List<ItemInstance> Settle(IReadOnlyList<IReadOnlyList<ItemInstance>> saved, Inventory[] grids, InventoryDefinition? definition = null)

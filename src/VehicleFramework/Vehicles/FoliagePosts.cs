@@ -103,6 +103,17 @@ static class FoliagePosts
     const int ScoutEvery = 15;
 
     /// <summary>
+    /// A new world (a load, a new game) starts knowing nothing: what the pilots of another one asked about is not this one's, and its ticks
+    /// start over. Simulation thread.
+    /// </summary>
+    internal static void Forget()
+    {
+        Scouted.Clear();
+        Trees.Clear();
+        _scoutedAt = long.MinValue;
+    }
+
+    /// <summary>
     /// Asks about the zone of (<paramref name="x"/>, <paramref name="z"/>) for what flies: placed now when nobody placed it yet
     /// (one zone every <see cref="ScoutEvery"/> ticks; the first ones timed in the log). False while it is not known.
     /// </summary>
@@ -114,7 +125,7 @@ static class FoliagePosts
 
         if (!Zones.ContainsKey(zone))
         {
-            if (tick - _scoutedAt < ScoutEvery) return false;
+            if (tick - _scoutedAt is >= 0 and < ScoutEvery) return false;
 
             _scoutedAt = tick;
             try

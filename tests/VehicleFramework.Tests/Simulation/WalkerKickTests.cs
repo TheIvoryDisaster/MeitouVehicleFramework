@@ -117,6 +117,25 @@ public class WalkerKickTests
     }
 
     [Fact]
+    public void AFallMidKickEndsTheKick()
+    {
+        var (sim, walker, target) = Standing();
+        using var _ = sim;
+        WalkerDynamics.Strike(walker, target);
+        sim.Run(8);
+        Assert.True(walker.Walk!.Striking >= 0, "it did not kick");
+
+        // Its balance gone mid-kick, with another kick asked in the tick it falls.
+        walker.Walk.Balance = 2;
+        WalkerDynamics.Strike(walker, target);
+        sim.Run(1);
+
+        Assert.True(walker.Walk.Toppling, "it did not fall");
+        Assert.Equal(-1, walker.Walk.Striking);
+        Assert.Null(walker.Walk.StrikeAsk);
+    }
+
+    [Fact]
     public void TwoWorldsKickingAlikeStayInStepAndAKickSavedHalfwayGoesOn()
     {
         var (one, a, target) = Standing();

@@ -280,6 +280,8 @@ internal static class HullPlane
             // The turn first: what side the thrusters have left after it.
             float room = 1 - MathF.Abs(turn), kept = Math.Clamp(sideways, -room, room);
             passive += new Vector3(0, (kept - sideways) * 2 * thrust, (kept - sideways) * thrust * (bowZ + sternZ)) + turn * couple;
+            float pushed = HullThrust.Fade(u * Metre) * v.Immersion * upright;
+            (v.BowThrust, v.SternThrust) = ((kept + turn) * pushed, (kept - turn) * pushed);
         }
 
         if (rudders.Length > 0)

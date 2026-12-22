@@ -123,10 +123,13 @@ public class TopSpeedTests
     /// <summary>
     /// The figure and the pilot's check are one rule: a helicopter makes way exactly when it takes off with what it is fitted for.
     /// </summary>
-    [Fact]
-    public void AHelicopterMakesWayExactlyWhenItTakesOffAsFitted()
+    [Theory]
+    [InlineData(0.2f)]
+    [InlineData(0f)]
+    public void AHelicopterMakesWayExactlyWhenItTakesOffAsFitted(float resistance)
     {
-        var d = Helicopter();
+        // A figure given with no resistance stands for one only where it takes off (TopSpeeds.Resolved): else it is none too.
+        var d = Helicopter() with { Resistance = resistance };
         float laden = d.Mass + d.DesignLoad, hover = d.Flight!.HoverPower(laden);
 
         Assert.Equal(0, Top(d, hover * 0.95f));

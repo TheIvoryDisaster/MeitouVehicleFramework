@@ -100,7 +100,7 @@ sealed class VehicleWindow(ModContext mod, VehicleDisplay display, EngineRevs re
     const string Ellipsis = "...";
 
     /// <summary>
-    /// The most rows the overview has without weapon stations, and the rows a warning under them takes.
+    /// The most rows the overview has without weapon stations (its ammo store's included), and the rows a warning under them takes.
     /// </summary>
     const int OverviewRows = 8, WarningRows = 2;
 
@@ -667,7 +667,7 @@ sealed class VehicleWindow(ModContext mod, VehicleDisplay display, EngineRevs re
         var stations = v.Definition.Stations;
         return Enumerable.Range(0, Math.Min(stations.Count, v.Stations.Length))
             .Where(i => stations[i].Weapons.Count > 0)
-            .Take(VehicleWindowLayout.Rows - OverviewRows - (v.Definition.AmmoGrid is null ? 0 : 1) - WarningRows)
+            .Take(VehicleWindowLayout.Rows - OverviewRows - WarningRows)
             .Select(i => (v.Definition.StationName(i), VehicleMenus.ModeName(v.Stations[i].Mode)));
     }
 

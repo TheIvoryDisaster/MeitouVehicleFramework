@@ -48,6 +48,24 @@ static class HullOutline
     }
 
     /// <summary>
+    /// The water line's half width at <paramref name="z"/> along the hull (units; 0 past its ends).
+    /// </summary>
+    internal static float HalfWidth(VehicleDefinition d, float z)
+    {
+        var line = Line(d);
+        // The port half runs from the stern to the stem.
+        for (int i = 1; i <= line.Length / 2 - 1; i++)
+        {
+            var (a, b) = (line[i - 1], line[i]);
+            if (z < a.Y || z > b.Y || b.Y <= a.Y) continue;
+
+            return -float.Lerp(a.X, b.X, (z - a.Y) / (b.Y - a.Y));
+        }
+
+        return 0;
+    }
+
+    /// <summary>
     /// Points spread evenly along the water line of <paramref name="d"/>, from the stern up one side, round the stem and down the other; the
     /// stern's own edge has none.
     /// </summary>

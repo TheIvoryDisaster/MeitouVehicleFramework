@@ -515,7 +515,8 @@ public sealed record CharacterImpacts
 }
 
 /// <summary>
-/// A water vehicle's hull: how deep it floats, how the water holds it and how fast it turns. Its shape is the body box.
+/// A water vehicle's hull: how deep it floats, how the water holds it and how fast it turns. Its shape is its <see cref="Form"/> made over the
+/// body box, or a mesh of the mod's own (<see cref="HullShape"/>).
 /// </summary>
 public sealed record WaterHull
 {
@@ -751,7 +752,7 @@ public sealed record HullThrusters(float Watts)
     /// </summary>
     public Vector3? Stern { get; init; }
     /// <summary>
-    /// The tunnels' diameter (units; null: <see cref="HullThrust.DraftShare"/> of the draft).
+    /// The tunnels' diameter (units; null: as wide as their power needs, no more than <see cref="HullThrust.DraftShare"/> of the draft).
     /// </summary>
     public float? Diameter { get; init; }
 }
@@ -876,7 +877,7 @@ public sealed record SeatDefinition(Vector3 Position)
     /// </summary>
     public bool Animals { get => _animals ?? !Secured; init => _animals = value; }
     /// <summary>
-    /// The side a character gets in and out on (-1 left, 1 right).
+    /// The side a character gets in and out on: -1 the body's -x side (starboard, its right), 1 its +x side (port, its left).
     /// </summary>
     public int Side { get; init; } = -1;
     /// <summary>
@@ -3229,10 +3230,26 @@ public sealed record VehicleDefinition(string Id)
         if (hull.ScrewPitch is { } pitch && !(pitch > 0 && float.IsFinite(pitch))) return "The hull's screw pitch must be positive.";
         if (hull.Response is { } response && !(response > 0 && float.IsFinite(response))) return "The hull's response must be positive.";
         if (hull.Screw is { } screw && !(float.IsFinite(screw.X) && float.IsFinite(screw.Y) && float.IsFinite(screw.Z))) return "The hull's screw must lie at a finite point.";
+        foreach (var more in hull.MoreScrews)
+        {
+            if (!(more.Diameter > 0 && float.IsFinite(more.Diameter))) return "The hull's screw diameter must be positive.";
+            if (more.Pitch is { } morePitch && !(morePitch > 0 && float.IsFinite(morePitch))) return "The hull's screw pitch must be positive.";
+            if (!Finite(more.Position)) return "The hull's screw must lie at a finite point.";
+        }
+
+        if (hull.Thrusters is { } thrusters)
+        {
+            if (!(thrusters.Watts >= 0 && float.IsFinite(thrusters.Watts))) return "The hull's thrusters' power must not be negative.";
+            if (thrusters.Diameter is { } tunnel && !(tunnel > 0 && float.IsFinite(tunnel))) return "The hull's thrusters' diameter must be positive.";
+            if (!Finite(thrusters.Bow ?? default) || !Finite(thrusters.Stern ?? default)) return "The hull's thrusters must lie at finite points.";
+        }
+
         if (hull.Form?.Problem() is { } form) return form;
         if (hull.Anchors?.Problem() is { } anchors) return anchors;
 
         return null;
+
+        static bool Finite(Vector3 p) => float.IsFinite(p.X) && float.IsFinite(p.Y) && float.IsFinite(p.Z);
     }
 }
 

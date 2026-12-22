@@ -254,13 +254,21 @@ internal sealed class VehiclePaths(IWalkability walkability, Ragdolls.IRagdollEn
         void Search()
         {
             var plan = new RoutePlanner.Plan([], [], false, "the search failed", 0, 0);
+            bool patient = GroundMap.Patient;
             try
             {
-                plan = RoutePlanner.Find(world, coarse, fine, ask, () => progress.Cancelled || Volatile.Read(ref route.PlanRequest) != id, !synchronous, workers, progress);
+                plan = RoutePlanner.Find(world, coarse, fine, ask, () => _disposed || progress.Cancelled || Volatile.Read(ref route.PlanRequest) != id, !synchronous, workers, progress);
             }
             catch (Exception e)
             {
                 Console.Error.WriteLine($"vehicles  route plan failed: {e}");
+                // The plan's map shows (and holds the game paused) until its progress is done.
+                progress.Finish(-1, []);
+            }
+            finally
+            {
+                // A candidate run on this thread left it waiting for collision (RoutePlanner.One): a pool thread goes back as it came.
+                GroundMap.Patient = patient;
             }
 
             _plans.Enqueue((id, goal, plan));
@@ -723,8 +731,14 @@ internal sealed class VehiclePaths(IWalkability walkability, Ragdolls.IRagdollEn
         }
     }
 
+    /// <summary>
+    /// Set once the world is gone: a plan still running stops (its reads would go to a closed heightmap).
+    /// </summary>
+    volatile bool _disposed;
+
     public void Dispose()
     {
+        _disposed = true;
         _terrain?.Dispose();
     }
 }

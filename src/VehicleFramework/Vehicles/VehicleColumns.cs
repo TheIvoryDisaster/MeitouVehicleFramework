@@ -393,7 +393,8 @@ internal sealed class VehicleColumns
                 continue;
             }
 
-            var old = _columns.FirstOrDefault(c => !c.Value.Finishing && c.Value.Members.Count == members.Count && members.All(c.Value.Members.Contains));
+            // Only a column is taken on: vehicles still setting off one at a time (Scatter) have no file to keep.
+            var old = _columns.FirstOrDefault(c => !c.Value.Finishing && !c.Value.Scatter && c.Value.Members.Count == members.Count && members.All(c.Value.Members.Contains));
             var column = old.Value ?? new VehicleColumn();
             if (old.Value is not null) _columns.Remove(old.Key);
             else if (medium == VehicleMedium.Water)

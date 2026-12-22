@@ -116,9 +116,19 @@ sealed class VehicleDisplay(ModContext mod, IReadOnlyList<Func<BlastEffect, bool
     const float BreakMargin = 0.01f;
 
     readonly Dictionary<VehicleId, (float Left, bool Destroy)> _fuses = [];
+    int _fusesWorld;
 
     void Fuses(ModFrame frame)
     {
+        // Ids start over in another world: a fuse lit in the last one goes out.
+        if (_fusesWorld != frame.WorldNumber)
+        {
+            _fuses.Clear();
+            _fusesWorld = frame.WorldNumber;
+        }
+
+        if (frame.Paused) return;
+
         foreach (var (id, (left, destroy)) in _fuses.ToArray())
         {
             float now = left - (float)(frame.Seconds * frame.Speed);

@@ -304,7 +304,8 @@ internal static class VehicleConvoys
         foreach (var v in vehicles)
         {
             // One on its way aboard or about a deck goes by its stages and turn (VehicleDeckRoutes): no group to wait for.
-            if (v.Route.Goal is null || v.Route.Final is not null || DriverOf(world, v) is not { IsPlayer: true, RunSpeed: SpeedMode.Group }) continue;
+            // Convoy 0 is no convoy (the combat AI's, a goal given by no order): each goes on its own.
+            if (v.Convoy == 0 || v.Route.Goal is null || v.Route.Final is not null || DriverOf(world, v) is not { IsPlayer: true, RunSpeed: SpeedMode.Group }) continue;
 
             float left = VehicleDriver.Remaining(v);
             var had = groups.GetValueOrDefault(v.Convoy, new Convoy(float.MaxValue, -1, 0, null));
@@ -327,6 +328,8 @@ internal static class VehicleConvoys
     static float FollowCap(Vehicle v, IReadOnlyList<Vehicle> vehicles, VehicleColumns columns)
     {
         float cap = float.MaxValue;
+        if (v.Convoy == 0) return cap;
+
         foreach (var other in vehicles)
         {
             if (other == v || other.Convoy != v.Convoy || other.Carrier is not null) continue;

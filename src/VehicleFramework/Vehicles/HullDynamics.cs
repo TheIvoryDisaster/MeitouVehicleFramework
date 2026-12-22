@@ -122,6 +122,7 @@ internal static class HullDynamics
         var carried = v.WaterWas is { } was ? moved - was : Vector3.Zero;
         v.WaterWas = moved;
         v.Immersion = Immersed(ScrewDepth(d, pose, origin, water), Draft(d, hull, v.Mass));
+        (v.BowThrust, v.SternThrust) = (0, 0);
         if (wet.Count == 0)
         {
             // Out of the water: nothing holds it but its lines.

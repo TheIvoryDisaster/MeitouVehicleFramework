@@ -7,8 +7,8 @@ namespace VehicleFramework.Vehicles;
 /// order too) is held only while the vehicle is too fast, then the rider gets out and the order is given again; an order to the driver drops the
 /// goal first, so the vehicle brakes. A passenger's order is held no longer than <see cref="OrderSeconds"/> (a vehicle rolling to its stop)
 /// unless the vehicle stops for its driver's: one given on a long drive or in the air is dropped, not carried out at the journey's end. A leave
-/// order waits however long. A rider in a fight stays seated meanwhile (<see cref="VehicleSystem"/>'s rider check). One gone, dead, down or
-/// carried off still leaves at once. A newer order to the rider replaces its held one. Not saved.
+/// order waits however long. A rider in a fight stays seated meanwhile (<see cref="VehicleSystem"/>'s rider check). One gone, dead or carried off
+/// still leaves at once; one who goes down while it waits loses its order and stays seated. A newer order to the rider replaces its held one. Not saved.
 /// </summary>
 internal sealed class VehicleExits
 {
@@ -143,6 +143,13 @@ internal sealed class VehicleExits
                 ? riding.Seat
                 : -1;
             var v = seat >= 0 ? vehicles.Find(h.Vehicle) : null;
+            // One who went down while it waited takes no order: it stays seated until somebody carries it out.
+            if (v is not null && table.Cold(slot) is { Medical.Incapacitated: true })
+            {
+                _held.RemoveAt(k);
+                continue;
+            }
+
             if (v is not null && !MayLeave(world, v, seat, ordered: true))
             {
                 bool lapsed = h is { Order: not null, Drives: false } && world.Tick - h.Since >= OrderSeconds / world.TickSeconds
