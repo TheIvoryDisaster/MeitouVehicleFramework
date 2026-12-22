@@ -877,6 +877,12 @@ public sealed record SeatDefinition(Vector3 Position)
     /// </summary>
     public bool Animals { get => _animals ?? !Secured; init => _animals = value; }
     /// <summary>
+    /// Whether its rider loads the weapons it works from here by hand (a gunner's seat at the gun): whatever they are, they take their
+    /// ammunition from its own inventory first and only then from the vehicle's ammo store. Off (the default), as for a pilot who fires them
+    /// from afar, they have the ammo store alone.
+    /// </summary>
+    public bool LoadsWeapons { get; init; }
+    /// <summary>
     /// The side a character gets in and out on: -1 the body's -x side (starboard, its right), 1 its +x side (port, its left).
     /// </summary>
     public int Side { get; init; } = -1;
@@ -2611,7 +2617,7 @@ public sealed record VehicleDefinition(string Id)
     /// </summary>
     public string? Picture { get; init; }
     /// <summary>
-    /// The picture's long side in the vehicle window, in layout pixels, within the doll's room of 460 x 440 (0: as large as leaves room
+    /// The picture's long side in the vehicle window, in layout pixels, within the doll's room of 660 x 500 (0: as large as leaves room
     /// for a column of boxes either side). The slots' boxes keep their size, so a larger picture gives them more room on it.
     /// </summary>
     public float PictureSize { get; init; }
@@ -2619,9 +2625,9 @@ public sealed record VehicleDefinition(string Id)
     /// <summary>
     /// Where the vehicle's point <paramref name="x"/> across and <paramref name="z"/> forward lies on a picture that covers
     /// <paramref name="size"/> of its space (its width and its length in units), centred on its origin: 0 to 1 from the
-    /// picture's left and from its top, as <see cref="SlotDefinition.Point"/> and <see cref="SlotDefinition.Box"/> take it.
+    /// picture's left (the vehicle's own left, +x, as seen from above with its nose up) and from its top, as <see cref="SlotDefinition.Point"/> and <see cref="SlotDefinition.Box"/> take it.
     /// </summary>
-    public static Vector2 OnPicture(Vector2 size, float x, float z) => new(0.5f + x / size.X, 0.5f - z / size.Y);
+    public static Vector2 OnPicture(Vector2 size, float x, float z) => new(0.5f - x / size.X, 0.5f - z / size.Y);
     /// <summary>
     /// What holds a wheeled vehicle or a rotor craft back at speed besides rolling or hovering, as <see cref="Drag"/> is given (kg per unit:
     /// the force at a speed is this times its square): all of it (the air, its drivetrain, a rotor's own drag). Its physics meets the larger

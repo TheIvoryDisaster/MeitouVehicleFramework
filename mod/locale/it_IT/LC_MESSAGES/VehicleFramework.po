@@ -30,9 +30,6 @@ msgstr "{1} su {2} occupati"
 msgid "{1} of {2}, broken"
 msgstr "{1} su {2}, guasto"
 
-msgid "{1} x {2}, {3} items"
-msgstr "{1} x {2}, {3} oggetti"
-
 msgid "Exit vehicle"
 msgstr "Scendi dal veicolo"
 
@@ -68,9 +65,6 @@ msgstr "Posto {1}"
 
 msgid "Seats"
 msgstr "Posti"
-
-msgid "Sit: {1}"
-msgstr "Siediti: {1}"
 
 msgid "Speed"
 msgstr "Velocità"
@@ -222,9 +216,6 @@ msgstr "Il convoglio si è fermato: {1} è stato sbalzato da {2}."
 msgid "{1} was thrown from {2}: it stopped."
 msgstr "{1} è stato sbalzato da {2}: il veicolo si è fermato."
 
-msgid "Put in: {1}"
-msgstr "Metti in: {1}"
-
 msgid "{1}, {2}"
 msgstr "{1}, {2}"
 
@@ -333,14 +324,8 @@ msgstr "Torrette"
 msgid "{1} x {2}"
 msgstr "{1} × {2}"
 
-msgid "Inventory {1}"
-msgstr "Inventario {1}"
-
 msgid "{1} x ({2} x {3})"
 msgstr "{1} × ({2} × {3})"
-
-msgid "{1} x ({2} x {3}), {4} items"
-msgstr "{1} x ({2} x {3}), {4} oggetti"
 
 msgid "Fits:"
 msgstr "Si monta su:"
@@ -507,21 +492,6 @@ msgstr "{1}: gli operai possono prenderne il carburante per altri serbatoi. {2}:
 msgid "Not used by the engine when fitted"
 msgstr "Montato, non usato dal motore"
 
-msgid "{1}: {2}"
-msgstr "{1}: {2}"
-
-msgid "Fire at will"
-msgstr "Fuoco a volontà"
-
-msgid "Fire only when ordered"
-msgstr "Sparare solo su ordine"
-
-msgid "Hold fire"
-msgstr "Cessate il fuoco"
-
-msgid "Ammo"
-msgstr "Munizioni"
-
 msgid "Ammo store"
 msgstr "Deposito munizioni"
 
@@ -554,3 +524,114 @@ msgstr "Salpa l'ancora"
 
 msgid "{1} ({2})"
 msgstr "{1} ({2})"
+
+msgid "Board"
+msgstr "Sali a bordo"
+
+msgid "Change seat"
+msgstr "Cambia posto"
+
+msgid "Put in"
+msgstr "Metti a bordo"
+
+msgid "Pilot"
+msgstr "Pilota"
+
+msgid "Helmsman"
+msgstr "Timoniere"
+
+msgid "Driver"
+msgstr "Autista"
+
+msgid "Gunners"
+msgstr "Artiglieri"
+
+msgid "Passengers"
+msgstr "Passeggeri"
+
+msgid "{1} has this seat as a job"
+msgstr "{1} ha questo posto come lavoro"
+
+msgid "Hold Shift to give the seat as a job."
+msgstr "Tieni premuto Maiusc per assegnare il posto come lavoro."
+
+msgid "Storage {1}"
+msgstr "Deposito {1}"
+
+msgid "Ammunition"
+msgstr "Munizioni"
+
+msgid "{1} of {2} cells taken, {3} kg"
+msgstr "{1} caselle su {2} occupate, {3} kg"
+
+msgid "Weapons"
+msgstr "Armi"
+
+msgid "All weapons"
+msgstr "Tutte le armi"
+
+msgid "Armed"
+msgstr "Armata"
+
+msgid "Ready"
+msgstr "Pronta"
+
+msgid "Reloading"
+msgstr "In ricarica"
+
+msgid "Disarmed"
+msgstr "Disarmata"
+
+msgid "No power"
+msgstr "Senza corrente"
+
+msgid "No ammo"
+msgstr "Senza munizioni"
+
+msgid "No gunner"
+msgstr "Nessun artigliere"
+
+msgid "Gunner down"
+msgstr "Artigliere a terra"
+
+msgid "No driver"
+msgstr "Nessun autista"
+
+msgid "Driver down"
+msgstr "Autista a terra"
+
+msgid "No pilot"
+msgstr "Nessun pilota"
+
+msgid "Pilot down"
+msgstr "Pilota a terra"
+
+msgid "No helmsman"
+msgstr "Nessun timoniere"
+
+msgid "Helmsman down"
+msgstr "Timoniere a terra"
+
+msgid "{1} + {2} carried"
+msgstr "{1} + {2} addosso"
+
+msgid "Shots in the vehicle's ammo store, for every weapon that takes them, and what the gunner carries"
+msgstr "Colpi nel deposito munizioni del veicolo, per tutte le armi che li usano, e quelli che porta l'artigliere"
+
+msgid "{1} more weapons"
+msgstr "Altre {1} armi"
+
+msgid "{1}: switched off, a weapon neither aims nor fires and draws no electricity, and its gunner's seat is an ordinary one. {2}: its gunner picks the targets; switched off, it fires only at the one you order."
+msgstr "{1}: se disattivata, un'arma non mira, non spara e non consuma elettricità, e il posto del suo artigliere è un sedile normale. {2}: l'artigliere sceglie i bersagli; se disattivato, spara solo a quello che ordini."
+
+msgid "Inventory"
+msgstr "Inventario"
+
+msgid "{1} / {2} cells"
+msgstr "{1} / {2} caselle"
+
+msgid "Open"
+msgstr "Apri"
+
+msgid "Fire at will"
+msgstr "Fuoco a volontà"

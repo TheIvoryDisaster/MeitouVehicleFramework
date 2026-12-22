@@ -7,7 +7,7 @@ namespace VehicleFramework.Vehicles;
 /// used first: what they cover costs the drive nothing. The batteries built there give what the generators and the engine do not
 /// cover, each up to its rate while it holds charge, and charge from what is left over (the engine's spare too, at the drive's
 /// cost, though no driver keeps an engine running to charge them), by the game's own figures.
-/// What draws: its lamps while they shine (<see cref="VehicleLight.Draw"/>), each weapon station while somebody sits at it (its
+/// What draws: its lamps while they shine (<see cref="VehicleLight.Draw"/>), each weapon station while somebody sits at it (its armed
 /// weapons' <see cref="WeaponDefinition.Draw"/>) and the buildings it carries on its deck that draw power as the game has them (a lamp by
 /// night, a turret always; switched off at the building, none). When more is asked than the generator makes, whole consumers go
 /// without until the rest fits: the deck's buildings from the last taken aboard back, then the stations from the last back, the
@@ -156,25 +156,15 @@ internal static class VehicleElectrics
     /// </summary>
     public static void Step(World world, Vehicle v, bool runs, bool night)
     {
-        var d = v.Definition;
-        float deck = DeckMakes(world, v), stores = DeckStores(world, v);
-        float engine = runs && d.Power.Source == PowerSource.Engine ? d.Power.Generates : 0;
-        float capacity = deck + engine + stores, left = capacity, asked = 0;
-        float lamps = LampDraw(d);
-        bool shining = lamps > 0 && night && !v.LightsOff && !v.Broken && !v.Driver.IsNone;
-        v.LampsDead = shining && lamps > left;
-        if (shining)
-        {
-            asked += lamps;
-            if (!v.LampsDead) left -= lamps;
-        }
-
+        float deck = DeckMakes(world, v), stores = DeckStores(world, v), engine = EngineMakes(v, runs);
+        float capacity = deck + engine + stores, left = capacity;
+        float asked = LampsAsk(v, night);
+        v.LampsDead = !Take(ref left, asked);
         for (int i = 0; i < v.Stations.Length; i++)
         {
             float draw = VehicleWeapons.Asks(v, i);
-            v.Stations[i].Unpowered = draw > left;
+            v.Stations[i].Unpowered = !Take(ref left, draw);
             asked += draw;
-            if (!v.Stations[i].Unpowered) left -= draw;
         }
 
         v.DeckDead = 0;
@@ -182,10 +172,9 @@ internal static class VehicleElectrics
         {
             if (Carried(world, v, id) is not var (machine, draw)) continue;
 
-            bool given = draw <= left;
+            bool given = Take(ref left, draw);
             asked += draw;
-            if (given) left -= draw;
-            else v.DeckDead++;
+            if (!given) v.DeckDead++;
             Supply(machine, draw, given);
         }
 
@@ -196,6 +185,41 @@ internal static class VehicleElectrics
         Load(world, v, fromDeck + spare, deck);
         (v.ElectricAsked, v.ElectricLoad, v.EngineLoad, v.DeckMakes) = (asked, used, fromEngine + charged - spare, deck + stores);
         v.DeckFlow = charged - drawn;
-        if (v.EngineLoad > 0) v.Watts = MathF.Max(0, v.Watts - v.EngineLoad * d.Power.UnitWatts);
+        if (v.EngineLoad > 0) v.Watts = MathF.Max(0, v.Watts - v.EngineLoad * v.Definition.Power.UnitWatts);
+    }
+
+    /// <summary>
+    /// Which of <paramref name="v"/>'s stations ask for electricity and get none as things stand, by the rule of <see cref="Step"/> without a
+    /// tick: for the display, whose paused game shows a switch or a load at once.
+    /// </summary>
+    public static bool[] Unpowered(World world, Vehicle v, bool night)
+    {
+        var without = new bool[v.Stations.Length];
+        float left = DeckMakes(world, v) + DeckStores(world, v) + EngineMakes(v, VehicleEngines.Runs(world, v));
+        Take(ref left, LampsAsk(v, night));
+        for (int i = 0; i < without.Length; i++) without[i] = VehicleWeapons.Sitter(world, v, i).Acts && !Take(ref left, VehicleWeapons.Draw(v, i));
+
+        return without;
+    }
+
+    /// <summary>
+    /// What its engine's generator can make now (units).
+    /// </summary>
+    static float EngineMakes(Vehicle v, bool runs) => runs && v.Definition.Power is { Source: PowerSource.Engine } power ? power.Generates : 0;
+
+    /// <summary>
+    /// What its lamps ask for now (units; 0: they are not to shine).
+    /// </summary>
+    static float LampsAsk(Vehicle v, bool night) => night && !v.LightsOff && !v.Broken && !v.Driver.IsNone ? LampDraw(v.Definition) : 0;
+
+    /// <summary>
+    /// Takes <paramref name="draw"/> of what is <paramref name="left"/> if there is as much; whether there was.
+    /// </summary>
+    static bool Take(ref float left, float draw)
+    {
+        if (draw > left) return false;
+
+        left -= draw;
+        return true;
     }
 }

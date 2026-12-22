@@ -58,7 +58,8 @@ sealed record TestSalvo(ShellDefinition Shell) : IVehicleWeapon
 
     public bool Takes(WeaponTick tick, int target) => Fed(tick) && Clear(tick, target, MinTargets);
 
-    public WeaponLook Look(ReadOnlySpan<float> memory) => memory.Length < Numbers ? default : new WeaponLook(0, 0) { Loads = (int)memory[Loaded] };
+    public WeaponLook Look(ReadOnlySpan<float> memory) =>
+        memory.Length < Numbers ? default : new WeaponLook(0, 0) { Loads = (int)memory[Loaded], Loading = memory[Salvo] == 0 && memory[Loaded] < Tubes };
 
     bool Fed(WeaponTick tick) => tick.Memory[Loaded] > 0 || tick.Ammo() > 0;
 

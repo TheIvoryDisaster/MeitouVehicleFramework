@@ -174,7 +174,7 @@ internal static class MechFight
         var v = c.Vehicle;
         var walker = v.Definition.Walker!;
         Span<FireArc> arcs = stackalloc FireArc[MechSight.MostArcs];
-        arcs = arcs[..MechSight.Arcs(v, arcs)];
+        arcs = arcs[..MechSight.Arcs(c.World, v, arcs)];
         var hostiles = c.Picture.Hostiles.AsSpan(0, c.Picture.Count);
         float nose = MathF.Atan2(c.Forward.X, c.Forward.Y);
         if (hostiles.Length == 0)

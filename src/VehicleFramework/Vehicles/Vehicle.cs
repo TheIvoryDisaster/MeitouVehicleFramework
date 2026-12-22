@@ -117,7 +117,7 @@ internal sealed class Vehicle(VehicleId id, VehicleDefinition definition, BodyHa
     public Items.Inventory? Inventory => Inventories.Length > 0 ? Inventories[0] : null;
     /// <summary>
     /// Its ammo store (<see cref="VehicleAmmo"/>, its size <see cref="VehicleDefinition.AmmoGrid"/>; null: none): where its weapons take their
-    /// ammunition from. Its items are saved with it.
+    /// ammunition from, after what a gunner who loads by hand carries. Its items are saved with it.
     /// </summary>
     public Items.Inventory? AmmoStore { get; set; } = VehicleAmmo.Make(definition.AmmoGrid);
     /// <summary>
@@ -609,7 +609,7 @@ internal sealed class Vehicle(VehicleId id, VehicleDefinition definition, BodyHa
     }
 
     /// <summary>
-    /// Whether the rider of <paramref name="seat"/> works a weapon station now (<see cref="VehicleWeapons.Works"/>): one with a weapon
+    /// Whether the rider of <paramref name="seat"/> works a weapon station now (<see cref="VehicleWeapons.Works"/>): one with an armed weapon
     /// and its electricity, its operator this seat's rider (a driver's station: whoever drives), acting there (not <see cref="Passive"/>).
     /// </summary>
     public bool Mans(int seat)

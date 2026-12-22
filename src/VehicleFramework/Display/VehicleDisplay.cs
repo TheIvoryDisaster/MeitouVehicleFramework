@@ -23,6 +23,11 @@ sealed class VehicleDisplay(ModContext mod, IReadOnlyList<Func<BlastEffect, bool
     internal VehicleWindow Info => field ??= new VehicleWindow(mod, this, _revs);
 
     /// <summary>
+    /// The window a menu row opens to pick a seat or an inventory in.
+    /// </summary>
+    internal VehiclePicker Picker => field ??= new VehiclePicker(mod);
+
+    /// <summary>
     /// The running engines' speed and load, which the drawing's exhaust and the engine sounds follow.
     /// </summary>
     readonly EngineRevs _revs = new();
@@ -70,6 +75,7 @@ sealed class VehicleDisplay(ModContext mod, IReadOnlyList<Func<BlastEffect, bool
         mod.AddUi(routes);
         MapPatch.Install(mod, routes.Draw);
         Info.Register();
+        Picker.Register();
         mod.AddPlacementRule(new PlacementRule { Refuse = Refuse });
         VehicleConsole.Register(mod, Info);
         VehicleIntro.Register(mod);
@@ -167,6 +173,7 @@ sealed class VehicleDisplay(ModContext mod, IReadOnlyList<Func<BlastEffect, bool
         Tracks.Update(frame);
         _nav.Update(frame.Snapshot);
         Info.Sync();
+        Picker.Sync(frame);
     }
 
     internal void PanelAsked(VehicleId id) => (_panelVehicle, _panelFrame) = (id, _frames);

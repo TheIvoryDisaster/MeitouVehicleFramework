@@ -81,7 +81,7 @@ public class MechCombatTests
         Assert.Equal(CombatMode.MechArmed, CombatChoice.Choose(walker, CombatMode.None, 0, unarmed: 0).Mode);
         Assert.Equal(CombatMode.MechAvoid, CombatChoice.Choose(walker, CombatMode.None, 0, unarmed: 0.3f).Mode);
         Assert.Equal(CombatMode.MechArmed, CombatChoice.Choose(walker, CombatMode.MechArmed, dwell, CombatChoice.UnarmedSeconds - 1).Mode);
-        var (mode, why) = CombatChoice.Choose(walker, CombatMode.MechArmed, dwell, CombatChoice.UnarmedSeconds + 1);
+        var (mode, why) = CombatChoice.Choose(walker, CombatMode.MechArmed, dwell, CombatChoice.UnarmedSeconds + 1, MechSight.Unarmed(sim.World, walker));
         Assert.Equal(CombatMode.MechAvoid, mode);
         Assert.Equal("no weapon", why);
         Assert.Equal(CombatMode.MechArmed, CombatChoice.Choose(walker, CombatMode.MechAvoid, dwell, 0).Mode);

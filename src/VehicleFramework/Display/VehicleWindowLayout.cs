@@ -4,11 +4,12 @@ using Meitou.Data.Ui;
 namespace VehicleFramework.Display;
 
 /// <summary>
-/// The vehicle window's widgets (<see cref="VehicleWindow"/>): a tab control with a page of rows of a name and a value for each group of
-/// figures, the first with a warning under its rows, and last the doll's page (the doll's panel with the picture and the slots' blocks, a
+/// The vehicle window's widgets (<see cref="VehicleWindow"/>): its tabs' buttons, and a tab control that frames their pages, one shown at a time:
+/// the page of figures, rows of a name and a value with a warning and a note in wrapped text under them (the one page for every tab that is only
+/// figures; a row may have tick buttons beside its value, the Fuel tab's switches), the weapons' (<see cref="WeaponsTab"/>), the inventories'
+/// (<see cref="InventoryTab"/>) and the doll's page (the doll's panel with the picture and the slots' blocks, a
 /// button named after its slot and the slot's state under it, right on the parchment, or an open slot's view: a back button, the slot's name
-/// and the captions of its component's own slots). A page's row may have two tick buttons beside its value (the Fuel tab's switches), and a
-/// note in wrapped text under its rows. The window places each one by its name at every drawing and hides the spare ones, so the layout itself gives no positions.
+/// and the captions of its component's own slots). The window places each one by its name at every drawing and hides the spare ones, so the layout itself gives no positions.
 /// </summary>
 static class VehicleWindowLayout
 {
@@ -24,15 +25,15 @@ static class VehicleWindowLayout
     internal const string Doll = "Doll", Picture = "Picture", Warning = "Warning", Back = "Back", Title = "Title";
 
     /// <summary>
-    /// The tab control and the doll's page in it.
+    /// The tab control, the page of figures and its note, and the doll's page.
     /// </summary>
-    internal const string Tabs = "Tabs", DollPage = "DollPage";
+    internal const string Tabs = "Tabs", FiguresPage = "FiguresPage", Note = "Note", DollPage = "DollPage";
 
     /// <summary>
-    /// The pages of figures, the rows on each, the slots' blocks and the captions of an open slot's component's own slots (a vehicle with more
+    /// The rows of figures, the slots' blocks and the captions of an open slot's component's own slots (a vehicle with more
     /// shows the first ones).
     /// </summary>
-    internal const int Pages = 4, Rows = 12, Blocks = 24, Fittings = 8;
+    internal const int Rows = 12, Blocks = 24, Fittings = 8;
 
     /// <summary>
     /// What the game's window template takes of a window round its inside, in template pixels: the borders, and the caption
@@ -41,6 +42,11 @@ static class VehicleWindowLayout
     internal const float FrameLeft = 3, FrameTop = 41, FrameRight = 3, FrameBottom = 4;
 
     internal const string LightInk = "0.894737 0.860072 0.811019", DimInk = "0.62 0.58 0.52", BadInk = "0.93 0.36 0.27";
+
+    /// <summary>
+    /// The ink of a disabled button's caption that is still to be read: the game's own, black, can't be on these windows' dark ground.
+    /// </summary>
+    internal const string DisabledInk = "0.3 0.275 0.25";
 
     /// <summary>
     /// The inks of a slot's state on the doll's parchment: what is installed, an empty slot, and an empty slot the vehicle can't
@@ -67,36 +73,36 @@ static class VehicleWindowLayout
     const string TickSkin = "Kenshi_TickButton1";
 
     /// <summary>
+    /// A tab's button's skin: what the game's tab control gives its own.
+    /// </summary>
+    const string TabSkin = "Kenshi_SquadTabButton1Skin";
+
+    /// <summary>
     /// A slot's state under its button: a lighter strip of parchment with a frame, so the block's edge, where a leader line ends, shows.
     /// </summary>
     const string StatusSkin = "Kenshi_GenericTextBoxFlatSmallSkin";
 
     /// <summary>
-    /// The page of figures number <paramref name="page"/>, and the name and the value of its row <paramref name="row"/>.
+    /// The button of the tab shown at <paramref name="index"/>.
     /// </summary>
-    internal static string Page(int page) => "Page" + N(page);
-
-    internal static string Name(int page, int row) => "Name" + N(page) + "_" + N(row);
-
-    internal static string Value(int page, int row) => "Value" + N(page) + "_" + N(row);
+    internal static string Tab(int index) => "Tab" + N(index);
 
     /// <summary>
-    /// The tick button for switch <paramref name="which"/> of row <paramref name="row"/> of page of figures <paramref name="page"/>, and the
-    /// page's note.
+    /// The name and the value of row of figures <paramref name="row"/>.
     /// </summary>
-    internal static string Switch(int page, int row, Vehicles.FuelSwitch which) => which + N(page) + "_" + N(row);
+    internal static string Name(int row) => "Name" + N(row);
 
-    internal static string Note(int page) => "Note" + N(page);
-
-    /// <summary>
-    /// The painted heading that row <paramref name="row"/> of page of figures <paramref name="page"/> shows in place of a name and a value.
-    /// </summary>
-    internal static string Heading(int page, int row) => "Heading" + N(page) + "_" + N(row);
+    internal static string Value(int row) => "Value" + N(row);
 
     /// <summary>
-    /// The binding key of the caption of the tab shown at <paramref name="index"/>.
+    /// The tick button for switch <paramref name="which"/> of row of figures <paramref name="row"/>.
     /// </summary>
-    internal static string TabCaption(int index) => Tabs + "@tab" + N(index);
+    internal static string Switch(int row, Vehicles.FuelSwitch which) => which + N(row);
+
+    /// <summary>
+    /// The painted heading that row of figures <paramref name="row"/> shows in place of a name and a value.
+    /// </summary>
+    internal static string Heading(int row) => "Heading" + N(row);
 
     /// <summary>
     /// The button of shown slot number <paramref name="block"/>, and the slot's state under it.
@@ -117,15 +123,16 @@ static class VehicleWindowLayout
             {Label(Status(m), LightInk, align: "Center", skin: StatusSkin)}
             """));
         var fittings = string.Join('\n', Enumerable.Range(0, Fittings).Select(f => Label(Fitting(f), CaptionInk, font: CaptionFont, align: "Center")));
-        var pages = string.Join('\n', Enumerable.Range(0, Pages).Select(Figures));
+        var tabs = string.Join('\n', Enumerable.Range(0, Enum.GetValues<VehicleTab>().Length).Select(t => TabWidget(Tab(t))));
         return MyGuiReader.ParseLayout($"""
             <MyGUI type="Layout">
               <Widget type="Window" skin="Kenshi_WindowCX" position_real="0 0 0.4 0.4" layer="Window" name="{Root}">
                 <Property key="Caption" value="VEHICLE"/>
                 <Widget type="Widget" skin="PanelEmpty" position_real="0 0 1 1" name="{Area}">
                   <Widget type="TabControl" skin="Kenshi_TabControl" position_real="0 0 1 1" name="{Tabs}">
-                    <Property key="Ellipsize" value="true"/>
-                    {pages}
+                    {Figures()}
+                    {WeaponsTab.Layout()}
+                    {InventoryTab.Layout()}
                     <Widget type="TabItem" skin="PanelEmpty" position_real="0 0 1 1" name="{DollPage}">
                       <Widget type="Widget" skin="Kenshi_GenericTextBoxSkin" position_real="0 0 1 1" name="{Doll}"/>
                       {Image(Picture)}
@@ -135,6 +142,7 @@ static class VehicleWindowLayout
                       {fittings}
                     </Widget>
                   </Widget>
+                  {tabs}
                 </Widget>
               </Widget>
             </MyGUI>
@@ -142,19 +150,28 @@ static class VehicleWindowLayout
     }
 
     /// <summary>
-    /// The page of figures number <paramref name="page"/>: its rows of a name and a value.
+    /// The page of figures: its rows of a name and a value.
     /// </summary>
-    static string Figures(int page) => $"""
-        <Widget type="TabItem" skin="PanelEmpty" position_real="0 0 1 1" name="{Page(page)}">
-          {string.Join('\n', Enumerable.Range(0, Rows).Select(r => Label(Name(page, r), DimInk) + "\n" + Label(Value(page, r), LightInk) + "\n" + TickWidget(Switch(page, r, Vehicles.FuelSwitch.Use)) + "\n" + TickWidget(Switch(page, r, Vehicles.FuelSwitch.Gives)) + "\n" + TickWidget(Switch(page, r, Vehicles.FuelSwitch.Takes)) + "\n" + HeadingWidget(Heading(page, r))))}
-          {Label(Note(page), DimInk, wrap: true, align: "Left Top")}
-          {(page == 0 ? Label(Warning, BadInk, wrap: true) : "")}
+    static string Figures() => $"""
+        <Widget type="TabItem" skin="PanelEmpty" position_real="0 0 1 1" name="{FiguresPage}">
+          {string.Join('\n', Enumerable.Range(0, Rows).Select(r => Label(Name(r), DimInk) + "\n" + Label(Value(r), LightInk) + "\n" + TickWidget(Switch(r, Vehicles.FuelSwitch.Use)) + "\n" + TickWidget(Switch(r, Vehicles.FuelSwitch.Gives)) + "\n" + TickWidget(Switch(r, Vehicles.FuelSwitch.Takes)) + "\n" + HeadingWidget(Heading(r))))}
+          {Label(Note, DimInk, wrap: true, align: "Left Top")}
+          {Label(Warning, BadInk, wrap: true)}
         </Widget>
         """;
 
-    static string ButtonWidget(string name) => $"""<Widget type="Button" skin="{ButtonSkin}" position_real="0 0 0.1 0.1" name="{name}"/>""";
+    /// <summary>
+    /// A tab's button, its caption as the game's tab control has it, cut short with "..." where it does not fit.
+    /// </summary>
+    static string TabWidget(string name) => $"""
+        <Widget type="Button" skin="{TabSkin}" position_real="0 0 0.1 0.1" name="{name}">
+          <Property key="FontName" value="{CaptionFont}"/><Property key="TextAlign" value="Center"/><Property key="Ellipsize" value="true"/>
+        </Widget>
+        """;
 
-    static string TickWidget(string name) => $"""<Widget type="Button" skin="{TickSkin}" position_real="0 0 0.1 0.1" name="{name}"/>""";
+    internal static string ButtonWidget(string name) => $"""<Widget type="Button" skin="{ButtonSkin}" position_real="0 0 0.1 0.1" name="{name}"/>""";
+
+    internal static string TickWidget(string name) => $"""<Widget type="Button" skin="{TickSkin}" position_real="0 0 0.1 0.1" name="{name}"/>""";
 
     /// <summary>
     /// A heading over a group of rows: the game's painted heading in its rust, as the notice window's.
@@ -167,7 +184,7 @@ static class VehicleWindowLayout
 
     static string Image(string name) => $"""<Widget type="ImageBox" skin="ImageBox" position_real="0 0 0.1 0.1" name="{name}"/>""";
 
-        static string Label(string name, string ink, bool wrap = false, string font = "Kenshi_StandardFont_Medium", string align = "Left VCenter", string skin = "Kenshi_TextBoxEmptySkin") => $"""
+    internal static string Label(string name, string ink, bool wrap = false, string font = "Kenshi_StandardFont_Medium", string align = "Left VCenter", string skin = "Kenshi_TextBoxEmptySkin") => $"""
         <Widget type="TextBox" skin="{skin}" position_real="0 0 0.4 0.1" name="{name}">
           <Property key="FontName" value="{font}"/><Property key="TextAlign" value="{align}"/>
           <Property key="TextColour" value="{ink}"/><Property key="WordWrap" value="{(wrap ? "true" : "false")}"/>

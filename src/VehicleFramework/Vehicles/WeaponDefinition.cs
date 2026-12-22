@@ -28,22 +28,39 @@ public readonly record struct WeaponOperator
 }
 
 /// <summary>
-/// The player's switch of a station (<see cref="Vehicle.Stations"/>): whether it shoots by itself.
+/// The player's switches of a weapon (<see cref="SetWeaponSwitch"/>), both on by default.
 /// </summary>
-public enum FireMode : byte
+public enum WeaponSwitch : byte
 {
     /// <summary>
-    /// It takes the targets its operator would and the one it is ordered to.
+    /// Off, the weapon is out of use: it neither aims nor fires and draws no electricity, and a seat with no other weapon to work is an
+    /// ordinary seat.
+    /// </summary>
+    Armed,
+    /// <summary>
+    /// Its operator takes targets of its own; off, only the one it is ordered to.
     /// </summary>
     AtWill,
+}
+
+/// <summary>
+/// Whether a weapon could fire now, else the first thing that keeps it from it (<see cref="WeaponView.Status"/>).
+/// </summary>
+public enum WeaponStatus : byte
+{
+    Ready,
     /// <summary>
-    /// Only the target it is ordered to.
+    /// It has ammunition and is being loaded, or is not ready for another reason of its own.
     /// </summary>
-    Ordered,
+    Reloading,
+    Disarmed,
+    NoOperator,
     /// <summary>
-    /// It does not shoot.
+    /// Somebody sits at its place who can't act (down, or an animal).
     /// </summary>
-    Hold,
+    OperatorDown,
+    NoPower,
+    NoAmmo,
 }
 
 /// <summary>
@@ -147,7 +164,8 @@ public sealed record WeaponStationDefinition(string Id, Vector3 Position, float 
     /// </summary>
     public IReadOnlyList<WeaponPlace> Places { get; init; } = [];
     /// <summary>
-    /// The mod's own choice of target (null: the game's turret's, <see cref="WeaponTargeting.Game"/>).
+    /// The mod's own choice of target (null: the game's turret's, <see cref="WeaponTargeting.Game"/>), asked while one of its weapons fires at
+    /// will (<see cref="WeaponSwitch.AtWill"/>).
     /// </summary>
     public IWeaponTargeting? Targeting { get; init; }
 
@@ -198,7 +216,7 @@ public sealed record WeaponStationDefinition(string Id, Vector3 Position, float 
 public sealed record WeaponDefinition(IVehicleWeapon Behaviour)
 {
     /// <summary>
-    /// The electricity it draws while it is worked, in the game's power units (0: none). A station gets all its weapons ask for or none.
+    /// The electricity it draws while it is worked, in the game's power units (0: none). A station gets all its armed weapons ask for or none.
     /// </summary>
     public float Draw { get; init; }
     /// <summary>
@@ -268,9 +286,9 @@ public sealed record WeaponDefinition(IVehicleWeapon Behaviour)
     /// </summary>
     public IReadOnlyList<ShellDefinition> Shells { get; init; } = [];
     /// <summary>
-    /// The items it uses as ammunition, by record id, in the order it takes them (none: it needs none). They come only from the vehicle's
-    /// ammo store (<see cref="VehicleDefinition.AmmoGrid"/>, <see cref="WeaponTick.TakeAmmo()"/>), which takes these items and the game's
-    /// crossbow bolts and nothing else.
+    /// The items it uses as ammunition, by record id, in the order it takes them (none: it needs none). They come from the vehicle's ammo store
+    /// (<see cref="VehicleDefinition.AmmoGrid"/>, <see cref="WeaponTick.TakeAmmo()"/>), which takes these items and the game's crossbow bolts and
+    /// nothing else; worked from a seat whose rider loads them (<see cref="SeatDefinition.LoadsWeapons"/>), first from what that one carries.
     /// </summary>
     public IReadOnlyList<string> Ammo { get; init; } = [];
 
@@ -390,9 +408,14 @@ public readonly record struct WeaponLook(float Spin, float Rate)
     /// </summary>
     public float Pose { get; init; }
     /// <summary>
-    /// How many rounds it holds loaded: as it rises, its <see cref="WeaponDefinition.Mechanism"/> is heard loading one.
+    /// How many rounds it holds loaded, already taken from its ammunition: as it rises, its <see cref="WeaponDefinition.Mechanism"/> is heard
+    /// loading one, and with any it is not out of ammunition though none is left to take (<see cref="WeaponStatus.NoAmmo"/>).
     /// </summary>
     public int Loads { get; init; }
+    /// <summary>
+    /// Whether it is being loaded and can't fire until it is (<see cref="WeaponStatus.Reloading"/>).
+    /// </summary>
+    public bool Loading { get; init; }
 
     public bool Firing => Rate > 0;
 }
@@ -507,7 +530,7 @@ public sealed record WeaponStation(string Id, WeaponStationDefinition Definition
     public string? Building => Definition.Carriage is null && Weapons.Count == 1 ? Weapons[0].Weapon.Building : null;
 
     /// <summary>
-    /// The electricity it asks for while it is worked.
+    /// The electricity it asks for while it is worked with every weapon armed.
     /// </summary>
     public float Draw => Weapons.Sum(w => w.Weapon.Draw);
 }
@@ -565,8 +588,8 @@ public interface IVehicleWeapon
     void Work(WeaponTick tick);
 
     /// <summary>
-    /// One tick of a station nobody works (no operator, no electricity, a wreck) for its own <paramref name="memory"/>: what runs down by
-    /// itself (a spin). Nothing by default.
+    /// One tick of a weapon nobody works (no operator, no electricity, disarmed, a wreck) for its own <paramref name="memory"/>: what runs down
+    /// by itself (a spin). Nothing by default.
     /// </summary>
     void Unworked(Span<float> memory, float seconds)
     {
@@ -590,7 +613,8 @@ public interface IVehicleWeapon
 public interface IWeaponTargeting
 {
     /// <summary>
-    /// The character's slot the station aims at now; -1: none.
+    /// The character's slot the station aims at now; -1: none. Not asked while no weapon of the station fires at will: it then aims only at the
+    /// target it is ordered onto.
     /// </summary>
     int Choose(StationTick tick);
 }

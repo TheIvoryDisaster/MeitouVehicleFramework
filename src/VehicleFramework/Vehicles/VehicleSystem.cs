@@ -634,7 +634,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             else if (command is DamageVehicle hit && Find(hit.Vehicle) is { } hurt && hit.Damage > 0) Hurt(world, hurt, hit.Damage, DamageCause.Command);
             else if (command is SetVehicleFuel fill && Find(fill.Vehicle) is { Destroyed: false } filled && float.IsFinite(fill.Litres))
                 FuelTanks.Fill(filled, fill.Litres, fill.Slot, world.Tick);
-            else if (command is SetFireMode fire && Find(fire.Vehicle) is { Destroyed: false } armed) VehicleWeapons.SetMode(armed, fire.Station, fire.Mode);
+            else if (command is SetWeaponSwitch weapon && Find(weapon.Vehicle) is { Destroyed: false } switched) VehicleWeapons.Set(switched, weapon);
             else if (command is SetFuelTap tap && Find(tap.Vehicle) is { Destroyed: false } tapped
                 && tapped.Definition.FuelSlots.ToList().FindIndex(s => s.Slot == tap.Slot) is >= 0 and var at
                 && (tap.Switch != FuelSwitch.Use || tapped.Definition.FuelSlots[at].Fuel > 0))
@@ -1863,8 +1863,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     /// </summary>
     internal static void Stopped(Vehicle v) => v.Route.Set(null);
 
-    public bool Reaches(World world, int slot, string site) =>
-        VehicleInventories.Inside(world, slot, site) || VehicleAmmo.Inside(world, slot, site) || VehicleComponents.Reaches(world, this, slot, site);
+    public bool Reaches(World world, int slot, string site) => VehicleReach.Reaches(world, this, slot, site);
 
     public IReadOnlyList<Items.ContainerSection> Sections(World world, string site) =>
         VehicleComponents.Of(this, site) is { } v ? VehicleComponents.Sections(v.Definition) : [];
@@ -2048,11 +2047,12 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             DeckFlow = v.DeckFlow,
             LampsDead = v.LampsDead,
             DeckDead = v.DeckDead,
-            Stations = [.. v.Stations.Select((state, i) => StationView.Of(state, v.Definition.Stations[i]))],
+            Stations = StationView.Of(world, v, Night(world)),
             Burning = v.Destroyed ? (world?.Tick ?? 0) < v.BurnUntil : v.Broken,
             Items = v.Inventories.Sum(i => i.Items.Count),
             AmmoItems = v.AmmoStore?.Items.Count ?? 0,
             AmmoRounds = VehicleAmmo.Rounds(v.AmmoStore),
+            Stores = VehicleStores.Of(v, Fuels, _components),
             Load = v.Load,
             Fuel = v.Fuel,
             FuelCargo = v.FuelCargo,

@@ -7,7 +7,7 @@ namespace VehicleFramework.Tests.Simulation;
 
 /// <summary>
 /// A vehicle's slots as the engine's item slots: the sections its components inventory declares, the rule for a move by hand in
-/// and out, who reaches them, and the engine's own lift and placement swapping one component for another.
+/// and out, and the engine's own lift and placement swapping one component for another.
 /// </summary>
 public class SlotTests
 {
@@ -84,28 +84,6 @@ public class SlotTests
 
         Assert.False(string.IsNullOrEmpty(Asked(sim, car, TestVehicles.EngineSlot, installed, StorageUse.Take)));
         Assert.False(string.IsNullOrEmpty(Asked(sim, car, TestVehicles.RackSlot, VehicleComponents.Item(null, TestVehicles.Rack), StorageUse.Put)));
-    }
-
-    [Fact]
-    public void TheComponentsAreReachedFromAnywhereBesideTheVehicleAndFromItsSeats()
-    {
-        using var sim = new SimWorld();
-        var truck = sim.Get(sim.Spawn(TestVehicles.Car));
-        string key = VehicleComponents.Key(truck.Id);
-        var half = truck.Definition.Size / 2;
-        int Slot(CharacterId id) => sim.World.Characters.TryResolveNext(id, out int slot) ? slot : -1;
-
-        var atNose = sim.AddCharacter(0, half.Z + VehicleComponents.Reach - 2);
-        var atSide = sim.AddCharacter(half.X + VehicleComponents.Reach - 2, 0);
-        var far = sim.AddCharacter(0, half.Z + VehicleComponents.Reach + 10);
-        var seated = sim.AddCharacter(-20, 0);
-        sim.Run(1);
-
-        Assert.True(sim.Vehicles.Reaches(sim.World, Slot(atNose), key));
-        Assert.True(sim.Vehicles.Reaches(sim.World, Slot(atSide), key));
-        Assert.False(sim.Vehicles.Reaches(sim.World, Slot(far), key));
-        Assert.True(sim.Seat(truck.Id, seated));
-        Assert.True(sim.Vehicles.Reaches(sim.World, Slot(seated), key));
     }
 
     [Fact]

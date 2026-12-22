@@ -44,13 +44,12 @@ public class StorageTests
         {
             string key = VehicleInventories.Key(id, grid);
             Assert.Same(v.Inventories[grid], VehicleInventories.Find(sim.World, key)?.Contents);
-            Assert.True(VehicleInventories.Inside(sim.World, slot, key));
+            Assert.True(sim.Vehicles.Reaches(sim.World, slot, key));
             Assert.Equal(id, VehicleInventories.Owner(key));
         }
 
         Assert.Null(VehicleInventories.Find(sim.World, VehicleInventories.Key(id, Grids)));
         Assert.Null(VehicleInventories.Find(sim.World, VehicleInventories.Key(id) + ":x"));
-        Assert.False(VehicleInventories.Inside(sim.World, slot, VehicleComponents.Key(id)));
     }
 
     [Fact]

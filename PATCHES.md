@@ -16,6 +16,20 @@ The framework patches the engine only where the engine has no mod API for what i
 
 **Engine integration (proposal).** A read-only view of the placed foliage for mods' simulation code: the solid objects of a zone (position, cutter, top, as `FoliageObstacles` already has them with `PostTop`), asked by zone or by a circle, placed on demand. Inert without a mod using it.
 
+## Reach of a vehicle's inventories
+
+**Code:** `src/VehicleFramework/Vehicles/StoreReachPatch.cs`, installed from `VehicleFrameworkMod.Initialize`; the rule is `Vehicles/VehicleReach.cs`.
+
+**Why.** Items pass between a character and a vehicle within 10 m of its body, all round it, or from its seats. The engine asks a mod who reaches its container (`IContainerSource.Reaches`) when the container opens and for its sections, but not for moves in and out of its main grid: there it wants the character within 60 units (over the ground) of the container's one point, a constant. That point is a spot beside the vehicle, so at a long one's other end, or in a seat far from it, nothing could be moved.
+
+**What.** A prefix on `ContainerAccess.ContainerFor` (internal; every move in or out of a container's grid asks it which container is meant and whether the character is near enough). For a vehicle's storage and ammo store it answers in the engine's place, by `VehicleReach` and with the engine's own "Out of trading range.". For any other container it does nothing and the engine's method runs.
+
+**Safety.** The method's name, being the only one of it, its parameters' names and types and its result are checked before patching; a mismatch or an exception logs `the vehicles' inventories keep the engine's reach: <reason>` and the engine's distance holds (`StoreReachTests` fails too, so a build against a changed engine tells). A fault inside the prefix turns it off for the session (`the reach of the vehicles' inventories failed and is the engine's again`) and the engine's method answers. Deterministic: it reads only the world's state.
+
+**Observed** (2026-12-22, macOS, Metal): a driver opened a parked truck's storage from its own car's seat and put an item in from about 8 m; 58 m off, and still driving, it opened it again, and an item was refused both ways with the engine's message.
+
+**Engine integration (proposal).** `ContainerFor` taking a character its container's mod lets reach it (`ContainerSources.Reaches`), as the sections' `ContainerSections.Reached` does already. Inert without a mod's container.
+
 ## Tyre tracks
 
 **Code:** `src/VehicleFramework/Display/TyreTracks.cs`, installed from `VehicleDisplay.Register`.

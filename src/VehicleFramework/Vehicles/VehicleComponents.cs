@@ -124,26 +124,6 @@ public static class VehicleComponents
     }
 
     /// <summary>
-    /// How far from a vehicle's box (units, over the ground) a character still reaches its components.
-    /// </summary>
-    internal const float Reach = 30;
-
-    /// <summary>
-    /// Whether the character in <paramref name="slot"/> changes the components of the vehicle <paramref name="site"/> names from
-    /// where it is: seated in it, or within <see cref="Reach"/> of its box, anywhere round it.
-    /// </summary>
-    internal static bool Reaches(World world, VehicleSystem system, int slot, string site)
-    {
-        if (Of(system, site) is not { } v) return false;
-        if (world.Characters.Cold(slot)?.Riding is { } seat && seat.Vehicle == v.Id) return true;
-
-        var local = Vector3.Transform(world.Characters.Next[slot].Position - v.Position, Quaternion.Conjugate(v.Rotation));
-        var half = v.Definition.Size / 2;
-        float across = MathF.Max(MathF.Abs(local.X) - half.X, 0), along = MathF.Max(MathF.Abs(local.Z) - half.Z, 0);
-        return across * across + along * along <= Reach * Reach;
-    }
-
-    /// <summary>
     /// A new item of <paramref name="component"/>: the game's, from its record (<paramref name="items"/>), else (a world without the
     /// game's data, or a mod that added no record) one with what the definition says. A tank is full.
     /// </summary>

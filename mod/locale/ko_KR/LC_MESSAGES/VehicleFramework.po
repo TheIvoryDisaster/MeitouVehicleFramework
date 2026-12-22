@@ -30,9 +30,6 @@ msgstr "{2}석 중 {1}석 사용 중"
 msgid "{1} of {2}, broken"
 msgstr "{1} / {2}, 고장"
 
-msgid "{1} x {2}, {3} items"
-msgstr "{1} x {2}, 아이템 {3}개"
-
 msgid "Exit vehicle"
 msgstr "탈것에서 내리기"
 
@@ -68,9 +65,6 @@ msgstr "좌석 {1}"
 
 msgid "Seats"
 msgstr "좌석"
-
-msgid "Sit: {1}"
-msgstr "앉기: {1}"
 
 msgid "Speed"
 msgstr "속도"
@@ -222,9 +216,6 @@ msgstr "호송대가 멈췄습니다: {1}이(가) {2}에서 튕겨 나갔습니�
 msgid "{1} was thrown from {2}: it stopped."
 msgstr "{1}이(가) {2}에서 튕겨 나가 차량이 멈췄습니다."
 
-msgid "Put in: {1}"
-msgstr "태우기: {1}"
-
 msgid "{1}, {2}"
 msgstr "{1}, {2}"
 
@@ -333,14 +324,8 @@ msgstr "포탑"
 msgid "{1} x {2}"
 msgstr "{1} × {2}"
 
-msgid "Inventory {1}"
-msgstr "인벤토리 {1}"
-
 msgid "{1} x ({2} x {3})"
 msgstr "{1} × ({2} × {3})"
-
-msgid "{1} x ({2} x {3}), {4} items"
-msgstr "{1} x ({2} x {3}), 아이템 {4}개"
 
 msgid "Fits:"
 msgstr "장착 가능:"
@@ -507,21 +492,6 @@ msgstr "{1}: 작업자가 다른 탱크를 위해 연료를 빼 갈 수 있다. 
 msgid "Not used by the engine when fitted"
 msgstr "장착해도 엔진이 쓰지 않음"
 
-msgid "{1}: {2}"
-msgstr "{1}: {2}"
-
-msgid "Fire at will"
-msgstr "자유 사격"
-
-msgid "Fire only when ordered"
-msgstr "명령 시에만 사격"
-
-msgid "Hold fire"
-msgstr "사격 중지"
-
-msgid "Ammo"
-msgstr "탄약"
-
 msgid "Ammo store"
 msgstr "탄약고"
 
@@ -554,3 +524,114 @@ msgstr "닻 올리기"
 
 msgid "{1} ({2})"
 msgstr "{1} ({2})"
+
+msgid "Board"
+msgstr "탑승하기"
+
+msgid "Change seat"
+msgstr "좌석 옮기기"
+
+msgid "Put in"
+msgstr "태우기"
+
+msgid "Pilot"
+msgstr "조종사"
+
+msgid "Helmsman"
+msgstr "조타수"
+
+msgid "Driver"
+msgstr "운전사"
+
+msgid "Gunners"
+msgstr "사수"
+
+msgid "Passengers"
+msgstr "승객"
+
+msgid "{1} has this seat as a job"
+msgstr "{1}의 작업으로 지정된 좌석"
+
+msgid "Hold Shift to give the seat as a job."
+msgstr "Shift를 누른 채 고르면 좌석을 작업으로 맡깁니다."
+
+msgid "Storage {1}"
+msgstr "보관함 {1}"
+
+msgid "Ammunition"
+msgstr "탄약"
+
+msgid "{1} of {2} cells taken, {3} kg"
+msgstr "{2}칸 중 {1}칸 사용 중, {3} kg"
+
+msgid "Weapons"
+msgstr "무기"
+
+msgid "All weapons"
+msgstr "모든 무기"
+
+msgid "Armed"
+msgstr "무장"
+
+msgid "Ready"
+msgstr "준비됨"
+
+msgid "Reloading"
+msgstr "재장전 중"
+
+msgid "Disarmed"
+msgstr "무장 해제"
+
+msgid "No power"
+msgstr "전력 없음"
+
+msgid "No ammo"
+msgstr "탄약 없음"
+
+msgid "No gunner"
+msgstr "사수 없음"
+
+msgid "Gunner down"
+msgstr "사수 쓰러짐"
+
+msgid "No driver"
+msgstr "운전자 없음"
+
+msgid "Driver down"
+msgstr "운전자 쓰러짐"
+
+msgid "No pilot"
+msgstr "조종사 없음"
+
+msgid "Pilot down"
+msgstr "조종사 쓰러짐"
+
+msgid "No helmsman"
+msgstr "조타수 없음"
+
+msgid "Helmsman down"
+msgstr "조타수 쓰러짐"
+
+msgid "{1} + {2} carried"
+msgstr "{1} + 휴대 {2}"
+
+msgid "Shots in the vehicle's ammo store, for every weapon that takes them, and what the gunner carries"
+msgstr "탈것의 탄약고에 있는 발수(그 탄을 쓰는 모든 무기가 함께 쓴다)와 사수가 지닌 발수"
+
+msgid "{1} more weapons"
+msgstr "무기 {1}개 더"
+
+msgid "{1}: switched off, a weapon neither aims nor fires and draws no electricity, and its gunner's seat is an ordinary one. {2}: its gunner picks the targets; switched off, it fires only at the one you order."
+msgstr "{1}: 끄면 무기가 조준도 사격도 하지 않고 전력도 쓰지 않으며, 사수 자리는 보통 좌석이 된다. {2}: 사수가 스스로 목표를 고른다. 끄면 명령한 목표에만 쏜다."
+
+msgid "Inventory"
+msgstr "인벤토리"
+
+msgid "{1} / {2} cells"
+msgstr "{1} / {2} 칸"
+
+msgid "Open"
+msgstr "열기"
+
+msgid "Fire at will"
+msgstr "자유 사격"

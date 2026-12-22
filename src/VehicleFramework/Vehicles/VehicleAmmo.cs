@@ -4,9 +4,10 @@ namespace VehicleFramework.Vehicles;
 
 /// <summary>
 /// A vehicle's ammo store (<see cref="Vehicle.AmmoStore"/>, its size <see cref="VehicleDefinition.AmmoGrid"/>): one grid its weapons take their
-/// ammunition from, and the only place they take it from. It holds ammunition only (<see cref="Kinds"/>): what else gets in is put out beside
-/// the vehicle (<see cref="VehicleFitting.Sync"/>), as a storage's <see cref="InventoryDefinition.Only"/> is kept. Opened as a container by its
-/// key (<see cref="Key"/>), as the storage's grids are; made again when the components change it, what no longer fits dropped beside the vehicle.
+/// ammunition from, after what an operator who loads by hand carries (<see cref="Use"/>). It holds ammunition only (<see cref="Kinds"/>): what
+/// else gets in is put out beside the vehicle (<see cref="VehicleFitting.Sync"/>), as a storage's <see cref="InventoryDefinition.Only"/> is
+/// kept. Opened as a container by its key (<see cref="Key"/>), as the storage's grids are; made again when the components change it, what no
+/// longer fits dropped beside the vehicle.
 /// </summary>
 public static class VehicleAmmo
 {
@@ -57,12 +58,6 @@ public static class VehicleAmmo
             Contents = store,
         };
     }
-
-    /// <summary>
-    /// Whether the character in <paramref name="slot"/> sits in the vehicle whose ammo store <paramref name="site"/> names.
-    /// </summary>
-    internal static bool Inside(World world, int slot, string? site) =>
-        world.Characters.Cold(slot)?.Riding is { } seat && !Owner(site).IsNone && Owner(site) == seat.Vehicle;
 
     /// <summary>
     /// An empty store of <paramref name="grid"/> (null: none).
@@ -154,6 +149,24 @@ public static class VehicleAmmo
         else store.RemoveOne(item);
 
         return true;
+    }
+
+    /// <summary>
+    /// The shots of <paramref name="kinds"/> a character has for a weapon it loads by hand, in the places the game's crossbow takes its bolts from
+    /// (<c>Ammunition.Find</c>): its own <paramref name="inventory"/> and the backpack it wears (0: no inventory).
+    /// </summary>
+    internal static int Carried(Inventory? inventory, IReadOnlyList<string> kinds) => Count(inventory, kinds) + Count(inventory?.Backpack?.Contents, kinds);
+
+    /// <summary>
+    /// Takes one shot of <paramref name="kinds"/> from a character's <paramref name="inventory"/> as its crossbow would, the first kind in the
+    /// list it has. False when it has none.
+    /// </summary>
+    internal static bool Use(Inventory? inventory, IReadOnlyList<string> kinds)
+    {
+        for (int k = 0; k < kinds.Count; k++)
+            if (Combat.Ammunition.UseOne(inventory, kinds[k])) return true;
+
+        return false;
     }
 
     static int IndexOf(IReadOnlyList<string> kinds, string record)

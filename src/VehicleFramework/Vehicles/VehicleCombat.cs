@@ -589,8 +589,10 @@ internal sealed class VehicleCombat(VehicleSystem vehicles)
     static void Plan(World world, Vehicle v, CombatState state, GroundMap? map, CombatGroup? group, CombatGroup? kin)
     {
         float inMode = (world.Tick - state.ModeTick) * world.TickSeconds;
-        if (v.Definition.Walker is not null) state.Unarmed = MechSight.Unarmed(v) is null ? 0 : state.Unarmed + LookTicks * world.TickSeconds;
-        var (mode, why) = state.Setting.Forced != CombatMode.None ? (state.Setting.Forced, "forced") : CombatChoice.Choose(v, state.Mode, inMode, state.Unarmed);
+        string? unarmed = v.Definition.Walker is null ? null : MechSight.Unarmed(world, v);
+        state.Unarmed = unarmed is null ? 0 : state.Unarmed + LookTicks * world.TickSeconds;
+        var (mode, why) = state.Setting.Forced != CombatMode.None ? (state.Setting.Forced, "forced")
+            : CombatChoice.Choose(v, state.Mode, inMode, state.Unarmed, unarmed);
         if (mode != state.Mode) Switch(world, v, state, mode, why);
 
         var context = new TacticContext(world, v, state, state.Picture, map, group, kin);

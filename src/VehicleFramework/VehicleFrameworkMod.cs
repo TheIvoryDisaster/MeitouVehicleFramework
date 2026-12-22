@@ -158,6 +158,7 @@ public sealed class VehicleFrameworkMod : IMod, IModDataPhase
             SystemAnchor.Before(StandardParts.Animation));
         if (CombatTrace.On) context.AddSystem("vehicle-combat-trace", _ => new CombatTrace(), SystemAnchor.End);
         FoliagePosts.Install(context);
+        StoreReachPatch.Install(context);
         _display = new VehicleDisplay(context, _blastEffects, _waves);
         _display.Register();
         new VehicleTools(this, _display).Register(context);

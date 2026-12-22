@@ -69,7 +69,7 @@ public static class VehicleInventories
 
     /// <summary>
     /// The container <paramref name="site"/> names when it is a vehicle inventory's key and the vehicle has one: owned by the player's faction (it
-    /// is no theft), standing on the ground beside the vehicle's left side (where its opener walks to; the body is solid); null otherwise.
+    /// is no theft), standing on the ground beside the vehicle's left side (who reaches it is <see cref="VehicleReach"/>'s); null otherwise.
     /// </summary>
     internal static Locks.Fixture? Find(World world, string site)
     {
@@ -86,13 +86,6 @@ public static class VehicleInventories
             Contents = v.Inventories[grid],
         };
     }
-
-    /// <summary>
-    /// Whether the character in <paramref name="slot"/> sits in the vehicle whose inventory <paramref name="site"/> names, any of its grids (it
-    /// opens them from its seat, in reach wherever the seat is).
-    /// </summary>
-    internal static bool Inside(World world, int slot, string? site) =>
-        world.Characters.Cold(slot)?.Riding is { } seat && Parse(site, out var id, out _) && id == seat.Vehicle;
 
     /// <summary>
     /// <paramref name="v"/>'s inventories made again for its definition now (another component), as a save's are put back (<see cref="Settle"/>):

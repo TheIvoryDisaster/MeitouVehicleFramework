@@ -1,0 +1,238 @@
+using Meitou.Simulation;
+using VehicleFramework.Display;
+using VehicleFramework.Tests.Definitions;
+using VehicleFramework.Vehicles;
+
+namespace VehicleFramework.Tests.Display;
+
+/// <summary>
+/// The rows of a vehicle's menu (<see cref="VehicleMenuRows"/>): which there are for whom is selected, in what order, and what each does.
+/// </summary>
+public class VehicleMenuRowsTests
+{
+    static readonly VehicleDefinition OneSeat = TestVehicles.Car() with { Seats = [TestVehicles.Driver()] };
+
+    static StoreView Store(string key, bool ammo = false) => new(key, ammo, 10, 5, 12, 34.5f);
+
+    [Fact]
+    public void OneBesideTheVehicleBoardsThroughTheSeatPicker()
+    {
+        var scene = new MenuScene(MenuScene.ArmedCar);
+        scene.Selected = [scene.Add("Ruka")];
+
+        Assert.Equal(["Board", "Vehicle info"], scene.Captions());
+        var board = scene.Row("Board");
+        Assert.False(board.Unavailable);
+        board.Choose();
+        Assert.IsType<SeatPicker>(Assert.Single(scene.Pickers));
+        Assert.Empty(scene.Sent);
+    }
+
+    [Fact]
+    public void OneInItMayChangeSeatOrExit()
+    {
+        var scene = new MenuScene(MenuScene.ArmedCar);
+        var ruka = scene.Add("Ruka", MenuScene.Bench);
+        scene.Selected = [ruka];
+
+        Assert.Equal(["Change seat", "Exit vehicle", "Vehicle info"], scene.Captions());
+        scene.Row("Change seat").Choose();
+        Assert.IsType<SeatPicker>(Assert.Single(scene.Pickers));
+        scene.Row("Exit vehicle").Choose();
+        Assert.Equal([ruka], Assert.IsType<LeaveVehicleOrder>(Assert.Single(scene.Sent)).Characters);
+    }
+
+    [Fact]
+    public void SeveralOnlyBoardAndTakeTheSeatsInOrder()
+    {
+        var scene = new MenuScene(MenuScene.ArmedCar);
+        CharacterId ruka = scene.Add("Ruka"), beep = scene.Add("Beep");
+        scene.Selected = [ruka, beep];
+
+        Assert.Equal(["Board", "Vehicle info"], scene.Captions());
+        foreach (bool shift in new[] { false, true })
+        {
+            scene.Shift = shift;
+            scene.Row("Board").Choose();
+        }
+
+        Assert.Empty(scene.Pickers);
+        Assert.All(scene.Sent, sent =>
+        {
+            var order = Assert.IsType<BoardOrder>(sent);
+            Assert.Equal([ruka, beep], order.Characters);
+            Assert.True(order.SeatIndex < 0, "it names no seat");
+            Assert.Equal(MenuScene.Tick, order.Tick);
+        });
+    }
+
+    [Fact]
+    public void OfSeveralWithSomeInItTheOthersBoardAndThoseExit()
+    {
+        var scene = new MenuScene(MenuScene.ArmedCar);
+        CharacterId ruka = scene.Add("Ruka", MenuScene.DriverSeat), beep = scene.Add("Beep"), hep = scene.Add("Hep", MenuScene.Bench);
+        scene.Selected = [ruka, beep, hep];
+
+        Assert.Equal(["Board", "Exit vehicle", "Vehicle info"], scene.Captions());
+        scene.Row("Board").Choose();
+        scene.Row("Exit vehicle").Choose();
+        Assert.Equal([beep], Assert.IsType<BoardOrder>(scene.Sent[0]).Characters);
+        Assert.Equal([ruka, hep], Assert.IsType<LeaveVehicleOrder>(scene.Sent[1]).Characters);
+
+        scene.Selected = [ruka, hep];
+        Assert.Equal(["Exit vehicle", "Vehicle info"], scene.Captions());
+    }
+
+    [Fact]
+    public void OneWhoCarriesSomebodyPutsThemIn()
+    {
+        var scene = new MenuScene(MenuScene.ArmedCar);
+        var hep = scene.Add("Hep");
+        CharacterId ruka = scene.Add("Ruka", carrying: hep), beep = scene.Add("Beep");
+        scene.Selected = [ruka];
+
+        Assert.Equal(["Put in", "Vehicle info"], scene.Captions());
+        scene.Row("Put in").Choose();
+        Assert.IsType<SeatPicker>(Assert.Single(scene.Pickers));
+
+        scene.Kill(hep);
+        Assert.True(scene.Row("Put in").Unavailable, "a dead one is put in no seat");
+        scene.Selected = [ruka, beep];
+        Assert.Equal("Board", scene.Captions()[0]);
+    }
+
+    [Fact]
+    public void AVehiclesOnlySeatIsTakenDirectlyWhileItIsFree()
+    {
+        var scene = new MenuScene(OneSeat);
+        CharacterId hep = scene.Add("Hep"), ruka = scene.Add("Ruka"), beep = scene.Add("Beep", carrying: hep);
+        scene.Selected = [ruka];
+        scene.Row("Board").Choose();
+        scene.Shift = true;
+        scene.Row("Board").Choose();
+        scene.Selected = [beep];
+        scene.Row("Put in").Choose();
+
+        Assert.Empty(scene.Pickers);
+        Assert.Collection(scene.Sent,
+            sent => Assert.Equal(0, Assert.IsType<BoardOrder>(sent).SeatIndex),
+            sent => Assert.Equal((ruka, 0), (Assert.IsType<SeatJobOrder>(sent).Characters.Single(), ((SeatJobOrder)sent).SeatIndex)),
+            sent => Assert.Equal((beep, 0), (Assert.IsType<SeatBodyOrder>(sent).Characters.Single(), ((SeatBodyOrder)sent).SeatIndex)));
+    }
+
+    [Fact]
+    public void AVehiclesOnlySeatTakenIsLeftToThePicker()
+    {
+        var scene = new MenuScene(OneSeat);
+        CharacterId hep = scene.Add("Hep", seat: 0), ruka = scene.Add("Ruka");
+        scene.Selected = [ruka];
+
+        var board = scene.Row("Board");
+        Assert.False(board.Unavailable, "the picker shows by whom, and gives a job");
+        board.Choose();
+        Assert.Single(scene.Pickers);
+        Assert.Empty(scene.Sent);
+
+        scene.Selected = [hep];
+        Assert.Equal(["Change seat", "Exit vehicle", "Vehicle info"], scene.Captions());
+        scene.Row("Change seat").Choose();
+        Assert.Equal(2, scene.Pickers.Count);
+    }
+
+    [Fact]
+    public void AVehiclesOnlySeatIsGivenAsAJobToTheFirstOfSeveral()
+    {
+        var scene = new MenuScene(OneSeat);
+        CharacterId ruka = scene.Add("Ruka"), beep = scene.Add("Beep");
+        scene.Selected = [ruka, beep];
+        scene.Shift = true;
+        scene.Row("Board").Choose();
+
+        var order = Assert.IsType<SeatJobOrder>(Assert.Single(scene.Sent));
+        Assert.Equal((ruka, 0), (order.Characters[0], order.SeatIndex));
+    }
+
+    [Fact]
+    public void ACartsShaftsKeepTheirName()
+    {
+        var scene = new MenuScene(MenuScene.Cart);
+        var ruka = scene.Add("Ruka");
+        scene.Selected = [ruka];
+        Assert.Equal(["Pull", "Vehicle info"], scene.Captions());
+
+        scene = new MenuScene(MenuScene.Cart);
+        scene.Selected = [scene.Add("Ruka", seat: 0)];
+        Assert.Equal(["Change seat", "Let go", "Vehicle info"], scene.Captions());
+    }
+
+    [Fact]
+    public void WithoutASeatForThemTheRowIsUnavailable()
+    {
+        var scene = new MenuScene(MenuScene.ArmedCar);
+        CharacterId dog = scene.Add("Dog", animal: true), ruka = scene.Add("Ruka"), beep = scene.Add("Beep");
+        scene.Selected = [dog];
+        Assert.False(scene.Row("Board").Unavailable, "an animal has the bench");
+
+        scene.Add("Hep", MenuScene.Bench);
+        Assert.False(scene.Row("Board").Unavailable, "a taken seat is shown in the picker");
+        scene.Selected = [ruka];
+        Assert.False(scene.Row("Board").Unavailable, "a person has the other seats");
+        scene.Selected = [scene.Add("Mai", carrying: dog)];
+        Assert.True(scene.Row("Put in").Unavailable, "the only seat for an animal is taken");
+        scene.Selected = [ruka];
+
+        scene.Change(v => v with { Broken = true });
+        Assert.True(scene.Row("Board").Unavailable, "a broken vehicle seats nobody");
+        scene.Selected = [ruka, beep];
+        Assert.True(scene.Row("Board").Unavailable, "nor several");
+    }
+
+    [Fact]
+    public void AWreckOffersNoSeat()
+    {
+        var scene = new MenuScene(MenuScene.ArmedCar);
+        scene.Selected = [scene.Add("Ruka")];
+        scene.Change(v => v with { Destroyed = true, Broken = true, Health = 0 });
+
+        Assert.Equal(["Vehicle info"], scene.Captions());
+    }
+
+    [Fact]
+    public void OneInventoryOpensDirectlyAndSeveralInThePicker()
+    {
+        var scene = new MenuScene(MenuScene.ArmedCar);
+        scene.Selected = [scene.Add("Ruka")];
+        Assert.DoesNotContain("Inventory", scene.Captions());
+
+        foreach (var only in new[] { Store("grid"), Store("shells", ammo: true) })
+        {
+            scene.Change(v => v with { Stores = [only] });
+            scene.Row("Inventory").Choose();
+            Assert.Equal(only.Key, scene.Opened[^1]);
+        }
+
+        Assert.Empty(scene.Pickers);
+        scene.Change(v => v with { Stores = [Store("grid"), Store("shells", ammo: true)] });
+        scene.Row("Inventory").Choose();
+        Assert.IsType<StorePicker>(Assert.Single(scene.Pickers));
+        Assert.Equal(2, scene.Opened.Count);
+    }
+
+    [Fact]
+    public void TheRowsStandInTheirOrder()
+    {
+        var scene = new MenuScene(MenuScene.ArmedCar with { Lights = [new VehicleLight(default, default)], Ramps = [new RampDefinition(default, 1, 1)] });
+        scene.Selected = [scene.Add("Ruka", MenuScene.DriverSeat)];
+        scene.Change(v => v with
+        {
+            Health = 0.5f, Refuelable = true, Recoverable = true, Stores = [Store("grid")], Flight = new FlightView(FlightMode.Land, default, 0, 0, 0),
+        });
+
+        Assert.Equal(["Change seat", "Exit vehicle", "Lower ramp", "Turn lights off", "Set mode: fly and hover", "Repair", "Refuel", "Recover",
+            "Inventory", "Vehicle info"], scene.Captions());
+        // The game's sort knows its own captions to the letter: one of the same word would leave its place.
+        Assert.All(scene.Rows(), row => Assert.NotEqual(row.Caption.Trim(), row.Caption));
+        scene.Row("Vehicle info").Choose();
+        Assert.Equal(1, scene.InfoShown);
+    }
+}

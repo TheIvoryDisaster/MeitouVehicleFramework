@@ -6,7 +6,7 @@ namespace VehicleFramework.Vehicles;
 
 /// <summary>
 /// A seat held as a job (engine choice): a job of the framework's own type in the character's list
-/// (<see cref="SeatJobOrder"/>, a seat's row of the vehicle menu chosen with Shift held), its target the seat (<see cref="Key"/>, the job's site). The
+/// (<see cref="SeatJobOrder"/>, a seat of the seat picker chosen with Shift held), its target the seat (<see cref="Key"/>, the job's site). The
 /// game's chooser runs it as any job: while the character sits in its seat the job runs; out of it (a fight, an order, a job higher in
 /// its list) the job can run again once those are over, and the character walks back and sits down. A seat is one character's job: giving
 /// it takes it from who had it. The chooser's contributor (<see cref="Ai.IJobSource"/>); serial phases.

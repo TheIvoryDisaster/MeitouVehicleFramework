@@ -74,15 +74,7 @@ internal static class VehicleWeights
         IReadOnlyDictionary<string, ComponentDefinition> components)
     {
         float load = FuelTanks.Of(v).Sum(t => FuelTanks.Litres(v, t)) * VehicleDefinition.FuelDensity;
-        foreach (var inventory in v.Inventories)
-        {
-            load += inventory.ContentWeight();
-            foreach (var item in inventory.Items)
-                if (fuels.TryGetValue(item.Record, out float litres))
-                    load += FuelItems.Litres(item, litres) * VehicleDefinition.FuelDensity - item.Quantity * item.UnitWeight;
-                else if (components.TryGetValue(item.Record, out var tank) && tank.Fuel + tank.FuelCargo is > 0 and var holds)
-                    load += ((item.Quantity - 1) * holds + FuelTanks.Litres(item, holds)) * VehicleDefinition.FuelDensity;
-        }
+        foreach (var inventory in v.Inventories) load += Held(inventory, fuels, components);
         load += v.AmmoStore?.ContentWeight() ?? 0;
         for (int s = 0; s < v.Riders.Length; s++)
             if (!v.Definition.Seats[s].Walks) load += Person(world, v.Riders[s]);   // a walker carries itself
@@ -91,6 +83,20 @@ internal static class VehicleWeights
             foreach (var c in all)
                 if (c.Carrier?.Vehicle == v.Id) load += c.Mass;
 
+        return load;
+    }
+
+    /// <summary>
+    /// What the items in a storage weigh: a fuel item by its litres, a tank with its fuel, anything else by its record.
+    /// </summary>
+    internal static float Held(Meitou.Simulation.Items.Inventory inventory, IReadOnlyDictionary<string, float> fuels, IReadOnlyDictionary<string, ComponentDefinition> components)
+    {
+        float load = inventory.ContentWeight();
+        foreach (var item in inventory.Items)
+            if (fuels.TryGetValue(item.Record, out float litres))
+                load += FuelItems.Litres(item, litres) * VehicleDefinition.FuelDensity - item.Quantity * item.UnitWeight;
+            else if (components.TryGetValue(item.Record, out var tank) && tank.Fuel + tank.FuelCargo is > 0 and var holds)
+                load += ((item.Quantity - 1) * holds + FuelTanks.Litres(item, holds)) * VehicleDefinition.FuelDensity;
         return load;
     }
 

@@ -9,7 +9,7 @@ namespace VehicleFramework.Vehicles;
 /// its operator's Turrets and dexterity, holds its aim steady before a shot and fires the game's harpoon. It stands on a vehicle, not on a
 /// wall: no mount bonus, and its electricity is the vehicle's. It needs no ammunition unless a mod gives it some with <c>with</c>
 /// (<see cref="WeaponDefinition.Ammo"/>; the game's bolts: <see cref="RegularBolts"/>, <see cref="HeavyBolts"/>): then each harpoon it fires
-/// is one of them from the vehicle's ammo store, and without them it does not fire.
+/// uses one of them (<see cref="WeaponTick.TakeAmmo()"/>), and without them it does not fire.
 /// </summary>
 public sealed class TurretWeapon : IVehicleWeapon
 {
@@ -61,6 +61,9 @@ public sealed class TurretWeapon : IVehicleWeapon
         m[Loaded]--;
         m[Steady] = RangedFormulas.SteadyAim;
     }
+
+    public WeaponLook Look(ReadOnlySpan<float> memory) =>
+        memory.Length < Numbers || memory[Made] == 0 ? default : new WeaponLook(0, 0) { Loading = memory[Reloading] != 0 || memory[Loaded] <= 0 };
 
     /// <summary>
     /// The game's reload: an empty gun takes a time between its two reload times by the operator's Turrets and dexterity, which earn XP
@@ -152,7 +155,7 @@ public sealed record GunDefinition
     public float? TracerLength { get; init; }
     /// <summary>
     /// The items it can use, a shot each (their records' ids, in the order it takes them; none: it needs none): its weapon's
-    /// <see cref="WeaponDefinition.Ammo"/>, taken from the vehicle's ammo store (<see cref="WeaponTick.TakeAmmo()"/>).
+    /// <see cref="WeaponDefinition.Ammo"/> (<see cref="WeaponTick.TakeAmmo()"/>).
     /// </summary>
     public IReadOnlyList<string> Ammo { get; init; } = [];
     /// <summary>
@@ -254,6 +257,7 @@ public sealed class GunWeapon(GunDefinition gun) : IVehicleWeapon
         memory[Spin] = Down(memory[Spin], seconds);
         memory[Quiet] += seconds;
         memory[Wait] = MathF.Max(0, memory[Wait] - seconds);
+        memory[InStep] = 0;
     }
 
     public WeaponLook Look(ReadOnlySpan<float> memory) =>

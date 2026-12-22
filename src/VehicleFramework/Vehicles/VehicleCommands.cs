@@ -100,7 +100,7 @@ public sealed record AnchorOrder(VehicleId Vehicle, bool Drop) : SimCommand;
 public sealed record SeatBodyOrder(IReadOnlyList<CharacterId> Characters, VehicleId Vehicle, int SeatIndex) : OrderCommand;
 
 /// <summary>
-/// A seat given as a job (a seat's row of the vehicle menu chosen with Shift held): the first of the characters (the selection when
+/// A seat given as a job (a seat of the seat picker chosen with Shift held): the first of the characters (the selection when
 /// none named) that is the player's holds <see cref="SeatIndex"/> of the vehicle as a job of its list, as any job.
 /// </summary>
 public sealed record SeatJobOrder(IReadOnlyList<CharacterId> Characters, VehicleId Vehicle, int SeatIndex) : OrderCommand;
@@ -278,13 +278,15 @@ public enum FuelSwitch
 }
 
 /// <summary>
-/// Sets the player's switch of one of a vehicle's weapon stations (<see cref="FireMode"/>, <see cref="Vehicle.Stations"/>): its menu's fire
-/// row, the console's <c>vehicle fire</c>. Taken while paused too.
+/// Sets one of the player's switches of a vehicle's weapon (<see cref="WeaponSwitch"/>): the vehicle window's Weapons tab, the console's
+/// <c>vehicle fire</c>. Taken while paused too.
 /// </summary>
 /// <param name="Vehicle">The vehicle.</param>
-/// <param name="Station">The station's id in the vehicle (<see cref="WeaponStation.Id"/>).</param>
-/// <param name="Mode">What it does from now on.</param>
-public sealed record SetFireMode(VehicleId Vehicle, string Station, FireMode Mode) : SimCommand, IPausedCommand;
+/// <param name="Station">The id of the station it stands on (<see cref="WeaponStation.Id"/>).</param>
+/// <param name="Weapon">Its number among the station's weapons (<see cref="WeaponStation.Weapons"/>).</param>
+/// <param name="Switch">The switch.</param>
+/// <param name="On">What it is set to.</param>
+public sealed record SetWeaponSwitch(VehicleId Vehicle, string Station, int Weapon, WeaponSwitch Switch, bool On) : SimCommand, IPausedCommand;
 
 /// <summary>
 /// Sets what an air vehicle does where it is sent: its menu's mode row. Taken while paused too.

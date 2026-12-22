@@ -30,9 +30,6 @@ msgstr "{2}席中{1}席使用中"
 msgid "{1} of {2}, broken"
 msgstr "{1} / {2}、故障"
 
-msgid "{1} x {2}, {3} items"
-msgstr "{1} x {2}、アイテム{3}個"
-
 msgid "Exit vehicle"
 msgstr "乗り物から降りる"
 
@@ -68,9 +65,6 @@ msgstr "座席 {1}"
 
 msgid "Seats"
 msgstr "座席"
-
-msgid "Sit: {1}"
-msgstr "座る: {1}"
 
 msgid "Speed"
 msgstr "速度"
@@ -222,9 +216,6 @@ msgstr "車列が停止した：{1}が{2}から投げ出された。"
 msgid "{1} was thrown from {2}: it stopped."
 msgstr "{1}が{2}から投げ出された：乗り物は停止した。"
 
-msgid "Put in: {1}"
-msgstr "乗せる：{1}"
-
 msgid "{1}, {2}"
 msgstr "{1}、{2}"
 
@@ -333,14 +324,8 @@ msgstr "砲塔"
 msgid "{1} x {2}"
 msgstr "{1} × {2}"
 
-msgid "Inventory {1}"
-msgstr "インベントリ{1}"
-
 msgid "{1} x ({2} x {3})"
 msgstr "{1} × ({2} × {3})"
-
-msgid "{1} x ({2} x {3}), {4} items"
-msgstr "{1} x ({2} x {3})、アイテム{4}個"
 
 msgid "Fits:"
 msgstr "対応車両:"
@@ -507,21 +492,6 @@ msgstr "{1}：作業者が他のタンク用に燃料を抜き取れる。{2}：
 msgid "Not used by the engine when fitted"
 msgstr "取り付けてもエンジンは使わない"
 
-msgid "{1}: {2}"
-msgstr "{1}：{2}"
-
-msgid "Fire at will"
-msgstr "自由射撃"
-
-msgid "Fire only when ordered"
-msgstr "命令時のみ射撃"
-
-msgid "Hold fire"
-msgstr "射撃中止"
-
-msgid "Ammo"
-msgstr "弾薬"
-
 msgid "Ammo store"
 msgstr "弾薬庫"
 
@@ -554,3 +524,114 @@ msgstr "錨を上げる"
 
 msgid "{1} ({2})"
 msgstr "{1}（{2}）"
+
+msgid "Board"
+msgstr "乗り込む"
+
+msgid "Change seat"
+msgstr "座席を移る"
+
+msgid "Put in"
+msgstr "乗せる"
+
+msgid "Pilot"
+msgstr "パイロット"
+
+msgid "Helmsman"
+msgstr "操舵手"
+
+msgid "Driver"
+msgstr "運転手"
+
+msgid "Gunners"
+msgstr "銃手"
+
+msgid "Passengers"
+msgstr "乗客"
+
+msgid "{1} has this seat as a job"
+msgstr "{1}がこの座席を仕事にしています"
+
+msgid "Hold Shift to give the seat as a job."
+msgstr "Shiftを押しながら選ぶと、座席を仕事として割り当てます。"
+
+msgid "Storage {1}"
+msgstr "収納 {1}"
+
+msgid "Ammunition"
+msgstr "弾薬"
+
+msgid "{1} of {2} cells taken, {3} kg"
+msgstr "{2}マス中{1}マス使用中、{3} kg"
+
+msgid "Weapons"
+msgstr "武器"
+
+msgid "All weapons"
+msgstr "すべての武器"
+
+msgid "Armed"
+msgstr "武装"
+
+msgid "Ready"
+msgstr "準備完了"
+
+msgid "Reloading"
+msgstr "装填中"
+
+msgid "Disarmed"
+msgstr "武装解除"
+
+msgid "No power"
+msgstr "電力なし"
+
+msgid "No ammo"
+msgstr "弾薬なし"
+
+msgid "No gunner"
+msgstr "銃手なし"
+
+msgid "Gunner down"
+msgstr "銃手ダウン"
+
+msgid "No driver"
+msgstr "運転手なし"
+
+msgid "Driver down"
+msgstr "運転手ダウン"
+
+msgid "No pilot"
+msgstr "操縦士なし"
+
+msgid "Pilot down"
+msgstr "操縦士ダウン"
+
+msgid "No helmsman"
+msgstr "操舵手なし"
+
+msgid "Helmsman down"
+msgstr "操舵手ダウン"
+
+msgid "{1} + {2} carried"
+msgstr "{1} + 携行 {2}"
+
+msgid "Shots in the vehicle's ammo store, for every weapon that takes them, and what the gunner carries"
+msgstr "乗り物の弾薬庫にある弾数（その弾を使うすべての武器で共用）と、銃手が持っている弾数"
+
+msgid "{1} more weapons"
+msgstr "他 {1} 個の武器"
+
+msgid "{1}: switched off, a weapon neither aims nor fires and draws no electricity, and its gunner's seat is an ordinary one. {2}: its gunner picks the targets; switched off, it fires only at the one you order."
+msgstr "{1}：オフにすると、武器は照準も射撃もせず電力も使わず、銃手の席は普通の座席になる。{2}：銃手が自分で目標を選ぶ。オフなら命令した目標だけを撃つ。"
+
+msgid "Inventory"
+msgstr "インベントリ"
+
+msgid "{1} / {2} cells"
+msgstr "{1} / {2} マス"
+
+msgid "Open"
+msgstr "開く"
+
+msgid "Fire at will"
+msgstr "自由射撃"

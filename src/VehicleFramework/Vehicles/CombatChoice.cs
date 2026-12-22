@@ -6,7 +6,7 @@ namespace VehicleFramework.Vehicles;
 /// (<see cref="Rams"/>), else keeps its range; one that cannot
 /// attack avoids them (<see cref="GroundAvoid"/>). A mode is kept at least <see cref="DwellSeconds"/> and assault until under <see cref="AssaultHold"/>, so a gunner knocked out
 /// for a moment or health at the line does not make it flap. A walker fights with its weapons while it has one it can fight with
-/// (<see cref="MechSight.Unarmed"/>: worked, powered, not holding, fed; its health only widens its margins) and avoids them without, after
+/// (<see cref="MechSight.Unarmed"/>: armed, worked, powered, fed; its health only widens its margins) and avoids them without, after
 /// <see cref="UnarmedSeconds"/> of none. A wheeled vehicle's test stays a worked turret, fed or not. An air vehicle's are its own (<see cref="AirChoice"/>).
 /// </summary>
 internal static class CombatChoice
@@ -61,16 +61,16 @@ internal static class CombatChoice
     /// <summary>
     /// The mode for <paramref name="v"/> now, from <paramref name="current"/> (<see cref="CombatMode.None"/>: it just started), and why
     /// (for the trace). Kept while it has been in it under <see cref="DwellSeconds"/> (<paramref name="inMode"/>); a walker's by how long it has
-    /// had no weapon it can fight with (<paramref name="unarmed"/>, seconds).
+    /// had no weapon it can fight with (<paramref name="unarmed"/>, seconds; <paramref name="reason"/>: why, <see cref="MechSight.Unarmed"/>).
     /// </summary>
-    public static (CombatMode Mode, string Why) Choose(Vehicle v, CombatMode current, float inMode, float unarmed = 0)
+    public static (CombatMode Mode, string Why) Choose(Vehicle v, CombatMode current, float inMode, float unarmed = 0, string? reason = null)
     {
         if (current != CombatMode.None && inMode < DwellSeconds) return (current, "");
         if (v.Definition.Flight is not null) return AirChoice.Choose(v, current);
 
         if (v.Definition.Walker is not null)
             return unarmed <= 0 || current == CombatMode.MechArmed && unarmed < UnarmedSeconds ? (CombatMode.MechArmed, "armed")
-                : (CombatMode.MechAvoid, MechSight.Unarmed(v) ?? "unarmed");
+                : (CombatMode.MechAvoid, reason ?? "unarmed");
 
         if (!CanAttack(v)) return (CombatMode.GroundAvoid, "no turret worked");
 

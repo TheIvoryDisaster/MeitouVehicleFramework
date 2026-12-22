@@ -483,7 +483,7 @@ internal sealed class VehicleColumns
     static bool Armed(Vehicle v)
     {
         for (int i = 0; i < v.Stations.Length; i++)
-            if (v.Definition.Stations[i].Weapons.Count > 0 && VehicleWeapons.Seat(v, i) >= 0) return true;
+            if (v.Stations[i].Armed && VehicleWeapons.Seat(v, i) >= 0) return true;
 
         return false;
     }

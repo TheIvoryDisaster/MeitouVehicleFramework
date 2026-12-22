@@ -69,6 +69,12 @@ internal static class VehicleEngines
             else if (v.EngineOn && ++v.EngineIdle > IdleFor(v) / world.TickSeconds) v.EngineOn = false;
         }
 
-        return v.EngineRuns = v.EngineOn && (world.Tick - v.EngineStarted) * world.TickSeconds >= StartFor(d);
+        return v.EngineRuns = Runs(world, v);
     }
+
+    /// <summary>
+    /// Whether <paramref name="v"/>'s engine drives it as things stand: running, its start over. One not driven by an engine always does.
+    /// </summary>
+    public static bool Runs(World world, Vehicle v) =>
+        v.Definition.Power.Source != PowerSource.Engine || v.EngineOn && (world.Tick - v.EngineStarted) * world.TickSeconds >= StartFor(v.Definition);
 }

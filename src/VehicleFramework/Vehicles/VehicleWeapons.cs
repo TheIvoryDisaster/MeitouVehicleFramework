@@ -1,6 +1,7 @@
 using System.Numerics;
 using Meitou.Data.Gameplay.Bodies;
 using Meitou.Data.Gameplay.Combat;
+using Meitou.Simulation.Items;
 
 namespace VehicleFramework.Vehicles;
 
@@ -48,8 +49,8 @@ internal sealed class VehicleWeapons(RngPurpose rolls, VehicleShells shells)
     #region State
 
     /// <summary>
-    /// The states for <paramref name="next"/>'s stations: a station kept (its id) keeps its switch, its targets and its last shot's alert, its
-    /// carriage's stand while the carriage is the same, and each weapon still in its slot its numbers. The alerts of the stations that go are
+    /// The states for <paramref name="next"/>'s stations: a station kept (its id) keeps its targets and its last shot's alert, its carriage's
+    /// stand while the carriage is the same, and each weapon still in its slot its switches and numbers. The alerts of the stations that go are
     /// added to <paramref name="dropped"/>, for their shooters to leave those targets' engaged lists.
     /// </summary>
     public static StationState[] Refit(StationState[] old, VehicleDefinition? before, VehicleDefinition next, List<(CharacterId Target, CharacterId By)>? dropped = null)
@@ -62,7 +63,7 @@ internal sealed class VehicleWeapons(RngPurpose rolls, VehicleShells shells)
             var kept = was >= 0 ? old[was] : null;
             var state = made[i] = new StationState(station.Id);
             if (kept is not null)
-                (state.Mode, state.Target, state.Ordered, state.Alerted, state.AlertedBy) = (kept.Mode, kept.Target, kept.Ordered, kept.Alerted, kept.AlertedBy);
+                (state.Target, state.Ordered, state.Alerted, state.AlertedBy) = (kept.Target, kept.Ordered, kept.Alerted, kept.AlertedBy);
             bool same = kept is not null && before is not null && was < before.Stations.Count && Same(before.Stations[was], station);
             if (same) state.Angles = kept!.Angles;
             state.Weapons = [.. station.Weapons.Select(w => Kept(kept, before, was, w) ?? new WeaponState { Memory = new float[w.Weapon.Memory] })];
@@ -76,6 +77,10 @@ internal sealed class VehicleWeapons(RngPurpose rolls, VehicleShells shells)
 
     static bool Same(WeaponStation a, WeaponStation b) => a.Building == b.Building && (ReferenceEquals(a.Carriage, b.Carriage) || a.Carriage == b.Carriage);
 
+    /// <summary>
+    /// The state of <paramref name="weapon"/> on the station it stood on before; null: it was not there (all of the game's turrets share one
+    /// behaviour, so its building tells them apart).
+    /// </summary>
     static WeaponState? Kept(StationState? kept, VehicleDefinition? before, int was, MountedWeapon weapon)
     {
         if (kept is null || before is null || was >= before.Stations.Count) return null;
@@ -83,15 +88,15 @@ internal sealed class VehicleWeapons(RngPurpose rolls, VehicleShells shells)
         var old = before.Stations[was].Weapons;
         for (int k = 0; k < old.Count && k < kept.Weapons.Length; k++)
             if (old[k].Index == weapon.Index && old[k].Slot == weapon.Slot && ReferenceEquals(old[k].Weapon.Behaviour, weapon.Weapon.Behaviour)
-                && kept.Weapons[k].Memory.Length == weapon.Weapon.Memory)
+                && old[k].Weapon.Building == weapon.Weapon.Building && kept.Weapons[k].Memory.Length == weapon.Weapon.Memory)
                 return kept.Weapons[k];
 
         return null;
     }
 
     /// <summary>
-    /// <paramref name="v"/>'s stations for the save, by id (null: it has none): each its switch, its carriage's angles (their count first)
-    /// and each weapon's shots and numbers (their count first).
+    /// <paramref name="v"/>'s stations for the save, by id (null: it has none): each the count of its weapons, its carriage's angles (their
+    /// count first) and each weapon's count of numbers, shots, switches (<see cref="Switches"/>) and numbers.
     /// </summary>
     public static Dictionary<string, float[]>? Saved(Vehicle v)
     {
@@ -100,12 +105,13 @@ internal sealed class VehicleWeapons(RngPurpose rolls, VehicleShells shells)
         var saved = new Dictionary<string, float[]>();
         foreach (var state in v.Stations)
         {
-            var numbers = new List<float> { (float)state.Mode, state.Angles.Length };
+            var numbers = new List<float> { state.Weapons.Length, state.Angles.Length };
             numbers.AddRange(state.Angles);
             foreach (var weapon in state.Weapons)
             {
                 numbers.Add(weapon.Memory.Length);
                 numbers.Add(weapon.Shots);
+                numbers.Add(Switches(weapon));
                 numbers.AddRange(weapon.Memory);
             }
 
@@ -116,8 +122,13 @@ internal sealed class VehicleWeapons(RngPurpose rolls, VehicleShells shells)
     }
 
     /// <summary>
+    /// <paramref name="weapon"/>'s switches as one number: 1 armed, 2 firing at will, their sum both.
+    /// </summary>
+    static int Switches(WeaponState weapon) => (weapon.Armed ? 1 : 0) + (weapon.AtWill ? 2 : 0);
+
+    /// <summary>
     /// Gives <paramref name="v"/>'s stations what <paramref name="saved"/> holds of them: a station the save does not know, or one that
-    /// is another by now (another count of angles, of weapons or of a weapon's numbers), stays as it is made (its switch is kept).
+    /// is another by now (another count of angles, of weapons or of a weapon's numbers), stays as it is made.
     /// </summary>
     public static void Restore(Vehicle v, Dictionary<string, float[]>? saved)
     {
@@ -125,38 +136,41 @@ internal sealed class VehicleWeapons(RngPurpose rolls, VehicleShells shells)
 
         foreach (var state in v.Stations)
         {
-            if (!saved.TryGetValue(state.Id, out var numbers) || numbers is null || numbers.Length < 2) continue;
-            if (!float.IsFinite(numbers[0]) || !Enum.IsDefined((FireMode)(int)numbers[0])) continue;
-
-            state.Mode = (FireMode)(int)numbers[0];
-            if (!float.IsFinite(numbers[1]) || numbers[1] < 0 || numbers[1] > numbers.Length) continue;
+            if (!saved.TryGetValue(state.Id, out var numbers) || numbers is null || !Fits(state, numbers)) continue;
 
             int at = 2 + (int)numbers[1];
-            if (at > numbers.Length || !Fits(state, numbers, at)) continue;
-
             state.Angles = numbers[2..at];
             foreach (var weapon in state.Weapons)
             {
-                weapon.Shots = (int)numbers[at + 1];
-                numbers.AsSpan(at + 2, weapon.Memory.Length).CopyTo(weapon.Memory);
-                at += 2 + weapon.Memory.Length;
+                int switches = (int)numbers[at + 2];
+                (weapon.Shots, weapon.Armed, weapon.AtWill) = ((int)numbers[at + 1], (switches & 1) != 0, (switches & 2) != 0);
+                numbers.AsSpan(at + WeaponHead, weapon.Memory.Length).CopyTo(weapon.Memory);
+                at += WeaponHead + weapon.Memory.Length;
             }
         }
     }
 
     /// <summary>
-    /// Whether <paramref name="numbers"/> from <paramref name="at"/> on are exactly <paramref name="state"/>'s weapons, each with its count of numbers.
+    /// What a save holds of a weapon before its own numbers: their count, its shots and its switches.
     /// </summary>
-    static bool Fits(StationState state, float[] numbers, int at)
+    const int WeaponHead = 3;
+
+    /// <summary>
+    /// Whether <paramref name="numbers"/> are a save of exactly <paramref name="state"/>'s weapons (<see cref="Saved"/>).
+    /// </summary>
+    static bool Fits(StationState state, float[] numbers)
     {
+        if (numbers.Length < 2 || !numbers.All(float.IsFinite) || numbers[0] != state.Weapons.Length || !(numbers[1] >= 0) || numbers[1] > numbers.Length) return false;
+
+        int at = 2 + (int)numbers[1];
         foreach (var weapon in state.Weapons)
         {
-            if (at + 2 > numbers.Length || (int)numbers[at] != weapon.Memory.Length) return false;
+            if (at + WeaponHead > numbers.Length || numbers[at] != weapon.Memory.Length || numbers[at + 2] is not (0 or 1 or 2 or 3)) return false;
 
-            at += 2 + weapon.Memory.Length;
+            at += WeaponHead + weapon.Memory.Length;
         }
 
-        return at == numbers.Length && numbers.All(float.IsFinite);
+        return at == numbers.Length;
     }
 
     /// <summary>
@@ -192,13 +206,13 @@ internal sealed class VehicleWeapons(RngPurpose rolls, VehicleShells shells)
     {
         foreach (var state in v.Stations)
         {
-            hasher.Add((int)state.Mode);
             hasher.Add(state.Target);
             hasher.Add(state.Ordered);
             foreach (float angle in state.Angles) hasher.Add(angle);
             foreach (var weapon in state.Weapons)
             {
                 hasher.Add(weapon.Shots);
+                hasher.Add(Switches(weapon));
                 foreach (float number in weapon.Memory) hasher.Add(number);
             }
         }
@@ -241,37 +255,78 @@ internal sealed class VehicleWeapons(RngPurpose rolls, VehicleShells shells)
     }
 
     /// <summary>
-    /// The player's attack order to the rider of <paramref name="seat"/>: every station it works with a weapon on it is ordered onto
-    /// <paramref name="target"/> (none: the order is taken back). Whether it works any (serial phases).
+    /// Whether the rider of <paramref name="seat"/> is the operator of a station with an armed weapon.
     /// </summary>
-    public static bool Order(World world, Vehicle v, int seat, CharacterId target)
+    static bool Gunner(Vehicle v, int seat)
     {
-        bool any = false;
         for (int i = 0; i < v.Stations.Length; i++)
-        {
-            if (v.Definition.Stations[i].Weapons.Count == 0 || !Operates(v, i, seat)) continue;
+            if (v.Stations[i].Armed && Operates(v, i, seat)) return true;
 
-            v.Stations[i].Ordered = target;
-            any = true;
-        }
-
-        if (any) Lasting(world, target);
-        return any;
+        return false;
     }
 
     /// <summary>
-    /// Sets the player's switch of the station with id <paramref name="station"/> (<see cref="SetFireMode"/>); false when there is no such one.
+    /// Who has station <paramref name="index"/>'s place, acting there or not: its seat's rider, or whoever drives, else one in a seat that
+    /// drives who can't. Known before a loaded vehicle's riders are seated too (<see cref="Vehicle.Waiting"/>).
     /// </summary>
-    public static bool SetMode(Vehicle v, string station, FireMode mode)
+    public static StationSitter Sitter(World? world, Vehicle v, int index)
     {
-        if (!Enum.IsDefined(mode) || Array.Find(v.Stations, s => s.Id == station) is not { } state) return false;
+        int seat = v.Definition.Stations[index].Seat;
+        if (seat >= 0) return SitterOf(world, v, seat);
 
-        state.Mode = mode;
+        var found = StationSitter.Nobody;
+        for (int s = 0; s < v.Riders.Length; s++)
+        {
+            if (!v.Definition.Drives(s) || SitterOf(world, v, s) is not { Id.IsNone: false } sitter) continue;
+            if (sitter.Acts) return sitter;
+            if (found.Id.IsNone) found = sitter;
+        }
+
+        return found;
+    }
+
+    static StationSitter SitterOf(World? world, Vehicle v, int seat)
+    {
+        var loaded = v.Waiting;
+        if (seat >= (loaded?.Length ?? v.Riders.Length)) return StationSitter.Nobody;
+
+        var id = loaded is null ? v.Riders[seat] : world?.LastingIds.Find(loaded[seat]) ?? CharacterId.None;
+        if (id.IsNone) return StationSitter.Nobody;
+
+        var cold = world is not null && world.Characters.TryResolveNext(id, out int slot) ? world.Characters.Cold(slot) : null;
+        bool acts = loaded is null ? !v.Passive[seat] : cold is not null && VehicleRiders.Acts(cold);
+        return new StationSitter(id, cold, acts, v.Definition.Seats[seat].LoadsWeapons);
+    }
+
+    /// <summary>
+    /// The player's attack order to the rider of <paramref name="seat"/>: every station it works with a weapon on it is ordered onto
+    /// <paramref name="target"/> (none: the order is taken back). Whether it has an armed weapon to follow it with (serial phases).
+    /// </summary>
+    public static bool Order(World world, Vehicle v, int seat, CharacterId target)
+    {
+        bool gunner = Gunner(v, seat);
+        for (int i = 0; i < v.Stations.Length; i++)
+            if (v.Stations[i].Weapons.Length > 0 && Operates(v, i, seat)) v.Stations[i].Ordered = gunner ? target : CharacterId.None;
+
+        if (gunner) Lasting(world, target);
+        return gunner;
+    }
+
+    /// <summary>
+    /// Sets a player's switch of a weapon (<see cref="SetWeaponSwitch"/>); false when there is no such weapon.
+    /// </summary>
+    public static bool Set(Vehicle v, SetWeaponSwitch order)
+    {
+        if (Array.Find(v.Stations, s => s.Id == order.Station) is not { } state || (uint)order.Weapon >= (uint)state.Weapons.Length) return false;
+
+        var weapon = state.Weapons[order.Weapon];
+        if (order.Switch == WeaponSwitch.Armed) weapon.Armed = order.On;
+        else weapon.AtWill = order.On;
         return true;
     }
 
     /// <summary>
-    /// Drops the order of station <paramref name="index"/> once its target is gone, dead or down, or nobody sits at its place.
+    /// Drops the order of station <paramref name="index"/> once its target is gone, dead or down, or nobody with an armed weapon sits at its place.
     /// </summary>
     static void DropOrder(World world, Vehicle v, int index)
     {
@@ -281,20 +336,32 @@ internal sealed class VehicleWeapons(RngPurpose rolls, VehicleShells shells)
         var table = world.Characters;
         bool gone = !table.TryResolveNext(state.Ordered, out int slot) || !table.Previous[slot].Alive
             || Meitou.Simulation.Bodies.CharacterFacts.TargetDown(table.Cold(slot));
-        if (gone || Seat(v, index) < 0) state.Ordered = CharacterId.None;
+        if (gone || !Gunner(v, Seat(v, index))) state.Ordered = CharacterId.None;
     }
 
     /// <summary>
-    /// The electricity station <paramref name="index"/> asks for now (units): its weapons' draw while somebody works it.
+    /// The electricity station <paramref name="index"/> asks for now (units): its armed weapons' draw while somebody works it.
     /// </summary>
-    public static float Asks(Vehicle v, int index) =>
-        v.Definition.Stations[index] is { Weapons.Count: > 0 } station && Seat(v, index) >= 0 ? station.Draw : 0;
+    public static float Asks(Vehicle v, int index) => Seat(v, index) >= 0 ? Draw(v, index) : 0;
 
     /// <summary>
-    /// Whether station <paramref name="index"/> is worked now: it has a weapon, an operator who acts and the electricity it draws.
+    /// What station <paramref name="index"/>'s armed weapons draw together, worked or not (units).
+    /// </summary>
+    public static float Draw(Vehicle v, int index)
+    {
+        float draw = 0;
+        var (weapons, states) = (v.Definition.Stations[index].Weapons, v.Stations[index].Weapons);
+        for (int k = 0; k < states.Length; k++)
+            if (states[k].Armed) draw += weapons[k].Weapon.Draw;
+
+        return draw;
+    }
+
+    /// <summary>
+    /// Whether station <paramref name="index"/> is worked now: it has an armed weapon, an operator who acts and the electricity it draws.
     /// </summary>
     public static bool Works(Vehicle v, int index) =>
-        !v.Destroyed && v.Definition.Stations[index].Weapons.Count > 0 && !v.Stations[index].Unpowered && Seat(v, index) >= 0;
+        !v.Destroyed && v.Stations[index] is { Unpowered: false, Armed: true } && Seat(v, index) >= 0;
 
     /// <summary>
     /// The least range among <paramref name="v"/>'s worked stations that could shoot (infinite: none): the distance its weapons all reach from.
@@ -306,6 +373,69 @@ internal sealed class VehicleWeapons(RngPurpose rolls, VehicleShells shells)
             if (Works(v, i) && v.Stations[i] is { Ready: true, Range: > 0 } state) least = MathF.Min(least, state.Range);
 
         return least;
+    }
+
+    #endregion
+
+    #region Ammunition and status
+
+    /// <summary>
+    /// The shots the operator of station <paramref name="index"/> carries for its weapon <paramref name="weapon"/>; -1: the weapon needs none,
+    /// its operator's seat loads nothing (<see cref="SeatDefinition.LoadsWeapons"/>) or nobody sits there.
+    /// </summary>
+    public static int Carried(World? world, Vehicle v, int index, int weapon)
+    {
+        var station = v.Definition.Stations[index];
+        var kinds = station.Weapons[weapon].Weapon.Ammo;
+        if (kinds.Count == 0 || Sitter(world, v, index) is not { Loads: true, Cold: { } cold }) return -1;
+
+        return VehicleAmmo.Carried(cold.Inventory, kinds);
+    }
+
+    /// <summary>
+    /// Whether weapon <paramref name="weapon"/> of station <paramref name="index"/> has ammunition or needs none: loaded
+    /// (<see cref="WeaponLook.Loads"/>), in the ammo store or carried by the operator who loads it. Found from what is saved, so it is right
+    /// before a loaded vehicle's first tick too.
+    /// </summary>
+    public static bool Fed(World? world, Vehicle v, int index, int weapon)
+    {
+        var definition = v.Definition.Stations[index].Weapons[weapon].Weapon;
+        return definition.Ammo.Count == 0 || definition.Behaviour.Look(v.Stations[index].Weapons[weapon].Memory).Loads > 0
+            || HasMore(world, v, index, weapon);
+    }
+
+    /// <summary>
+    /// Whether there is ammunition for the weapon to take, beside what it has loaded.
+    /// </summary>
+    static bool HasMore(World? world, Vehicle v, int index, int weapon) =>
+        VehicleAmmo.Count(v.AmmoStore, v.Definition.Stations[index].Weapons[weapon].Weapon.Ammo) > 0 || Carried(world, v, index, weapon) > 0;
+
+    /// <summary>
+    /// Whether weapon <paramref name="weapon"/> of station <paramref name="index"/> could fire, else the first thing that keeps it from it
+    /// (<paramref name="unpowered"/>: the station asks for electricity and gets none).
+    /// </summary>
+    public static WeaponStatus Status(World? world, Vehicle v, int index, int weapon, bool unpowered)
+    {
+        if (!v.Stations[index].Weapons[weapon].Armed) return WeaponStatus.Disarmed;
+
+        var sitter = Sitter(world, v, index);
+        if (sitter.Id.IsNone) return WeaponStatus.NoOperator;
+        if (!sitter.Acts) return WeaponStatus.OperatorDown;
+        if (unpowered) return WeaponStatus.NoPower;
+        if (!Fed(world, v, index, weapon)) return WeaponStatus.NoAmmo;
+
+        return Loading(world, v, index, weapon) ? WeaponStatus.Reloading : WeaponStatus.Ready;
+    }
+
+    /// <summary>
+    /// Whether a weapon with ammunition is being loaded (<see cref="WeaponLook.Loading"/>, with something left to load), or said at its last
+    /// tick that it was not ready.
+    /// </summary>
+    static bool Loading(World? world, Vehicle v, int index, int weapon)
+    {
+        var state = v.Stations[index].Weapons[weapon];
+        var definition = v.Definition.Stations[index].Weapons[weapon].Weapon;
+        return state.Unready || definition.Behaviour.Look(state.Memory).Loading && (definition.Ammo.Count == 0 || HasMore(world, v, index, weapon));
     }
 
     #endregion
@@ -334,7 +464,7 @@ internal sealed class VehicleWeapons(RngPurpose rolls, VehicleShells shells)
             }
 
             _picked[i] = Pending;
-            Ready(world, combat!, v, i, slot, cold);
+            Ready(world, combat!, v, i, seat, slot, cold);
         }
 
         for (int i = 0; i < v.Stations.Length; i++)
@@ -383,7 +513,7 @@ internal sealed class VehicleWeapons(RngPurpose rolls, VehicleShells shells)
         var state = v.Stations[index];
         Release(world, combat, state);
         (state.Worked, state.Operator, state.Target, state.Aim, state.Bears) = (false, CharacterId.None, CharacterId.None, null, false);
-        foreach (var weapon in state.Weapons) weapon.Bears = false;
+        foreach (var weapon in state.Weapons) (weapon.Bears, weapon.Unready) = (false, false);
         var station = v.Definition.Stations[index];
         for (int k = 0; k < station.Weapons.Count && k < state.Weapons.Length; k++)
             station.Weapons[k].Weapon.Behaviour.Unworked(state.Weapons[k].Memory, world.TickSeconds);
@@ -403,7 +533,7 @@ internal sealed class VehicleWeapons(RngPurpose rolls, VehicleShells shells)
     /// A worked station before it takes its target: its operator a gunner, its tick (<see cref="StationTick"/>) set and what its weapons say
     /// of themselves.
     /// </summary>
-    void Ready(World world, Combat.CombatSystem combat, Vehicle v, int index, int slot, CharacterCold cold)
+    void Ready(World world, Combat.CombatSystem combat, Vehicle v, int index, int seat, int slot, CharacterCold cold)
     {
         var station = v.Definition.Stations[index];
         var state = v.Stations[index];
@@ -413,43 +543,43 @@ internal sealed class VehicleWeapons(RngPurpose rolls, VehicleShells shells)
 
         var gun = station.Building is { } building ? combat.TurretGuns?.Get(building) : null;
         Sized(state, gun?.Parts.Count ?? (station.Carriage is null ? 0 : 2));
-        var tick = _ticks[index].Set(this, world, combat, v, index, slot, cold, gun);
+        var tick = _ticks[index].Set(this, world, combat, v, index, seat, slot, cold, gun);
         tick.Rolls = rolls;
         Facts(tick, station, state);
     }
 
     /// <summary>
-    /// Station <paramref name="index"/>'s target this tick, with every station that shares it: one holding its fire takes none, one with a
-    /// targeting of its own chooses alone, and the stations of one operator on the game's choice (<see cref="WeaponTargeting.Game"/>)
-    /// share one target, chosen for them all (<see cref="StationTick.Mates"/>): an operator aims at one thing at a time. A station of
-    /// them switched to its ordered target only takes the shared one when it is that target.
+    /// Station <paramref name="index"/>'s target this tick, with every station that shares it: one with a targeting of its own chooses alone,
+    /// and the stations of one operator on the game's choice (<see cref="WeaponTargeting.Game"/>) share one target, chosen for them all
+    /// (<see cref="StationTick.Mates"/>): an operator aims at one thing at a time. A station with no weapon that fires at will takes no target
+    /// but the one it is ordered onto.
     /// </summary>
     void Pick(Vehicle v, int index)
     {
         var tick = _ticks[index];
         var station = v.Definition.Stations[index];
-        if (tick.Mode == FireMode.Hold || !OnGameChoice(station.Definition))
+        if (!OnGameChoice(station.Definition))
         {
-            _picked[index] = tick.Mode == FireMode.Hold ? -1 : station.Definition.Targeting!.Choose(tick);
+            _picked[index] = tick.AtWill ? station.Definition.Targeting!.Choose(tick) : tick.Ordered;
             return;
         }
 
         _mates.Clear();
         for (int j = index; j < v.Stations.Length; j++)
-            if (_picked[j] == Pending && _ticks[j].Slot == tick.Slot && _ticks[j].Mode != FireMode.Hold && OnGameChoice(v.Definition.Stations[j].Definition))
-                _mates.Add(_ticks[j]);
+            if (_picked[j] == Pending && _ticks[j].Slot == tick.Slot && OnGameChoice(v.Definition.Stations[j].Definition)) _mates.Add(_ticks[j]);
 
         tick.Mates = _mates;
         int target = WeaponTargeting.Game.Choose(tick);
         tick.Mates = null;
         for (int j = index; j < v.Stations.Length; j++)
-            if (_mates.Contains(_ticks[j])) _picked[j] = _ticks[j].Mode == FireMode.Ordered && target != _ticks[j].Ordered ? -1 : target;
+            if (_mates.Contains(_ticks[j])) _picked[j] = _ticks[j].AtWill || target == _ticks[j].Ordered ? target : -1;
     }
 
     static bool OnGameChoice(WeaponStationDefinition station) => station.Targeting is null || ReferenceEquals(station.Targeting, WeaponTargeting.Game);
 
     /// <summary>
-    /// A worked station takes its picked target, turns toward it and lets its weapons work.
+    /// A worked station takes its picked target, turns toward it and lets its armed weapons work, each with the target only if it may shoot at
+    /// it (<see cref="StationTick.Allowed"/>); a disarmed one rests.
     /// </summary>
     void Fire(Vehicle v, int index)
     {
@@ -459,7 +589,11 @@ internal sealed class VehicleWeapons(RngPurpose rolls, VehicleShells shells)
         int target = Take(tick, state, _picked[index]);
         if (Aim(tick, station, state, target)) Pay(tick.World, tick.CombatSystem, tick.Slot);
         for (int k = 0; k < station.Weapons.Count; k++)
-            station.Weapons[k].Weapon.Behaviour.Work(_weapon.Set(tick, k, target));
+        {
+            var behaviour = station.Weapons[k].Weapon.Behaviour;
+            if (state.Weapons[k].Armed) behaviour.Work(_weapon.Set(tick, k, tick.Allowed(k, target) ? target : -1));
+            else behaviour.Unworked(state.Weapons[k].Memory, tick.World.TickSeconds);
+        }
     }
 
     /// <summary>
@@ -500,19 +634,24 @@ internal sealed class VehicleWeapons(RngPurpose rolls, VehicleShells shells)
     }
 
     /// <summary>
-    /// What the station's weapons say of themselves: each its reach, tolerance, elevation and least range, the station's range the furthest
-    /// (its shot speed and elevation that weapon's), ready when one is.
+    /// What the station's armed weapons say of themselves: each its reach, tolerance, elevation and least range, the station's range the
+    /// furthest (its shot speed and elevation that weapon's), ready when one is.
     /// </summary>
     void Facts(StationTick tick, WeaponStation station, StationState state)
     {
         (state.Range, state.Ready) = (0, false);
-        (tick.ShotSpeed, tick.TurnRate, tick.Elevation) = (0, null, null);
+        (tick.ShotSpeed, tick.TurnRate, tick.Elevation, tick.RangeAtWill) = (0, null, null, 0);
         for (int k = 0; k < station.Weapons.Count; k++)
         {
-            var facts = station.Weapons[k].Weapon.Behaviour.Facts(_weapon.Set(tick, k, -1));
             var weapon = state.Weapons[k];
+            weapon.Unready = false;
+            if (!weapon.Armed) continue;
+
+            var facts = station.Weapons[k].Weapon.Behaviour.Facts(_weapon.Set(tick, k, -1));
             (weapon.Range, weapon.Tolerance, weapon.Elevation, weapon.MinRange) = (facts.Range, facts.Tolerance, facts.Elevation, facts.MinRange);
+            weapon.Unready = !facts.Ready && Fed(tick.World, tick.Vehicle, tick.Index, k);
             state.Ready |= facts.Ready;
+            if (weapon.AtWill) tick.RangeAtWill = MathF.Max(tick.RangeAtWill, facts.Range);
             if (facts.Range <= state.Range) continue;
 
             (state.Range, tick.ShotSpeed, tick.TurnRate, tick.Elevation) = (facts.Range, facts.ShotSpeed, facts.TurnRate, facts.Elevation);
@@ -524,8 +663,9 @@ internal sealed class VehicleWeapons(RngPurpose rolls, VehicleShells shells)
     /// <summary>
     /// Turns the station toward <paramref name="target"/> (-1: back to its rest) and finds which weapons bear: the station within a weapon's
     /// tolerance of the led aim point (a lofted weapon's: its elevation on the point's bearing, <see cref="StationTick.Pointed"/>) and the target
-    /// within that weapon's reach, by the game's range rule from the operator's place, and beyond its least range. Whether
-    /// the target is within the station's range (the operator's XP, as a turret's gunner earns it).
+    /// within that weapon's reach, by the game's range rule from the operator's place, and beyond its least range; one that may not shoot at it
+    /// (<see cref="StationTick.Allowed"/>) does not. Whether the target is within the station's range (the operator's XP, as a turret's gunner
+    /// earns it).
     /// </summary>
     static bool Aim(StationTick tick, WeaponStation station, StationState state, int target)
     {
@@ -546,6 +686,8 @@ internal sealed class VehicleWeapons(RngPurpose rolls, VehicleShells shells)
         float off = Turn(tick, carriage, state, tick.Pointed(aim, tick.Elevation));
         for (int k = 0; k < state.Weapons.Length; k++)
         {
+            if (!tick.Allowed(k, target)) continue;
+
             var weapon = state.Weapons[k];
             float own = weapon.Elevation == tick.Elevation ? off : tick.Off(k, tick.Pointed(aim, weapon.Elevation));
             weapon.Bears = own <= weapon.Tolerance && tick.Reaches(target, weapon.Range) && tick.Beyond(target, weapon.MinRange);
@@ -626,6 +768,10 @@ public class StationTick
     /// The elevation the station's furthest-reaching weapon holds (<see cref="WeaponFacts.Elevation"/>; null: it aims along the line).
     /// </summary>
     internal float? Elevation;
+    /// <summary>
+    /// How far its weapons that fire at will reach (the furthest of them; 0: none does): the range its operator looks for targets in.
+    /// </summary>
+    internal float RangeAtWill;
     internal RngPurpose Rolls;
     VehicleWeapons? _owner;
     /// <summary>
@@ -649,12 +795,17 @@ public class StationTick
     /// </summary>
     public VehicleId VehicleId => Vehicle.Id;
     public WeaponStation Station { get; private set; } = null!;
+    internal int Index { get; private set; }
     /// <summary>
     /// The operator: its slot in the character table and its id.
     /// </summary>
     public int Slot { get; private set; }
     public CharacterId Operator => State.Operator;
     internal CharacterCold Cold { get; private set; } = null!;
+    /// <summary>
+    /// The inventory of an operator whose seat has it load by hand (<see cref="SeatDefinition.LoadsWeapons"/>); null: nothing is taken from it.
+    /// </summary>
+    internal Inventory? Loader { get; private set; }
     /// <summary>
     /// Where the station stands in the world and the way it faces at rest (radians).
     /// </summary>
@@ -665,23 +816,25 @@ public class StationTick
     /// </summary>
     public Matrix4x4 Frame { get; private set; }
     /// <summary>
-    /// How far its weapons reach (the furthest of them).
+    /// How far its armed weapons reach (the furthest of them).
     /// </summary>
     public float Range { get; internal set; }
     /// <summary>
-    /// The player's switch, and the target the player ordered it onto (-1: none).
+    /// Whether a weapon of it fires at will (<see cref="WeaponSwitch.AtWill"/>; its operator takes targets of its own only then), and the target
+    /// the player ordered it onto (-1: none).
     /// </summary>
-    public FireMode Mode => State.Mode;
+    public bool AtWill => State.AtWill;
     public int Ordered => World.Characters.TryResolveNext(State.Ordered, out int slot) && World.Characters.Previous[slot].Alive ? slot : -1;
     /// <summary>
     /// The target it had last tick (none: none).
     /// </summary>
     public CharacterId Current => State.Target;
 
-    internal StationTick Set(VehicleWeapons owner, World world, Combat.CombatSystem combat, Vehicle v, int index, int slot, CharacterCold cold, TurretGun? gun)
+    internal StationTick Set(VehicleWeapons owner, World world, Combat.CombatSystem combat, Vehicle v, int index, int seat, int slot, CharacterCold cold, TurretGun? gun)
     {
-        (_owner, World, CombatSystem, Vehicle, Station, State, Slot, Cold, Gun) = (owner, world, combat, v, v.Definition.Stations[index], v.Stations[index], slot, cold, gun);
+        (_owner, World, CombatSystem, Vehicle, Index, Station, State, Slot, Cold, Gun) = (owner, world, combat, v, index, v.Definition.Stations[index], v.Stations[index], slot, cold, gun);
         Mates = null;
+        Loader = v.Definition.Seats[seat].LoadsWeapons ? cold.Inventory : null;
         var body = Matrix4x4.CreateFromQuaternion(v.Rotation) * Matrix4x4.CreateTranslation(v.Position);
         Frame = WeaponAiming.Station(Station.Definition) * body;
         Position = Frame.Translation;
@@ -704,10 +857,16 @@ public class StationTick
     }
 
     /// <summary>
-    /// Whether the station could bear on the character in slot <paramref name="target"/> now: one of its weapons reaches it
-    /// (<see cref="Reaches"/>, that weapon's range) and its carriage, settled on where that weapon would aim, points within that weapon's
-    /// tolerance of it inside its limits (one of the game's turrets turns all round; a weapon that does not turn must already point at it).
-    /// The question a target choice asks of a candidate; it does not turn the station.
+    /// Whether the player's switches let weapon <paramref name="index"/> shoot at the character in slot <paramref name="target"/>: armed, and
+    /// firing at will or ordered onto that one.
+    /// </summary>
+    internal bool Allowed(int index, int target) => State.Weapons[index] is { Armed: true } weapon && (weapon.AtWill || target >= 0 && target == Ordered);
+
+    /// <summary>
+    /// Whether the station could bear on the character in slot <paramref name="target"/> now: one of its weapons may shoot at it by the
+    /// player's switches (<see cref="WeaponSwitch"/>) and reaches it (<see cref="Reaches"/>, that weapon's range) and its carriage, settled on
+    /// where that weapon would aim, points within that weapon's tolerance of it inside its limits (one of the game's turrets turns all round; a
+    /// weapon that does not turn must already point at it). The question a target choice asks of a candidate; it does not turn the station.
     /// </summary>
     public bool CanBear(int target)
     {
@@ -719,13 +878,14 @@ public class StationTick
 
     /// <summary>
     /// Whether weapon <paramref name="index"/> of the station could bear on the character in slot <paramref name="target"/> now (as
-    /// <see cref="CanBear(int)"/> for one weapon): it reaches it and not too near, its carriage settled on its aim points within its tolerance,
-    /// and the weapon would take it (<see cref="IVehicleWeapon.Takes"/>).
+    /// <see cref="CanBear(int)"/> for one weapon): its switches allow it, it reaches it and not too near, its carriage settled on its aim points
+    /// within its tolerance, and the weapon would take it (<see cref="IVehicleWeapon.Takes"/>).
     /// </summary>
     public bool CanBear(int target, int index)
     {
         var table = World.Characters;
-        if ((uint)target >= (uint)table.HighWater || target == Slot || !table.Previous[target].Alive || (uint)index >= (uint)State.Weapons.Length) return false;
+        if ((uint)target >= (uint)table.HighWater || target == Slot || !table.Previous[target].Alive || (uint)index >= (uint)State.Weapons.Length || !Allowed(index, target))
+            return false;
 
         var weapon = State.Weapons[index];
         if (!(weapon.Range > 0) || !Reaches(target, weapon.Range) || !Beyond(target, weapon.MinRange)) return false;
@@ -866,13 +1026,13 @@ public class StationTick
     }
 
     /// <summary>
-    /// Whether this station or one of its mates shoots at will.
+    /// Whether this station or one of its mates fires at will.
     /// </summary>
-    internal bool MatesAtWill => Mates is null ? Mode == FireMode.AtWill : Mates.Any(m => m.Mode == FireMode.AtWill);
+    internal bool MatesAtWill => Mates is null ? AtWill : Mates.Any(m => m.AtWill);
 
     /// <summary>
-    /// The game's turret's choice in the operator's name (the engine's <c>GunTarget</c>) from the mate that reaches furthest: its place, the
-    /// way it faces and its range, keeping the current target while the game would. With <paramref name="bearable"/> only a candidate one of
+    /// The game's turret's choice in the operator's name (the engine's <c>GunTarget</c>) from the mate that reaches furthest at will: its place,
+    /// the way it faces and its range, keeping the current target while the game would. With <paramref name="bearable"/> only a candidate one of
     /// the mates can bear on is taken (the framework's engagement filter refuses the rest, <see cref="VehicleWeapons.Bearable"/>), so an
     /// unreachable target is dropped for one that can be shot. -1: none.
     /// </summary>
@@ -881,14 +1041,14 @@ public class StationTick
         var lead = this;
         if (Mates is not null)
             foreach (var mate in Mates)
-                if (mate.Range > lead.Range) lead = mate;
-        if (!(lead.Range > 0)) return -1;
+                if (mate.RangeAtWill > lead.RangeAtWill) lead = mate;
+        if (!(lead.RangeAtWill > 0)) return -1;
 
         if (bearable && _owner is null) return -1;
         if (bearable) _owner!.Bearing = this;
         try
         {
-            return CombatSystem.GunTarget(World, Slot, lead.Position, lead.Yaw, lead.Range, Current);
+            return CombatSystem.GunTarget(World, Slot, lead.Position, lead.Yaw, lead.RangeAtWill, Current);
         }
         finally
         {
@@ -951,12 +1111,12 @@ public sealed class WeaponTick
     /// </summary>
     public int Operator => _station.Slot;
     /// <summary>
-    /// The slot of the character its station aims at (-1: none), the point it aims for, and whether this weapon bears on it: its station
-    /// within the weapon's tolerance of the aim and the target within the weapon's own range (<see cref="WeaponFacts"/>). Not yet known in
-    /// <see cref="IVehicleWeapon.Facts"/>.
+    /// The slot of the character its station aims at (-1: none, or one this weapon may not shoot at: it does not fire at will and is not ordered
+    /// onto it), the point it aims for, and whether this weapon bears on it: its station within the weapon's tolerance of the aim and the target
+    /// within the weapon's own range (<see cref="WeaponFacts"/>). Not yet known in <see cref="IVehicleWeapon.Facts"/>.
     /// </summary>
     public int Target { get; private set; }
-    public Vector3? Aim => _station.State.Aim;
+    public Vector3? Aim => Target >= 0 ? _station.State.Aim : null;
     public bool Bears => Target >= 0 && _station.State.Weapons[_index].Bears;
     /// <summary>
     /// Whether it could bear on its station's target once its carriage is round (<see cref="StationTick.CanBear(int, int)"/>): in its arc and
@@ -1084,27 +1244,41 @@ public sealed class WeaponTick
     public void ReloadXp() => _station.CombatSystem.GunXp(World, Operator, Seconds, reloading: true);
 
     /// <summary>
-    /// How many shots of its own ammunition (<see cref="WeaponDefinition.Ammo"/>) the vehicle's ammo store holds, as the game counts a
-    /// crossbow's bolts: an item's charges, a plain item one.
+    /// How many shots of its own ammunition (<see cref="WeaponDefinition.Ammo"/>) there are for it, as the game counts a crossbow's bolts (an
+    /// item's charges, a plain item one): in the vehicle's ammo store and, where its operator's seat has it load by hand
+    /// (<see cref="SeatDefinition.LoadsWeapons"/>), on its operator.
     /// </summary>
-    public int Ammo() => VehicleAmmo.Count(_station.Vehicle.AmmoStore, Weapon.Weapon.Ammo);
+    public int Ammo() => Ammo(Weapon.Weapon.Ammo);
 
     /// <summary>
-    /// How many shots of the item <paramref name="item"/> (its record's id) the vehicle's ammo store holds.
+    /// How many shots of the item <paramref name="item"/> (its record's id) there are for it, as <see cref="Ammo()"/>.
     /// </summary>
-    public int Ammo(string item) => VehicleAmmo.Count(_station.Vehicle.AmmoStore, [item]);
+    public int Ammo(string item) => Ammo([item]);
+
+    int Ammo(IReadOnlyList<string> kinds) => VehicleAmmo.Carried(_station.Loader, kinds) + VehicleAmmo.Count(_station.Vehicle.AmmoStore, kinds);
 
     /// <summary>
-    /// Takes one shot of its own ammunition from the vehicle's ammo store, as the game takes a bolt (a charge, the item gone with its last):
-    /// a started item first, else a fresh one of the first kind in its list the store holds (<see cref="VehicleAmmo.Next"/>); false when it
-    /// holds none.
+    /// Takes one shot of its own ammunition as the game takes a bolt (a charge, the item gone with its last): where its operator loads by hand,
+    /// first from what that one carries, the first kind in its list it has; then from the vehicle's ammo store, a started item first, else a
+    /// fresh one of the first kind it holds (<see cref="VehicleAmmo.Next"/>). False when there is none.
     /// </summary>
-    public bool TakeAmmo() => VehicleAmmo.Take(_station.Vehicle.AmmoStore, Weapon.Weapon.Ammo);
+    public bool TakeAmmo() => TakeAmmo(Weapon.Weapon.Ammo);
 
     /// <summary>
-    /// Takes one shot of <paramref name="item"/> from the vehicle's ammo store, as <see cref="TakeAmmo()"/>.
+    /// Takes one shot of <paramref name="item"/>, as <see cref="TakeAmmo()"/>.
     /// </summary>
-    public bool TakeAmmo(string item) => VehicleAmmo.Take(_station.Vehicle.AmmoStore, [item]);
+    public bool TakeAmmo(string item) => TakeAmmo([item]);
+
+    bool TakeAmmo(IReadOnlyList<string> kinds) => VehicleAmmo.Use(_station.Loader, kinds) || VehicleAmmo.Take(_station.Vehicle.AmmoStore, kinds);
+}
+
+/// <summary>
+/// Who has a station's place (<see cref="VehicleWeapons.Sitter"/>): its id (none: nobody), the character (null outside a world), whether it
+/// acts there (<see cref="VehicleRiders.Acts"/>) and whether its seat has it load by hand (<see cref="SeatDefinition.LoadsWeapons"/>).
+/// </summary>
+internal readonly record struct StationSitter(CharacterId Id, CharacterCold? Cold, bool Acts, bool Loads)
+{
+    public static readonly StationSitter Nobody = new(CharacterId.None, null, false, false);
 }
 
 /// <summary>
@@ -1115,8 +1289,8 @@ public static class WeaponTargeting
     /// <summary>
     /// The game's turret's choice in the operator's name, one target for every station of one operator that takes it (an operator aims at one
     /// thing at a time; a station with a targeting of its own chooses alone): the target the player ordered while one of those stations can
-    /// bear on it (<see cref="StationTick.CanBear"/>), or always for stations that shoot only what they are ordered to; else, shooting at
-    /// will, whoever the game's own turret would take from there (the operator's senses and its squad's orders, the game's scores) among the
+    /// bear on it (<see cref="StationTick.CanBear"/>), or always while no weapon of theirs fires at will; else, with one that does, whoever the
+    /// game's own turret would take from there (the operator's senses and its squad's orders, the game's scores) among the
     /// candidates one of them can bear on, keeping the current target while one can and dropping it at once when none can; else the
     /// ordered one, which they follow toward their stops until it comes into their arcs; else the game's choice among all, followed the same
     /// way without shooting.

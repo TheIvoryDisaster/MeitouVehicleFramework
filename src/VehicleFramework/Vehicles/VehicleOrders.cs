@@ -9,6 +9,7 @@ namespace VehicleFramework.Vehicles;
 /// The player's orders to riders and the walks to a vehicle. Each tick's commands pass here before the systems take them:
 /// a move order to a driver becomes its vehicle's goal and goes no further for it; any other order makes a rider get out first and then carry it out
 /// (once it may get out, <see cref="VehicleExits"/>);
+/// an order to open a vehicle's storage or ammo store opens it for one of them wherever it is (<see cref="OpenStore"/>);
 /// a <see cref="BoardOrder"/> sends its characters walking to the vehicle, and each takes a free seat once it gets there; a
 /// <see cref="LeaveVehicleOrder"/> only gets its riders out; an attack (or shoot-at) order to one who works a weapon station is its stations'
 /// target and keeps it seated (<see cref="VehicleWeapons.Order"/>); a <see cref="SeatBodyOrder"/> sends one who carries somebody to put it in a seat. An order to a passenger of a closed deck walks it on the deck or is dropped
@@ -137,6 +138,9 @@ internal sealed class VehicleOrders(VehicleSystem vehicles)
         if (named is null || named.Count == 0 && selectionChanged) return command;
 
         var who = Recipients(world, named);
+        if (command is Items.OpenContainerOrder open && VehicleReach.StoreOf(vehicles, open.Fixture) is { } store)
+            return OpenStore(world, open, store, who, out changed);
+
         var driven = new List<CharacterId>();
         var moved = new List<Vehicle>();
         foreach (var id in who) Answer(world, command, id, who, driven, moved);
@@ -156,6 +160,28 @@ internal sealed class VehicleOrders(VehicleSystem vehicles)
         changed = true;
         var keep = who.Where(id => !driven.Contains(id)).ToArray();
         return keep.Length == 0 ? null : OrderGiver.With(command, keep);
+    }
+
+    /// <summary>
+    /// The order to open a store of <paramref name="v"/>, from whatever distance: it opens for one of <paramref name="who"/>
+    /// (<see cref="VehicleReach.Opener"/>) where it is, the others left alone. Null when it is done here, else the order for that one, which the
+    /// engine carries out at once (<see cref="VehicleReach.ByOrder"/>).
+    /// </summary>
+    Items.OpenContainerOrder? OpenStore(World world, Items.OpenContainerOrder open, Vehicle v, IReadOnlyList<CharacterId> who, out bool changed)
+    {
+        changed = false;
+        var opener = VehicleReach.Opener(world, v, who);
+        if (opener.IsNone || world.Players.SeatOf(open) is not { } seat) return open;
+
+        changed = true;
+        if (!VehicleReach.ByOrder(world, v, opener))
+        {
+            VehicleReach.Open(seat, opener, open.Fixture);
+            return null;
+        }
+
+        Answer(world, open, opener, [opener], [], []);
+        return open with { Characters = [opener] };
     }
 
     /// <summary>

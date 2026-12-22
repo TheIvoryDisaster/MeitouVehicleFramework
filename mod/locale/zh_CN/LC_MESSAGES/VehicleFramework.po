@@ -30,9 +30,6 @@ msgstr "已占用 {1} / {2}"
 msgid "{1} of {2}, broken"
 msgstr "{1} / {2}，已损坏"
 
-msgid "{1} x {2}, {3} items"
-msgstr "{1} x {2}，{3} 件物品"
-
 msgid "Exit vehicle"
 msgstr "下车"
 
@@ -68,9 +65,6 @@ msgstr "座位 {1}"
 
 msgid "Seats"
 msgstr "座位"
-
-msgid "Sit: {1}"
-msgstr "就座：{1}"
 
 msgid "Speed"
 msgstr "速度"
@@ -222,9 +216,6 @@ msgstr "车队已停下：{1}从{2}上被甩了出去。"
 msgid "{1} was thrown from {2}: it stopped."
 msgstr "{1}从{2}上被甩了出去：载具已停下。"
 
-msgid "Put in: {1}"
-msgstr "放入：{1}"
-
 msgid "{1}, {2}"
 msgstr "{1}，{2}"
 
@@ -333,14 +324,8 @@ msgstr "炮塔"
 msgid "{1} x {2}"
 msgstr "{1} × {2}"
 
-msgid "Inventory {1}"
-msgstr "物品栏 {1}"
-
 msgid "{1} x ({2} x {3})"
 msgstr "{1} × ({2} × {3})"
-
-msgid "{1} x ({2} x {3}), {4} items"
-msgstr "{1} x ({2} x {3})，{4} 件物品"
 
 msgid "Fits:"
 msgstr "适用于："
@@ -507,21 +492,6 @@ msgstr "{1}：工人可以取出它的燃料给其他油箱。{2}：工人为它
 msgid "Not used by the engine when fitted"
 msgstr "安装后发动机不使用"
 
-msgid "{1}: {2}"
-msgstr "{1}：{2}"
-
-msgid "Fire at will"
-msgstr "自由开火"
-
-msgid "Fire only when ordered"
-msgstr "仅奉命开火"
-
-msgid "Hold fire"
-msgstr "停止射击"
-
-msgid "Ammo"
-msgstr "弹药"
-
 msgid "Ammo store"
 msgstr "弹药库"
 
@@ -554,3 +524,114 @@ msgstr "起锚"
 
 msgid "{1} ({2})"
 msgstr "{1}（{2}）"
+
+msgid "Board"
+msgstr "上车"
+
+msgid "Change seat"
+msgstr "更换座位"
+
+msgid "Put in"
+msgstr "放入"
+
+msgid "Pilot"
+msgstr "飞行员"
+
+msgid "Helmsman"
+msgstr "舵手"
+
+msgid "Driver"
+msgstr "驾驶员"
+
+msgid "Gunners"
+msgstr "炮手"
+
+msgid "Passengers"
+msgstr "乘客"
+
+msgid "{1} has this seat as a job"
+msgstr "{1}以此座位为工作"
+
+msgid "Hold Shift to give the seat as a job."
+msgstr "按住 Shift 可将座位作为工作分配。"
+
+msgid "Storage {1}"
+msgstr "储物 {1}"
+
+msgid "Ammunition"
+msgstr "弹药"
+
+msgid "{1} of {2} cells taken, {3} kg"
+msgstr "已占用 {1} / {2} 格，{3} 千克"
+
+msgid "Weapons"
+msgstr "武器"
+
+msgid "All weapons"
+msgstr "所有武器"
+
+msgid "Armed"
+msgstr "启用"
+
+msgid "Ready"
+msgstr "就绪"
+
+msgid "Reloading"
+msgstr "装填中"
+
+msgid "Disarmed"
+msgstr "已停用"
+
+msgid "No power"
+msgstr "无电力"
+
+msgid "No ammo"
+msgstr "无弹药"
+
+msgid "No gunner"
+msgstr "无炮手"
+
+msgid "Gunner down"
+msgstr "炮手倒下"
+
+msgid "No driver"
+msgstr "无驾驶员"
+
+msgid "Driver down"
+msgstr "驾驶员倒下"
+
+msgid "No pilot"
+msgstr "无驾驶员"
+
+msgid "Pilot down"
+msgstr "驾驶员倒下"
+
+msgid "No helmsman"
+msgstr "无舵手"
+
+msgid "Helmsman down"
+msgstr "舵手倒下"
+
+msgid "{1} + {2} carried"
+msgstr "{1} + 携带 {2}"
+
+msgid "Shots in the vehicle's ammo store, for every weapon that takes them, and what the gunner carries"
+msgstr "车辆弹药库中的弹药，供所有使用它的武器共用，以及炮手随身携带的弹药"
+
+msgid "{1} more weapons"
+msgstr "另有 {1} 件武器"
+
+msgid "{1}: switched off, a weapon neither aims nor fires and draws no electricity, and its gunner's seat is an ordinary one. {2}: its gunner picks the targets; switched off, it fires only at the one you order."
+msgstr "{1}：关闭后，武器既不瞄准也不开火，也不耗电，炮手的座位只是普通座位。{2}：炮手自行选择目标；关闭后只攻击你指定的目标。"
+
+msgid "Inventory"
+msgstr "库存"
+
+msgid "{1} / {2} cells"
+msgstr "{1} / {2} 格"
+
+msgid "Open"
+msgstr "打开"
+
+msgid "Fire at will"
+msgstr "自由开火"

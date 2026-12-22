@@ -8,8 +8,8 @@ namespace VehicleFramework.Tests.Simulation;
 
 /// <summary>
 /// Weapon stations in the world (<see cref="VehicleWeapons"/>), with the game's combat: a station worked by its operator takes its target, turns
-/// and its weapons shoot the game's bolts, using the items of the vehicle's ammo store and of nowhere else; what keeps it from shooting; the
-/// player's orders and switch; which target an operator takes (one for all its stations, one they can bear on); its state through a save. The bolts' flight and hits are the engine's and not looked at here: a shot counts once the game took it.
+/// and its weapons shoot the game's bolts, using the items of the vehicle's ammo store and, where nobody loads by hand, of nowhere else; what
+/// keeps it from shooting; the player's orders; which target an operator takes (one for all its stations, one they can bear on); its state through a save. The bolts' flight and hits are the engine's and not looked at here: a shot counts once the game took it.
 /// </summary>
 public partial class WeaponTests
 {
@@ -81,11 +81,12 @@ public partial class WeaponTests
     /// </summary>
     const string Belt = "test-belt";
 
-    static Dictionary<string, VehicleDefinition> Definitions(params WeaponStationDefinition[] stations) => new(TestVehicles.All)
+    static Dictionary<string, VehicleDefinition> Definitions(WeaponStationDefinition[] stations, int loads) => new(TestVehicles.All)
     {
         [GunCar] = TestVehicles.CarDefinition with
         {
-            Id = GunCar, Weapons = stations, Inventory = new InventoryDefinition(4, 4), AmmoStore = new AmmoStoreDefinition(6, 6),
+            Id = GunCar, Weapons = stations, Seats = [.. TestVehicles.CarDefinition.Seats.Select((s, i) => s with { LoadsWeapons = i == loads })],
+            Inventory = new InventoryDefinition(4, 4), AmmoStore = new AmmoStoreDefinition(6, 6),
         },
     };
 
@@ -111,7 +112,8 @@ public partial class WeaponTests
 
     /// <summary>
     /// A world with the car armed with <paramref name="stations"/> at the origin facing +z, its driver and passenger seated (both of the player's,
-    /// able to be knocked out, with lasting ids) and a character standing at (<paramref name="x"/>, <paramref name="z"/>).
+    /// able to be knocked out, with lasting ids) and a character standing at (<paramref name="x"/>, <paramref name="z"/>);
+    /// the rider of seat <paramref name="loads"/> loads its weapons by hand (-1: nobody does).
     /// </summary>
     sealed class Scene : IDisposable
     {
@@ -121,9 +123,9 @@ public partial class WeaponTests
         public CharacterId Gunner { get; }
         public CharacterId Target { get; }
 
-        public Scene(WeaponStationDefinition[] stations, float x = 0, float z = Ahead, byte[]? save = null)
+        public Scene(WeaponStationDefinition[] stations, float x = 0, float z = Ahead, byte[]? save = null, int loads = -1)
         {
-            Sim = new SimWorld(definitions: Definitions(stations), combat: true, save: save);
+            Sim = new SimWorld(definitions: Definitions(stations, loads), combat: true, save: save);
             Driver = Person(-20, 0);
             Gunner = Person(-20, 10);
             Target = Person(x, z, player: false);
@@ -169,6 +171,19 @@ public partial class WeaponTests
         public void Stock(int rounds) => Sim.InTick(_ => Assert.True(V.Inventories[0].Add(Rounds(Sim, rounds))));
 
         public void Load(int rounds, string? record = null) => Sim.InTick(_ => Assert.True(V.AmmoStore!.Add(Rounds(Sim, rounds, record))));
+
+        /// <summary>
+        /// Sets a switch of weapon <paramref name="weapon"/> of station <paramref name="id"/> at the next tick.
+        /// </summary>
+        public void Switch(string id, int weapon, WeaponSwitch of, bool on) => Sim.Send(tick => new SetWeaponSwitch(Car, id, weapon, of, on) { Tick = tick });
+
+        /// <summary>
+        /// The player's attack order to <paramref name="who"/> at the next tick.
+        /// </summary>
+        public void Attack(CharacterId who, CharacterId target) =>
+            Sim.Send(tick => new Meitou.Simulation.Combat.AttackOrder([who], target) { Tick = tick, Picked = true });
+
+        public string? Unarmed => MechSight.Unarmed(Sim.World, V);
 
         public void Dispose() => Sim.Dispose();
     }
@@ -286,21 +301,6 @@ public partial class WeaponTests
     }
 
     [Fact]
-    public void HoldingFireItTakesNoTarget()
-    {
-        using var range = new Scene([PassengerGun]);
-        range.Sim.Send(tick => new SetFireMode(range.Car, "gun", FireMode.Hold) { Tick = tick });
-        range.Load(20);
-
-        range.Sim.RunSeconds(4);
-
-        var station = range.Station("gun");
-        Assert.Equal(FireMode.Hold, station.Mode);
-        Assert.True(station.Target.IsNone);
-        Assert.Equal(0, station.Weapons[0].Shots);
-    }
-
-    [Fact]
     public void AStationWithoutTheElectricityItDrawsIsNotWorked()
     {
         using var range = new Scene([Mount("gun", Pintled(Gun, draw: 1), WeaponOperator.Seat(Passenger))]);
@@ -382,7 +382,7 @@ public partial class WeaponTests
     public void AnAttackOrderToTheOperatorIsItsStationsTargetUntilThatTargetIsDown()
     {
         using var range = new Scene([PassengerGun with { Targeting = null }]);
-        range.Sim.Send(tick => new SetFireMode(range.Car, "gun", FireMode.Ordered) { Tick = tick });
+        range.Switch("gun", 0, WeaponSwitch.AtWill, on: false);
         range.Load(20);
         range.Sim.RunSeconds(2);
         Assert.Equal(0, range.Station("gun").Weapons[0].Shots);
@@ -438,7 +438,7 @@ public partial class WeaponTests
     }
 
     [Fact]
-    public void ASaveKeepsTheStationsAnglesSwitchNumbersShotsAndTargets()
+    public void ASaveKeepsTheStationsAnglesSwitchesNumbersShotsAndTargets()
     {
         byte[] save;
         float[] angles;
@@ -447,7 +447,7 @@ public partial class WeaponTests
         using (var before = new Scene([PassengerGun with { Targeting = null }]))
         {
             before.Load(20);
-            before.Sim.Send(tick => new SetFireMode(before.Car, "gun", FireMode.Ordered) { Tick = tick });
+            before.Switch("gun", 0, WeaponSwitch.AtWill, on: false);
             before.Sim.Send(tick => new Meitou.Simulation.Combat.AttackOrder([before.Gunner], before.Target) { Tick = tick, Picked = true });
             before.Sim.RunSeconds(3);
             var station = before.Station("gun");
@@ -459,7 +459,8 @@ public partial class WeaponTests
 
         using var after = new Scene([PassengerGun with { Targeting = null }], save: save);
         var loaded = after.Station("gun");
-        Assert.Equal(FireMode.Ordered, loaded.Mode);
+        Assert.True(loaded.Weapons[0].Armed);
+        Assert.False(loaded.Weapons[0].AtWill);
         Assert.Equal(angles, loaded.Angles);
         Assert.Equal(memory, loaded.Weapons[0].Memory);
         Assert.Equal(shots, loaded.Weapons[0].Shots);
@@ -516,6 +517,9 @@ public partial class WeaponTests
         """{"gun":[1,99,0.1]}""",
         """{"gun":[0,-3,0.1]}""",
         """{"gun":[0,2,0.1,0.2,4,5,1,2,3,4],"gone":[1,0]}""",
+        """{"gun":[1,2,0.1,0.2,4,5,1,2,3,4]}""",
+        """{"gun":[1,2,0.1,0.2,4,5,7,1,2,3,4]}""",
+        """{"gun":[1,2,0.1,0.2,4,5,0,1,2,3]}""",
     };
 
     [Theory]
@@ -542,7 +546,7 @@ public partial class WeaponTests
         var station = after.Station("gun");
         Assert.Single(station.Weapons);
         Assert.Equal(GunWeapon.Of(Gun).Memory, station.Weapons[0].Memory.Length);
-        Assert.True(Enum.IsDefined(station.Mode));
+        Assert.True(station.Weapons[0] is { Armed: true, AtWill: true, Shots: 0 });
     }
 
     // The game's own choice of target (no targeting of the station's own): it takes only what the operator's stations can bear on.

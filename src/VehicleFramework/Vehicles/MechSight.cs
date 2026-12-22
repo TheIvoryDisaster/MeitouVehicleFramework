@@ -53,10 +53,11 @@ internal static class MechSight
         float BackRoom, int Pursuers = 0, float PursuitGap = CombatPicture.Radius);
 
     /// <summary>
-    /// Why <paramref name="v"/> has no weapon it can fight with now (null: it has one): a station with a weapon that works (an operator who acts,
-    /// its electricity), is not holding its fire and is fed (<see cref="Fed"/>). The reason is the furthest any station got.
+    /// Why <paramref name="v"/> has no weapon it can fight with now (null: it has one): a station with an armed weapon
+    /// (<see cref="WeaponSwitch.Armed"/>) that works (an operator who acts, its electricity) and is fed (<see cref="Fed"/>). The reason is the
+    /// furthest any station got.
     /// </summary>
-    public static string? Unarmed(Vehicle v)
+    public static string? Unarmed(World world, Vehicle v)
     {
         string? why = "no weapon";
         int stage = 0;
@@ -66,10 +67,10 @@ internal static class MechSight
 
             int reached;
             string reason;
-            if (VehicleWeapons.Seat(v, i) < 0) (reached, reason) = (1, "no operator");
-            else if (!VehicleWeapons.Works(v, i)) (reached, reason) = (2, "no power");
-            else if (v.Stations[i].Mode == FireMode.Hold) (reached, reason) = (3, "holding fire");
-            else if (!Fed(v, i)) (reached, reason) = (4, "no ammunition");
+            if (!v.Stations[i].Armed) (reached, reason) = (1, "disarmed");
+            else if (VehicleWeapons.Seat(v, i) < 0) (reached, reason) = (2, "no operator");
+            else if (!VehicleWeapons.Works(v, i)) (reached, reason) = (3, "no power");
+            else if (!Fed(world, v, i)) (reached, reason) = (4, "no ammunition");
             else return null;
 
             if (reached > stage) (stage, why) = (reached, reason);
@@ -79,34 +80,41 @@ internal static class MechSight
     }
 
     /// <summary>
-    /// Whether a weapon of station <paramref name="index"/> has ammunition or needs none: in the ammo store (so the first look after a load is
-    /// right), or ready at its last tick worked (what it has loaded).
+    /// Whether an armed weapon of station <paramref name="index"/> has ammunition or needs none (<see cref="VehicleWeapons.Fed"/>).
     /// </summary>
-    public static bool Fed(Vehicle v, int index)
+    static bool Fed(World world, Vehicle v, int index)
     {
-        var state = v.Stations[index];
-        if (state.Worked && state.Ready) return true;
-
-        foreach (var weapon in v.Definition.Stations[index].Weapons)
-            if (weapon.Weapon.Ammo.Count == 0 || VehicleAmmo.Count(v.AmmoStore, weapon.Weapon.Ammo) > 0) return true;
+        for (int k = 0; k < v.Stations[index].Weapons.Length; k++)
+            if (v.Stations[index].Weapons[k].Armed && VehicleWeapons.Fed(world, v, index, k)) return true;
 
         return false;
     }
 
     /// <summary>
-    /// The arcs of <paramref name="v"/>'s direct-fire stations it can fight with now (worked, not holding, fed, a reach known), into
+    /// Whether an armed weapon of station <paramref name="index"/> shoots straight (launches no shells).
+    /// </summary>
+    static bool Direct(Vehicle v, int index)
+    {
+        var weapons = v.Definition.Stations[index].Weapons;
+        for (int k = 0; k < weapons.Count; k++)
+            if (v.Stations[index].Weapons[k].Armed && weapons[k].Weapon.Shells.Count == 0) return true;
+
+        return false;
+    }
+
+    /// <summary>
+    /// The arcs of <paramref name="v"/>'s direct-fire stations it can fight with now (armed, worked, fed, a reach known), into
     /// <paramref name="into"/>; how many. A carriage's arc is its turn either side of the way the station faces, a game's turret's all round,
     /// a fixed mount's its weapon's tolerance.
     /// </summary>
-    public static int Arcs(Vehicle v, Span<FireArc> into)
+    public static int Arcs(World world, Vehicle v, Span<FireArc> into)
     {
         int n = 0;
         for (int i = 0; i < v.Stations.Length && n < into.Length; i++)
         {
             var station = v.Definition.Stations[i];
             var state = v.Stations[i];
-            if (station.Weapons.Count == 0 || !station.Weapons.Any(w => w.Weapon.Shells.Count == 0)) continue;
-            if (!VehicleWeapons.Works(v, i) || state.Mode == FireMode.Hold || state.Range <= 0 || !Fed(v, i)) continue;
+            if (!Direct(v, i) || !VehicleWeapons.Works(v, i) || state.Range <= 0 || !Fed(world, v, i)) continue;
 
             float yaw = station.Definition.Yaw;
             into[n++] = station.Carriage is { } carriage ? new FireArc(yaw - carriage.Left, yaw + carriage.Right, state.Range)
@@ -237,13 +245,13 @@ internal static class MechSight
     {
         var v = c.Vehicle;
         Span<FireArc> arcs = stackalloc FireArc[MostArcs];
-        int count = Arcs(v, arcs);
+        int count = Arcs(c.World, v, arcs);
         var mine = arcs[..count];
         var hostiles = c.Picture.Hostiles.AsSpan(0, c.Picture.Count);
         float nose = MathF.Atan2(c.Forward.X, c.Forward.Y);
         var (ringed, open) = Ring(hostiles, c.At, RingReach);
         var (gap, closing) = Chase(hostiles, c.At, c.Forward * v.Speed);
-        string? why = Unarmed(v);
+        string? why = Unarmed(c.World, v);
         var (pursuers, pursuit) = Pursuit(hostiles, c.At);
         return new Seen(why is null, why, InArcs(mine, hostiles, c.At, nose), Behind(mine, hostiles, c.At, nose, BehindReach), ringed, open, gap,
             closing, WalkerGround.Behind(c, GroundTactics.ProbeLength), pursuers, pursuit);

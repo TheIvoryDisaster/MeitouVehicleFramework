@@ -3,8 +3,8 @@ using VehicleFramework.Vehicles;
 namespace VehicleFramework.Tests.Simulation;
 
 /// <summary>
-/// Whether a vehicle is armed as a walker's combat AI reads it (<see cref="MechSight.Unarmed"/>): a station that works, holds no fire and is
-/// fed; each thing that takes that away, with its reason, and the store read before any tick worked the station (a save just loaded).
+/// Whether a vehicle is armed as a walker's combat AI reads it (<see cref="MechSight.Unarmed"/>): a station with an armed weapon that
+/// works and is fed; each thing that takes that away, with its reason, and the store read before any tick worked the station (a save just loaded).
 /// </summary>
 public partial class WeaponTests
 {
@@ -14,37 +14,37 @@ public partial class WeaponTests
         using var range = new Scene([PassengerGun]);
         range.Load(20);
         range.Sim.RunSeconds(1);
-        Assert.Null(MechSight.Unarmed(range.V));
+        Assert.Null(range.Unarmed);
 
         // As a save loads: the station's tick state is not saved.
         (range.Station("gun").Worked, range.Station("gun").Ready) = (false, false);
-        Assert.Null(MechSight.Unarmed(range.V));
+        Assert.Null(range.Unarmed);
     }
 
     [Fact]
-    public void AnEmptyStoreHoldingFireNoPowerOrNoOperatorLeavesItUnarmed()
+    public void AnEmptyStoreADisarmedWeaponNoPowerOrNoOperatorLeavesItUnarmed()
     {
         using (var dry = new Scene([PassengerGun]))
         {
             dry.Arm(dry.Gunner, 20);
             dry.Stock(20);
             dry.Sim.RunSeconds(1);
-            Assert.Equal("no ammunition", MechSight.Unarmed(dry.V));
+            Assert.Equal("no ammunition", dry.Unarmed);
         }
 
         using (var held = new Scene([PassengerGun]))
         {
-            held.Sim.Send(tick => new SetFireMode(held.Car, "gun", FireMode.Hold) { Tick = tick });
+            held.Switch("gun", 0, WeaponSwitch.Armed, on: false);
             held.Load(20);
             held.Sim.RunSeconds(1);
-            Assert.Equal("holding fire", MechSight.Unarmed(held.V));
+            Assert.Equal("disarmed", held.Unarmed);
         }
 
         using (var unpowered = new Scene([Mount("gun", Pintled(Gun, draw: 1), WeaponOperator.Seat(Passenger))]))
         {
             unpowered.Load(20);
             unpowered.Sim.RunSeconds(1);
-            Assert.Equal("no power", MechSight.Unarmed(unpowered.V));
+            Assert.Equal("no power", unpowered.Unarmed);
         }
 
         using var down = new Scene([PassengerGun]);
@@ -52,7 +52,7 @@ public partial class WeaponTests
         down.Sim.RunSeconds(1);
         down.Sim.InTick(_ => Cold(down.Sim, down.Gunner).Medical!.KnockOut(600));
         down.Sim.RunSeconds(1);
-        Assert.Equal("no operator", MechSight.Unarmed(down.V));
+        Assert.Equal("no operator", down.Unarmed);
     }
 
     [Fact]
@@ -63,7 +63,7 @@ public partial class WeaponTests
         range.Sim.RunSeconds(1);
 
         Span<FireArc> arcs = stackalloc FireArc[4];
-        int n = MechSight.Arcs(range.V, arcs);
+        int n = MechSight.Arcs(range.Sim.World, range.V, arcs);
 
         Assert.Equal(1, n);
         Assert.Equal(-Pintle.Left, arcs[0].From, 3);
