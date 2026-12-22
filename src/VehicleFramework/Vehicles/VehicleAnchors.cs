@@ -44,7 +44,8 @@ internal sealed class AnchorState
 /// on its chain (<see cref="Tether"/>, level, <see cref="AnchorGear.Leash"/> round it from the hawse, a static radius), the chain's pull taken
 /// along its line down to the bed (<see cref="Tether.Slope"/>, steep: pulled in, that end of the hull goes down and the other rises); its sag
 /// takes up a crawl's way softly (<see cref="CalmSpeed"/>), past that it comes bar taut and hardly gives (<see cref="TautScale"/>), so a hull let
-/// go fast is snatched as hard as the forces make it, its whole tension no more than the anchor holds (<see cref="Bound"/>); pulled past that,
+/// go fast is snatched as hard as the forces make it (decided by the user: an accident with its real consequences, not a safe stop), its
+/// whole tension no more than the anchor holds (<see cref="Bound"/>); pulled past that,
 /// the anchor drags over the bed (<see cref="Tether.Yield"/>) and holds where it comes to rest. Weighed, its line is hauled in at
 /// <see cref="AnchorGear.HaulSpeed"/> while it still holds the hull, its reach shrinking with the line, so the hull is drawn over its anchor
 /// (<see cref="AnchorPhase.Heaving"/>), and once the line is nearly up and down it breaks out and comes up hanging under the hawse on the line
@@ -53,10 +54,11 @@ internal sealed class AnchorState
 /// left hanging in the air by a drifting hull for good). Not over a bed deeper than the chain reaches; never weighed while a ramp is down or moving. It may be let go at any speed (decided by
 /// the user: dropped under way it stops the ship hard, its deck rears, and that may throw people): until one is down on the bed the hull is an
 /// ordinary one under way in every respect (its order, its course and speed, new orders, the player's hand, the combat AI), and being at
-/// anchor starts the moment the first takes hold: its order ends silently and its screws idle while the chain arrests it (<see cref="Bite"/>). The jolt and the pitch reach the crash
-/// and deck rules as any other's; the hull itself takes no crash damage from a line, only from touching something. While any anchor is on the bed (down, or hauled in until it breaks out) the
-/// hull takes no move order (all of a group refused with it), its driver holds and the combat AI leaves it; while any is down it takes less of the waves (<see cref="HullSea"/>). A hull
-/// with anchors lowers a ramp only anchored (every anchor down) or touching the bottom, besides the sea's own rule
+/// anchor starts the moment the first takes hold and ends as the last breaks out (decided by the user): its order ends silently and its screws idle
+/// while the chain arrests it (<see cref="Bite"/>). The jolt and the pitch reach the crash and deck rules as any other's; the hull itself takes no
+/// crash damage from a line, only from touching something. While any anchor is on the bed (down, or hauled in until it breaks out) the hull takes no
+/// move order (all of a group refused with it), its driver holds and the combat AI leaves it; while any is down it takes less of the waves
+/// (<see cref="HullSea"/>). A hull with anchors lowers a ramp only anchored (every anchor down) or touching the bottom, besides the sea's own rule
 /// (<see cref="RampRefusal"/>). A hull without anchors is untouched. Serial phases.
 /// </summary>
 internal static class VehicleAnchors
@@ -83,7 +85,7 @@ internal static class VehicleAnchors
     /// <summary>
     /// What its anchors hold a hull with before they drag, all together (<see cref="Bound"/>): this times its mass's cube root, by its weight
     /// (an anchor is sized by its hull's displacement to the two thirds, as the classification rules' equipment number has it), at most
-    /// <see cref="MostHold"/> g.
+    /// <see cref="MostHold"/> g. Set for a game, as the line's stiffness is: a real grapnel drags long before it stops a boat this hard.
     /// </summary>
     const float HoldScale = 60, MostHold = 20;
     /// <summary>

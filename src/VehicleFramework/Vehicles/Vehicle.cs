@@ -887,7 +887,8 @@ internal sealed class VehicleRoute
     public Helm? Helm;
     /// <summary>
     /// The heading a hull's slide keeps (radians, its <see cref="Vehicle.Yaw"/> as the slide started; null: not sliding) and whether its
-    /// driver is bringing it back (<see cref="VehicleDriver"/>: past a few degrees off it, until it is near it again).
+    /// driver is bringing it back (<see cref="VehicleDriver"/>: past a few degrees off it, until it is near it again). An angle, not a rate
+    /// (decided with the user: the way to the point comes first, not fighting the sea).
     /// </summary>
     public float? Heading;
     public bool Correcting;

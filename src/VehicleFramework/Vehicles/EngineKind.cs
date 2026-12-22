@@ -58,7 +58,8 @@ public enum EngineKind
     /// </summary>
     Flat4,
     /// <summary>
-    /// A truck's or a tank's V6 diesel: the V6's uneven beat with a diesel's knock, low-revving and slow to rev.
+    /// A truck's or a tank's V6 diesel: the V6's uneven beat with a diesel's knock, low-revving and slow to rev. As the V diesels after it, made
+    /// for about 600 to 2800 rpm (untuned).
     /// </summary>
     DieselV6,
     /// <summary>

@@ -159,7 +159,8 @@ internal sealed class HullShape
 
     /// <summary>
     /// What of it is in the water weighing <paramref name="mass"/> kilograms, level at rest on calm water (where it displaces that mass, found by
-    /// halving): what the live step finds of such a hull, for a plan without one.
+    /// halving): what the live step finds of such a hull, for a plan without one. A plan asks here, with <see cref="Added"/> and
+    /// <see cref="WetShare"/>, and never works it out in a way of its own, or a hull is planned to come round otherwise than it does.
     /// </summary>
     public Submerged Afloat(float mass)
     {

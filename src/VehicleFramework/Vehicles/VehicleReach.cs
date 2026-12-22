@@ -8,8 +8,9 @@ namespace VehicleFramework.Vehicles;
 
 /// <summary>
 /// How far a vehicle's inventories (its storage's grids, its ammo store, its components) are used from. A store is opened from anywhere
-/// (<see cref="Open"/>); an item passes between a character and the vehicle only within <see cref="Items"/> of its body or from its own seats
-/// (<see cref="Reaches(World, VehicleSystem, int, string)"/>: the engine's sections ask it, its main grids through <see cref="StoreReachPatch"/>).
+/// (<see cref="Open"/>; decided by the user); an item passes between a character and the vehicle only within <see cref="Items"/> of its body or from
+/// its own seats (<see cref="Reaches(World, VehicleSystem, int, string)"/>: the engine's sections ask it, its main grids through
+/// <see cref="StoreReachPatch"/>).
 /// </summary>
 static class VehicleReach
 {

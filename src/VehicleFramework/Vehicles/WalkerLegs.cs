@@ -17,7 +17,8 @@ namespace VehicleFramework.Vehicles;
 /// body), both count as touched for their crashes (<see cref="VehicleCrashes"/>), and a stepping foot the other does not give way to
 /// comes down where it is (<see cref="LegState.Blocked"/>); one a foot stands on is crushed by the weight on it. The boxes are also in the ragdoll scene (<see cref="MovingObstacles"/>),
 /// each an obstacle of its own. A leg's speed is taken from where its foot was a tick before: not saved, a walker just loaded meets
-/// nothing for a tick.
+/// nothing for a tick. A standing walker's legs are no bodies of the vehicles' scene: kinematic ones push whatever they meet as if the
+/// walker weighed no end, and nothing pushes back.
 /// </summary>
 internal sealed class WalkerLegs(PopulationData? data, RngPurpose rolls)
 {

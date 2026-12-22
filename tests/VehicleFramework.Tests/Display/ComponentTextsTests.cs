@@ -52,6 +52,22 @@ public class ComponentTextsTests
     }
 
     /// <summary>
+    /// A part with a weapon built into it tells what that draws, as the weapon's own item would.
+    /// </summary>
+    [Fact]
+    public void ABuiltInWeaponsElectricityIsToldAsATurretsIs()
+    {
+        var gun = new WeaponDefinition(new TurretWeapon()) { Draw = 2 };
+        var pod = new ComponentDefinition("p")
+        {
+            Kind = "pod", Weapons = [new WeaponStationDefinition("s", default, 0) { Operator = WeaponOperator.Driver, Places = [new WeaponPlace(default) { Weapon = gun }] }],
+        };
+        Assert.Contains(("Electricity", "2"), ComponentTexts.Figures(pod));
+        Assert.Contains(("Electricity", "2"), ComponentTexts.Figures(new ComponentDefinition("t") { Kind = "turret", Weapon = gun }));
+        Assert.DoesNotContain(ComponentTexts.Figures(new ComponentDefinition("m") { Kind = "bay" }), f => f.Label == "Electricity");
+    }
+
+    /// <summary>
     /// A speed is told in the player's unit, as the vehicle's window tells it, never in one of the text's own.
     /// </summary>
     [Fact]

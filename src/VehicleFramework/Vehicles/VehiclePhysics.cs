@@ -321,6 +321,8 @@ internal struct TopRay : IRayHitHandler
 /// <summary>
 /// The physics scene of the vehicles: a deterministic Bepu simulation of its own, stepped in game time (the ragdolls'
 /// scene steps in real time, so the two cannot share one), the vehicle bodies, and static ground and building tiles round them.
+/// Which tiles stand anywhere in it changes a wheel's sweep by some hundred-thousandths (the broadphase's order): the same in every
+/// run of one world, but two worlds compared bit for bit must have built the same tiles.
 /// </summary>
 internal sealed class VehiclePhysics : IDisposable
 {

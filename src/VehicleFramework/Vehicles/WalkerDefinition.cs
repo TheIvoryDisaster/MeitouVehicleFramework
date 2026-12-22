@@ -429,7 +429,8 @@ public sealed record LegDefinition(Vector3 Hip)
     /// </summary>
     public float SoleAhead { get; init; } = 1;
     /// <summary>
-    /// Which legs step together (0, 1, ...): a biped's legs are 0 and 1.
+    /// Which legs step together (0, 1, ...): a biped's legs are 0 and 1, four legs trot in two diagonal pairs and crawl in four groups. Leave room
+    /// between the feet of legs in line in different groups: they shorten each other's steps.
     /// </summary>
     public int Group { get; init; }
     /// <summary>

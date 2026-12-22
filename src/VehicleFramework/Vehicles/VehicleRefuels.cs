@@ -12,15 +12,16 @@ namespace VehicleFramework.Vehicles;
 /// many as the giving tanks hold) in that unit's time, then the next, until the worker carries what its target lacks or has no room.
 /// <para>Takes-only tanks are filled from any fuel: in this order the fuel items the worker carries (a part-used one first), the vehicle's own
 /// storage, another standing vehicle's storage (fetched: the units it lacks) and last the nearest standing vehicle's giving tanks (a transport
-/// tank before regular ones as near; the target's own too, so a vehicle's store feeds its other tanks). Tanks with both switches on are filled
+/// tank before regular ones as near; the target's own too, so a vehicle's store feeds its other tanks), never from buildings or other
+/// containers (decided by the user). Tanks with both switches on are filled
 /// only with spare fuel (<see cref="Work.Spare"/>): once no vehicle in range has takes-only room this worker could fill, from fuel items or a
 /// gives-only tank, never from another both-on tank, so fuel never goes round.</para>
 /// <para>A pool has one worker at a time (pouring into it, or fetching or drawing for it, or drawing from it), one per named built-in tank
 /// where its chassis has several (<see cref="VehicleDefinition.BuiltInTanks"/>, <see cref="FuelTanks.Places"/>), unless it is shared
-/// (<see cref="VehicleDefinition.FuelShared"/>, <see cref="VehicleDefinition.FuelCargoShared"/>): then any number at once, each tick's litres
-/// moved worker by worker in a fixed order, so a pool never goes under empty or over its limit. A character with the framework's Refuelling job
-/// (<see cref="Type"/>, <see cref="RefuelJobOrder"/>) does the same by itself for the nearest standing vehicle in the job's range with room it
-/// may work at and has fuel for. Not saved (the job itself is, in the character's list, by the engine). Serial phases.</para>
+/// (<see cref="VehicleDefinition.FuelShared"/>, <see cref="VehicleDefinition.FuelCargoShared"/>; only there, on purpose): then any number at
+/// once, each tick's litres moved worker by worker in a fixed order, so a pool never goes under empty or over its limit. A character with the
+/// framework's Refuelling job (<see cref="Type"/>, <see cref="RefuelJobOrder"/>) does the same by itself for the nearest standing vehicle in the
+/// job's range with room it may work at and has fuel for. Not saved (the job itself is, in the character's list, by the engine). Serial phases.</para>
 /// </summary>
 internal sealed class VehicleRefuels(VehicleSystem vehicles) : Ai.IJobSource
 {

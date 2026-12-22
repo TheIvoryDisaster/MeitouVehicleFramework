@@ -2,7 +2,8 @@ namespace VehicleFramework.Audio;
 
 /// <summary>
 /// What a rotor's beat is made of: the defaults are a light machine's soft beat; a heavy two-blader's
-/// whop is a lower thump that kicks (<see cref="Punch"/>), a brighter, louder slap and some <see cref="Drive"/>.
+/// whop is a lower thump that kicks (<see cref="Punch"/>), a brighter, louder slap and some <see cref="Drive"/>. The
+/// defaults are settled by ear: every try at a heavier, punchier one was rejected.
 /// </summary>
 public sealed record RotorTone
 {

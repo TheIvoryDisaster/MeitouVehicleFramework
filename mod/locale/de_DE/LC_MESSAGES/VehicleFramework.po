@@ -381,9 +381,6 @@ msgstr "Einschränkungen"
 msgid "- Vehicles are not part of the world yet: get them from the console (vehicle-spawn) or the debug menu (F10)."
 msgstr "- Fahrzeuge sind noch kein Teil der Welt: Hol sie dir über die Konsole (vehicle-spawn) oder das Debug-Menü (F10)."
 
-msgid "- There is no fuel: every vehicle runs forever."
-msgstr "- Es gibt keinen Treibstoff: Jedes Fahrzeug läuft ewig."
-
 msgid "- NPCs can't use vehicles and have no good weapons against them."
 msgstr "- NPCs können keine Fahrzeuge benutzen und haben keine guten Waffen gegen sie."
 
@@ -393,14 +390,32 @@ msgstr "Grundlagen"
 msgid "- Every way to interact with a vehicle is in its right-click menu."
 msgstr "- Alles, was du mit einem Fahrzeug tun kannst, steht in seinem Rechtsklick-Menü."
 
+msgid "- Vehicle info in that menu opens a window that controls the whole vehicle."
+msgstr "- „Fahrzeuginfo“ in diesem Menü öffnet ein Fenster, das das ganze Fahrzeug steuert."
+
 msgid "- Two ways to drive: hold the right button to steer directly, or click once to let the driver find the way."
 msgstr "- Zwei Arten zu fahren: Rechte Maustaste halten, um direkt zu lenken, oder einmal klicken, damit der Fahrer den Weg findet."
 
-msgid "- A seat can be given to a character as a job."
-msgstr "- Ein Sitz kann einem Charakter als Job zugewiesen werden."
+msgid "- Seats, refuelling and repairs (Engineer) can be given to characters as jobs."
+msgstr "- Sitze, Tanken und Reparaturen (Ingenieur) kannst du Charakteren als Job geben."
 
-msgid "- The Engineer job repairs stopped vehicles on its own."
-msgstr "- Der Ingenieur-Job repariert stehende Fahrzeuge von selbst."
+msgid "Systems"
+msgstr "Systeme"
+
+msgid "- Engines, tires, armor and weapons are items, changed in the vehicle's window."
+msgstr "- Motoren, Reifen, Panzerung und Waffen sind Gegenstände; Tausch im Fahrzeugfenster."
+
+msgid "- Engines burn fuel: refuel a vehicle with the game's Fuel items."
+msgstr "- Motoren verbrauchen Treibstoff: Betanke Fahrzeuge mit dem Treibstoff des Spiels."
+
+msgid "- A running engine makes electricity for lamps, weapons and buildings on a deck."
+msgstr "- Ein laufender Motor liefert Strom für Lampen, Waffen und Gebäude auf dem Deck."
+
+msgid "- Weapons use the vehicle's ammo store, and a crew without orders defends itself."
+msgstr "- Waffen nutzen das Munitionslager; eine Besatzung ohne Befehle verteidigt sich selbst."
+
+msgid "- The Meitou interface shows a toolbar and a HUD for the vehicles you drive."
+msgstr "- Die Meitou-Oberfläche zeigt eine Leiste und ein HUD für die Fahrzeuge, die du fährst."
 
 msgid "Acknowledged"
 msgstr "Verstanden"

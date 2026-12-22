@@ -254,7 +254,9 @@ internal static class VehicleRiders
     /// <summary>
     /// Throws the rider in <paramref name="seat"/> (its slot <paramref name="slot"/>) out of <paramref name="v"/>: out
     /// of its seat, put at <paramref name="at"/> and down for at least <paramref name="seconds"/> (one down already stays so), its ragdoll flung
-    /// on at <paramref name="fling"/> once it starts; <paramref name="why"/> it was thrown. Into deep water as onto land.
+    /// on at <paramref name="fling"/> once it starts; <paramref name="why"/> it was thrown. Into deep water as onto land, a swimmer too (decided
+    /// by the user: one put beside the hull, still and awake, was tried and taken out). There it may plunge to the bed before it comes up: the
+    /// engine hardly buoys a swimmer's ragdoll, which is not worked around.
     /// </summary>
     public static void Throw(World world, Vehicle v, int seat, int slot, CharacterCold cold, Vector3 at, Vector3 fling, float seconds, LeaveReason why)
     {
@@ -274,7 +276,8 @@ internal static class VehicleRiders
     /// <summary>
     /// How deep under the water the point of a seat (<see cref="SeatedCover"/>) or of a deck where one stands (<see cref="StandingCover"/>) must
     /// lie for its rider to count as covered by it (units: about the chest of one sitting, the waist of one standing; wet feet or a lap are not),
-    /// and how long it must stay so (seconds: a crest breaking over a low boat's bench for a moment is not).
+    /// and how long it must stay so (seconds: a crest breaking over a low boat's bench for a moment is not). Set so that the roughest sea
+    /// leaves a low open boat's crew aboard (<c>SwampTests</c>): don't lower them without that test.
     /// </summary>
     public const float SeatedCover = 6, StandingCover = 10, CoverSeconds = 0.5f;
 

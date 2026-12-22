@@ -327,8 +327,8 @@ public sealed record StopVehicle(VehicleId Vehicle) : SimCommand;
 /// <summary>
 /// Direct 3D steering for an air vehicle (a mod's keyboard or stick flight): horizontal X and Z (world, -1..1 of its top speed) and vertical
 /// Y (-1..1 of its climb or descent rate). While orders arrive (send every frame: the hold is <see cref="VehicleRoute.SteerGap"/> of game
-/// time) the player flies with no terrain-clearance protection; when orders stop or a zero vector arrives, the stock pilot resumes its
-/// mode's behaviour (<see cref="FlightMode.Hover"/> hovers at cruise height, <see cref="FlightMode.Land"/> looks for a landing spot).
+/// time) the player flies with no terrain-clearance protection (decided by the user); when orders stop or a zero vector arrives, the stock pilot
+/// resumes its mode's behaviour (<see cref="FlightMode.Hover"/> hovers at cruise height, <see cref="FlightMode.Land"/> looks for a landing spot).
 /// A parked aircraft takes off only on an upward steer (<c>Steer.Y &gt; 0</c>). Ignored unless crewed, operable, fuelled, and not in
 /// <see cref="FlightPhase.Emergency"/>, <see cref="FlightPhase.Falling"/> or <see cref="FlightPhase.Adrift"/>.
 /// </summary>

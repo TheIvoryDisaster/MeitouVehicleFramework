@@ -8,11 +8,11 @@ using VehicleFramework.Vehicles;
 namespace VehicleFramework.Display;
 
 /// <summary>
-/// The framework's notice to the player, now the tech preview's welcome: a window with what is missing yet, how the vehicles are used and
-/// where to leave feedback, closed by its one button. The notices are numbered and only the last one (<see cref="Latest"/>) is ever shown,
-/// to a game whose save has not read it (<see cref="Vehicles.ReadVehicleNotice"/>): a new game or a save from before the mod once, and again
-/// after an update that brings a notice of a higher number. Drawn with the game's own skins: painted headings over paper panels, as its stats
-/// window.
+/// The framework's notice to the player, now the tech preview's welcome: a window with what is missing yet, how the vehicles are used, what
+/// systems they have and where to leave feedback, closed by its one button. The notices are numbered and only the last one
+/// (<see cref="Latest"/>) is ever shown, to a game whose save has not read it (<see cref="Vehicles.ReadVehicleNotice"/>): a new game or a save
+/// from before the mod once, and again after an update that brings a notice of a higher number. Drawn with the game's own skins: painted
+/// headings over paper panels, as its stats window.
 /// </summary>
 static class VehicleIntro
 {
@@ -20,7 +20,7 @@ static class VehicleIntro
     /// The number of the notice this window shows: raise it when its text is replaced by a new notice that those who read the old one
     /// should see.
     /// </summary>
-    internal const int Latest = 1;
+    internal const int Latest = 2;
 
     /// <summary>
     /// The ticks before a game that has not taken the read notice's number is told again (a load in between).
@@ -39,7 +39,7 @@ static class VehicleIntro
     /// <summary>
     /// The window's width in layout pixels (at a 1080 line screen); its height follows from what is in it.
     /// </summary>
-    const float Width = 660;
+    const float Width = 700;
 
     /// <summary>
     /// The layout's measures in layout pixels: the side margin, the top, a text line, a heading, the gap between blocks, a panel's
@@ -84,15 +84,22 @@ static class VehicleIntro
         new(Texts.Tr("Limitations"),
         [
             (Texts.Tr("- Vehicles are not part of the world yet: get them from the console (vehicle-spawn) or the debug menu (F10)."), 2),
-            (Texts.Tr("- There is no fuel: every vehicle runs forever."), 1),
             (Texts.Tr("- NPCs can't use vehicles and have no good weapons against them."), 1),
         ]),
         new(Texts.Tr("Basics"),
         [
             (Texts.Tr("- Every way to interact with a vehicle is in its right-click menu."), 1),
+            (Texts.Tr("- Vehicle info in that menu opens a window that controls the whole vehicle."), 1),
             (Texts.Tr("- Two ways to drive: hold the right button to steer directly, or click once to let the driver find the way."), 2),
-            (Texts.Tr("- A seat can be given to a character as a job."), 1),
-            (Texts.Tr("- The Engineer job repairs stopped vehicles on its own."), 1),
+            (Texts.Tr("- Seats, refuelling and repairs (Engineer) can be given to characters as jobs."), 1),
+        ]),
+        new(Texts.Tr("Systems"),
+        [
+            (Texts.Tr("- Engines, tires, armor and weapons are items, changed in the vehicle's window."), 1),
+            (Texts.Tr("- Engines burn fuel: refuel a vehicle with the game's Fuel items."), 1),
+            (Texts.Tr("- A running engine makes electricity for lamps, weapons and buildings on a deck."), 1),
+            (Texts.Tr("- Weapons use the vehicle's ammo store, and a crew without orders defends itself."), 1),
+            (Texts.Tr("- The Meitou interface shows a toolbar and a HUD for the vehicles you drive."), 1),
         ]),
     ];
 

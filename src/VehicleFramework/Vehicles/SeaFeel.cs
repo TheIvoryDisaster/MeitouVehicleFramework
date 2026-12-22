@@ -6,7 +6,8 @@ namespace VehicleFramework.Vehicles;
 /// rides it (felt: <see cref="Watch"/> eases off each time it is thrown clear of the water, and comes back up once the ride is
 /// steady). Only the water under and round a hull is known (and only where it is drawn), so this is no route planning: a route is not chosen
 /// by the sea, only driven at its speed. No waves to read is flat water and no easing off; <see cref="WaterHull.SeaKeeping"/> 0 switches it
-/// off. Direct control is the player's and never eased (<see cref="VehicleDriver"/>).
+/// off. Direct control is the player's and never eased (<see cref="VehicleDriver"/>). Accepted by the user for now, not happily: on a big wave
+/// scale it holds a fast skiff to about half its speed.
 /// </summary>
 internal static class SeaFeel
 {

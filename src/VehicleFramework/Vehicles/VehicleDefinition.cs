@@ -398,6 +398,8 @@ public sealed record SkidSteering
     /// <summary>
     /// The share of a wheel's grip that resists its being dragged sideways by the body's turn (a long sole scrubs; the body's own slide
     /// sideways is held with all of the grip). Higher turns harder and needs more of the drive; at 1 a long vehicle hardly turns.
+    /// At the default it turns well while its wheels reach no further fore and aft than about three times the distance between its sides, at 0.6
+    /// not twice.
     /// </summary>
     public float Scrub { get; init; } = 0.3f;
 }
@@ -406,7 +408,8 @@ public sealed record SkidSteering
 /// A ground vehicle on wheels in one line (a motorcycle, a bicycle), which nothing but its rider keeps upright: the rider leans it into
 /// its turns and brings it back from what pushes it over, as far as <see cref="Hold"/> goes; past that it tips, and past
 /// <see cref="FallTilt"/> it is down: its riders are thrown and it lies on its side until somebody takes a seat, which stands it up
-/// again. Left standing by a rider who got out, it stays upright (its stand).
+/// again. Left standing by a rider who got out, it stays upright (its stand). It is meant to fall more than a car does, that is its price
+/// (decided by the user), but nine in ten should drive 10 km of rough ground.
 /// </summary>
 public sealed record BalanceDefinition
 {
@@ -665,8 +668,8 @@ public sealed record AnchorGear
     /// </summary>
     public float Size { get; init; } = 10;
     /// <summary>
-    /// One link of the chain's mesh (null: none drawn): its origin in its middle, its length along its z; and how far apart the links' origins
-    /// lie along the chain (units at scale 1: drawn at <see cref="Scale"/> times it).
+    /// One link of the chain's mesh (null: none drawn): its origin in its middle, its length along its z (every other link is drawn turned a
+    /// quarter about it); and how far apart the links' origins lie along the chain (units at scale 1: drawn at <see cref="Scale"/> times it).
     /// </summary>
     public string? Link { get; init; }
     public float LinkPitch { get; init; } = 3;
@@ -676,7 +679,7 @@ public sealed record AnchorGear
     public float ChainLength { get; init; } = 300;
     /// <summary>
     /// How far its hawse goes freely across the water from over the anchor before the chain holds it (units; null: the hull's beam, its body
-    /// box's width). It does not depend on the depth: a ship keeps its chain at the length that holds it so near.
+    /// box's width). It does not depend on the depth (decided by the user): a ship keeps its chain at the length that holds it so near.
     /// </summary>
     public float? Leash { get; init; }
     /// <summary>
@@ -879,7 +882,7 @@ public sealed record SeatDefinition(Vector3 Position)
     /// <summary>
     /// Whether its rider loads the weapons it works from here by hand (a gunner's seat at the gun): whatever they are, they take their
     /// ammunition from its own inventory first and only then from the vehicle's ammo store. Off (the default), as for a pilot who fires them
-    /// from afar, they have the ammo store alone.
+    /// from afar, they have the ammo store alone. It is the seat's to say, never the weapon's or its station's (decided by the user).
     /// </summary>
     public bool LoadsWeapons { get; init; }
     /// <summary>
@@ -892,7 +895,8 @@ public sealed record SeatDefinition(Vector3 Position)
     public Vector3? Exit { get; init; }
     /// <summary>
     /// Whether its rider walks along on the ground at the seat's point instead of sitting: one who pushes a hand
-    /// cart by its bar. It plays the game's gait for the vehicle's speed (no <see cref="Clip"/>), stands upright and is not the vehicle's load.
+    /// cart by its bar. It plays the game's gait for the vehicle's speed (no <see cref="Clip"/>: a mod's clip replaces
+    /// the whole body's, so its arms can't be posed over the gait), stands upright and is not the vehicle's load.
     /// </summary>
     public bool Walks { get; init; }
 }
@@ -1411,7 +1415,8 @@ public sealed record SlotDefinition(string Id)
     /// <summary>
     /// Where the middle of the slot's box stands in the vehicle window, measured as <see cref="Point"/> is, so it may lie beside
     /// the picture (under 0 or over 1); null: on the install point. A box that does not cover its install point gets a leader
-    /// line from it. The window moves a box only to keep the boxes apart and inside it.
+    /// line from it. The window moves a box only to keep the boxes apart and inside it: a box is 48 layout pixels high and at least 140 wide
+    /// (wider for a long slot name), and they stay 6 apart.
     /// </summary>
     public Vector2? Box { get; init; }
     /// <summary>
@@ -1736,7 +1741,8 @@ public enum RampSide : byte
 /// fully raised, and a ramp lowers only while the vehicle stands. Its geometry is a back ramp's turned about its hinge by <see cref="Yaw"/>.
 /// </summary>
 /// <param name="Hinge">The middle of the hinge line in the vehicle's space (on the deck's edge at its side).</param>
-/// <param name="Width">The plate's width along its hinge (units).</param>
+/// <param name="Width">The plate's width along its hinge (units): give it the widest vehicle that is to take it and about half a metre each side
+/// (one without <see cref="DeckWays.SideGap"/> each side doesn't fit).</param>
 /// <param name="Length">The plate's length from the hinge to its free edge (units): before it is made longer to reach the ground, or a sliding
 /// plate's whole length.</param>
 public sealed record RampDefinition(Vector3 Hinge, float Width, float Length)
@@ -2205,8 +2211,8 @@ public sealed record VehicleLight(Vector3 Position, Vector3 Direction)
 /// <summary>
 /// A navigation light of a vehicle (a ship's red and green sidelights, its white masthead or stern light, an aircraft's wing lights): a
 /// coloured glow shining at night while anybody is aboard (a seat or the deck), seen only within its arc (<see cref="Facing"/>,
-/// <see cref="Arc"/>; all round without one). It lights nothing round it (decided by the user: a real light coloured the deck). It is display only:
-/// it draws no electricity, ignores the lights row, and neither the save nor the state hash knows it. <see cref="PortSide"/>,
+/// <see cref="Arc"/>; all round without one). It lights nothing round it (decided by the user: a real light coloured the deck). It is display only
+/// (decided by the user): it draws no electricity, ignores the lights row, and neither the save nor the state hash knows it. <see cref="PortSide"/>,
 /// <see cref="StarboardSide"/>, <see cref="Masthead"/> and <see cref="Stern"/> make the convention's lights of a power-driven vessel.
 /// </summary>
 /// <param name="Position">Where it shines from, in the vehicle's space: just outside its lens, so the lantern's own mesh hides no glow.</param>
@@ -2323,7 +2329,7 @@ public sealed record VehicleDefinition(string Id)
     /// </summary>
     public string Name { get; init; } = "";
     /// <summary>
-    /// Ground or water.
+    /// What it moves on: ground, water or air.
     /// </summary>
     public VehicleMedium Medium { get; init; } = VehicleMedium.Ground;
     /// <summary>
@@ -2343,7 +2349,8 @@ public sealed record VehicleDefinition(string Id)
     public float Mass { get; init; } = 800;
     /// <summary>
     /// The load in kilograms the springs, brakes and buoyancy are set for on top of <see cref="Mass"/>: at it the vehicle
-    /// rides at its wheels' <see cref="WheelDefinition.Rest"/>, or floats at its hull's draft; more sags it, less lifts it.
+    /// rides at its wheels' <see cref="WheelDefinition.Rest"/>, or floats at its hull's draft; more sags it, less lifts it. A rotor craft
+    /// whose engine doesn't lift it with this and full tanks is <see cref="Powerless"/>.
     /// </summary>
     public float DesignLoad { get; init; }
     /// <summary>
@@ -2618,7 +2625,8 @@ public sealed record VehicleDefinition(string Id)
     public string? Picture { get; init; }
     /// <summary>
     /// The picture's long side in the vehicle window, in layout pixels, within the doll's room of 660 x 500 (0: as large as leaves room
-    /// for a column of boxes either side). The slots' boxes keep their size, so a larger picture gives them more room on it.
+    /// for a column of boxes either side). The slots' boxes keep their size (<see cref="SlotDefinition.Box"/>), so a larger picture gives them
+    /// more room on it.
     /// </summary>
     public float PictureSize { get; init; }
 
@@ -2781,8 +2789,8 @@ public sealed record VehicleDefinition(string Id)
     }
 
     /// <summary>
-    /// What the template <paramref name="name"/> puts into a spawned vehicle's storage (<see cref="VehicleTemplate.Cargo"/>); nothing for a
-    /// built-in one or no such template.
+    /// What the template <paramref name="name"/> puts into a spawned vehicle's ammo store and storage (<see cref="VehicleTemplate.Cargo"/>);
+    /// nothing for a built-in one or no such template.
     /// </summary>
     public IReadOnlyDictionary<string, int> TemplateCargo(string name) =>
         Bare.Templates.FirstOrDefault(t => t.Name.Equals(name, StringComparison.OrdinalIgnoreCase))?.Cargo ?? new Dictionary<string, int>();
@@ -3037,7 +3045,8 @@ public sealed record VehicleDefinition(string Id)
 
     /// <summary>
     /// How far the body reaches to either side of its middle line (units), what a way must leave free beside it: half its box, or
-    /// where another of its boxes ends further out (a sidecar's).
+    /// where another of its boxes ends further out (a sidecar's). A walker's feet don't count: with a splayed one's, it found no way
+    /// through gullies it walks through.
     /// </summary>
     public float HalfWidth
     {

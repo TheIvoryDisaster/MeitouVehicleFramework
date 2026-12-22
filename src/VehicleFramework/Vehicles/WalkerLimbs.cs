@@ -16,7 +16,8 @@ namespace VehicleFramework.Vehicles;
 internal sealed class WalkerLimbs(WalkerDefinition walker, int legs)
 {
     /// <summary>
-    /// How far a hip and a knee turn either way from where they locked (radians), and the least and most a knee is bent.
+    /// How far a hip and a knee turn either way from where they locked (radians), and the least and most a knee is bent. Kept tight: swinging
+    /// free, the legs were rubbery and went through the body; locked stiff, the machine was a statue that came to stand on an edge.
     /// </summary>
     const float HipGive = 0.3f, KneeGive = 0.4f, KneeLeast = 0.06f, KneeMost = 2.3f;
     /// <summary>

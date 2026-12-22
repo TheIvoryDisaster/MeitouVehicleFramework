@@ -25,7 +25,8 @@ sealed record ToolbarButton(string Id, string Icon, string Tooltip, Func<bool, l
 /// <summary>
 /// The toolbar's icons for the vehicles the player's selected characters drive, in this order: speed limit, flying height, flight mode, combat
 /// stance, anchors, ramps, lights and stop, each only while one of the vehicles has what it sets. One rule for all: an icon shows the first
-/// vehicle that has it, and a click sets the state after that one's (a right click: before it) on every one that has it.
+/// vehicle that has it (marked where the others differ), and a click sets the state after that one's (a right click: before it) on every one
+/// that has it (decided by the user).
 /// </summary>
 static class ToolbarButtons
 {

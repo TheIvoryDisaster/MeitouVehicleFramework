@@ -6,7 +6,8 @@ namespace VehicleFramework.Vehicles;
 /// The buildings a vehicle carries on its deck: a vehicle with a deck and a ramp takes the player's buildings
 /// standing on its deck as cargo (<see cref="Construction.BuildSite.Mount"/>) whenever its deck is closed, and moves them with it; while the deck
 /// is closed they are stowed (<see cref="Construction.BuildSite.Stowed"/>: out of the static world, drawn with the vehicle), and once it opens they
-/// stand again where it stopped. A storage's inventory and a turret go with their buildings (their places follow). Serial phases.
+/// stand again where it stopped. A storage's inventory and a turret go with their buildings (their places follow). On a closed deck only
+/// what makes sense on the road is used (decided by the user): storage, turrets, seats and beds, not benches. Serial phases.
 /// </summary>
 internal static class VehicleCargo
 {

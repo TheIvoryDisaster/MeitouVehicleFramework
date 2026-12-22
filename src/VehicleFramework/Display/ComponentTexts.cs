@@ -80,7 +80,7 @@ sealed class ComponentTexts(VehicleFrameworkMod framework) : IUiExtension
     }
 
     /// <summary>
-    /// What the component is, as rows of a label and a value: an engine's power, what its generator makes and what it burns at full power, a tank's litres (and its switches as it starts where they differ from the usual, used by the engine, taking fuel and giving none, and whether several workers may work at it), a turret's draw, the seats, turrets, storage and ammo store it brings, a gearbox's top speed, then the
+    /// What the component is, as rows of a label and a value: an engine's power, what its generator makes and what it burns at full power, a tank's litres (and its switches as it starts where they differ from the usual, used by the engine, taking fuel and giving none, and whether several workers may work at it), what its own weapon and those built into its stations draw, the seats, turrets, storage and ammo store it brings, a gearbox's top speed, then the
     /// mod's own <see cref="ComponentDefinition.Details"/>.
     /// </summary>
     internal static IEnumerable<(string Label, string Value)> Figures(ComponentDefinition component)
@@ -98,7 +98,8 @@ sealed class ComponentTexts(VehicleFrameworkMod framework) : IUiExtension
             if (!component.FuelTakes) yield return (Texts.Tr("Takes no fuel when fitted"), "");
             if (component.FuelShared) yield return (Texts.Tr("Several workers at once"), "");
         }
-        if (component.Weapon is { Draw: > 0 } gun) yield return (Texts.Tr("Electricity"), gun.Draw.ToString("0.#", CultureInfo.InvariantCulture));
+        float draw = (component.Weapon?.Draw ?? 0) + component.Weapons.SelectMany(s => s.Places).Sum(p => p.Weapon?.Draw ?? 0);
+        if (draw > 0) yield return (Texts.Tr("Electricity"), draw.ToString("0.#", CultureInfo.InvariantCulture));
         // A gunner's seat is counted with its mount, not as a seat.
         int gunners = component.Weapons.Where(w => !w.Operator.IsDriver).Select(w => w.Operator.SeatIndex).Distinct().Count();
         int turrets = component.Weapons.Sum(w => w.Places.Count);

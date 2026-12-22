@@ -8,10 +8,11 @@ namespace VehicleFramework.Display;
 
 /// <summary>
 /// The foam a moving hull leaves on the water (display only): for the water vehicles nearest the camera that are afloat
-/// and under way, a trail of foam from the end they leave behind and a wash at the end they push ahead, both of the base game's wading foam
-/// (<c>mod/vehicle_wake.pu</c>), flat on the water, sized by the hull's beam and a little by its speed. Each is one of three systems by rate,
-/// picked by the speed over the beam, so the patches overlap behind a slow barge and a fast skiff alike. On tracked points renewed each
-/// frame, so the foam stays where it was laid.
+/// and under way, a trail of foam from the end they leave behind and a wash at the end they push ahead, laid in the water itself
+/// (<see cref="Laid"/>). Where the water takes none, both are particles of the base game's wading foam instead (<c>mod/vehicle_wake.pu</c>),
+/// flat on the water, sized by the hull's beam and a little by its speed: each one of three systems by rate, picked by the speed over the
+/// beam, so the patches overlap behind a slow barge and a fast skiff alike, on tracked points renewed each frame, so the foam stays where
+/// it was laid.
 /// </summary>
 sealed class WakeEffects(ModContext mod)
 {

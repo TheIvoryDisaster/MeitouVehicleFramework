@@ -136,7 +136,7 @@ public sealed record WeaponPlace(Vector3 Position)
 }
 
 /// <summary>
-/// Something that aims, on a vehicle or on a component (<see cref="VehicleDefinition.Stations"/>, <see cref="ComponentDefinition.Stations"/>):
+/// Something that aims, on a vehicle or on a component (<see cref="VehicleDefinition.Stations"/>, <see cref="ComponentDefinition.Weapons"/>):
 /// one operator, one target, one aim. With a <see cref="Carriage"/> of its own it carries its weapons rigidly and aims them together (an
 /// arm); without, it is a plain mount for one weapon, which stands on its own carriage (a turret's pedestal). The framework finds its
 /// operator, its power and its target (<see cref="Targeting"/>), turns it and asks each weapon whether it fires; what a weapon is and does
@@ -563,6 +563,7 @@ public readonly record struct WeaponFacts(float Range, float ShotSpeed)
     /// <summary>
     /// How it is aimed (radians up from the station's level; null: along the line to the target): lofted, its station turns to the target's
     /// bearing and holds this elevation, and bears by that (<see cref="WeaponAiming.Lofted"/>), as a launcher of shells that fly an arc does.
+    /// The carriage's <see cref="CarriageDefinition.Up"/> must reach it, or it never bears.
     /// </summary>
     public float? Elevation { get; init; }
     /// <summary>

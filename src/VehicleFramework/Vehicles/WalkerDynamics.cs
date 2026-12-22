@@ -11,7 +11,8 @@ namespace VehicleFramework.Vehicles;
 /// what it meets. What the physics did to that velocity by the next step (a crash, a blast, a wall) is a knock: it slows it or throws it
 /// aside (its stagger, which its feet step to catch) and costs it balance, as its bad footings do. With no balance left it topples: a real
 /// body tipping about its feet, then down for good. The feet step in their groups' turn, each put down where its hip will be over it
-/// halfway through its next stand, for as long as it moves or stands askew; the legs carry nothing themselves.
+/// halfway through its next stand, for as long as it moves or stands askew; the legs carry nothing themselves. As a fully physical
+/// pendulum all the time it was slow, unsteady and thrown into the air by uneven ground.
 /// </summary>
 internal static class WalkerDynamics
 {
@@ -110,7 +111,8 @@ internal static class WalkerDynamics
     const float DueStretch = 0.96f;
     /// <summary>
     /// Running: how far it leans into the run (radians), how much higher a foot is lifted (a share of its leg's length), and how early
-    /// in the step it is highest (the power its progress is raised to: the heel kicks up behind before the foot swings ahead).
+    /// in the step it is highest (the power its progress is raised to: the heel kicks up behind before the foot swings ahead). Kept small:
+    /// running as a person sprints, its legs folded up behind and its body thrown about, a heavy machine looked frantic.
     /// </summary>
     const float RunLean = 0.1f, RunKick = 0.85f;
     /// <summary>
@@ -1860,7 +1862,8 @@ internal static class WalkerDynamics
         /// What the bad footing of leg <paramref name="i"/> (a trip, a step into nothing, a steep or rough landing, a foot that
         /// hangs) costs the balance. On four legs one leg's costs nothing, whatever it is; with a second one in trouble
         /// (this step, or hanging) it costs <see cref="TwoLegs"/> of it; with a third it falls. On more legs one more for each
-        /// further pair: on six, three landing badly at once is a tripod's every step on rough ground, and it fell on that.
+        /// further pair: on six, three landing badly at once is a tripod's every step on rough ground, and it fell on that. That a
+        /// single leg costs nothing is decided by the user; a blow always costs.
         /// </summary>
         void Trouble(int i, float amount, Vector2 toward)
         {

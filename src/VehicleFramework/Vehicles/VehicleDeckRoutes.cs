@@ -19,10 +19,11 @@ namespace VehicleFramework.Vehicles;
 /// straight legs backing, turned about in points), driven one leg at a time and planned again from where it got to when it is off the next.
 /// With no room to turn it parks as it comes (the grid's place).</para>
 /// <para>Off: to a lowered ramp it fits through whose foot is on dry ground it climbs away from (<see cref="Climbs"/>), nose first wherever a
-/// pose search finds it a pose facing down the ramp, turned about on the deck where it has to; only where none is found the deck's grid way,
-/// backing when that starts behind it. Then on as usual. A bank too steep for it past every ramp keeps it aboard with that reason. Blocked in
-/// by others leaving it waits a while, else it is refused. About on the deck: the grid way to the free place nearest the goal. With no ramp
-/// down (the deck closed: carried) every order is refused and the vehicle stays where it is.</para>
+/// pose search finds it a pose facing down the ramp, turned about on the deck where it has to (on purpose: backing up a bank off a ramp, a car
+/// stalled and slid into the lake); only where none is found the deck's grid way, backing when that starts behind it. Then on as usual. A bank too
+/// steep for it past every ramp keeps it aboard with that reason. Blocked in by others leaving it waits a while, else it is refused. About on the
+/// deck: the grid way to the free place nearest the goal. With no ramp down (the deck closed: carried) every order is refused and the vehicle stays
+/// where it is.</para>
 /// <para>The driver's stuck escape on such a leg backs off straight along it (<see cref="VehicleDriver"/>): swung, it went over a ramp's side.</para>
 /// Serial phases.
 /// </summary>

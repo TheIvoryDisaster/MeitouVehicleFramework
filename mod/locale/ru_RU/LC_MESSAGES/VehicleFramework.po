@@ -381,9 +381,6 @@ msgstr "Ограничения"
 msgid "- Vehicles are not part of the world yet: get them from the console (vehicle-spawn) or the debug menu (F10)."
 msgstr "- Транспорт пока не встроен в мир: получить его можно через консоль (vehicle-spawn) или меню отладки (F10)."
 
-msgid "- There is no fuel: every vehicle runs forever."
-msgstr "- Топлива нет: любой транспорт работает бесконечно."
-
 msgid "- NPCs can't use vehicles and have no good weapons against them."
 msgstr "- NPC не умеют пользоваться транспортом, и у них нет хорошего оружия против него."
 
@@ -393,14 +390,32 @@ msgstr "Основы"
 msgid "- Every way to interact with a vehicle is in its right-click menu."
 msgstr "- Все способы взаимодействия с транспортом есть в его меню по правой кнопке."
 
+msgid "- Vehicle info in that menu opens a window that controls the whole vehicle."
+msgstr "- «Сведения о машине» в этом меню открывают окно управления всей машиной."
+
 msgid "- Two ways to drive: hold the right button to steer directly, or click once to let the driver find the way."
 msgstr "- Два способа вождения: удерживайте правую кнопку для прямого управления или щёлкните один раз и водитель сам найдёт путь."
 
-msgid "- A seat can be given to a character as a job."
-msgstr "- Места можно назначать персонажу как работу."
+msgid "- Seats, refuelling and repairs (Engineer) can be given to characters as jobs."
+msgstr "- Места, заправку и ремонт (инженер) можно назначать персонажам как работу."
 
-msgid "- The Engineer job repairs stopped vehicles on its own."
-msgstr "- Работа инженера сама чинит остановившийся транспорт."
+msgid "Systems"
+msgstr "Системы"
+
+msgid "- Engines, tires, armor and weapons are items, changed in the vehicle's window."
+msgstr "- Двигатели, шины, броня и оружие — это предметы, их меняют в окне машины."
+
+msgid "- Engines burn fuel: refuel a vehicle with the game's Fuel items."
+msgstr "- Двигатели расходуют топливо: заправляйте машины топливом из игры."
+
+msgid "- A running engine makes electricity for lamps, weapons and buildings on a deck."
+msgstr "- Работающий двигатель даёт ток лампам, оружию и постройкам на палубе."
+
+msgid "- Weapons use the vehicle's ammo store, and a crew without orders defends itself."
+msgstr "- Оружие берёт снаряды из боеукладки, а экипаж без приказов защищается сам."
+
+msgid "- The Meitou interface shows a toolbar and a HUD for the vehicles you drive."
+msgstr "- В интерфейсе Meitou есть панель и HUD для машин, которые вы ведёте."
 
 msgid "Acknowledged"
 msgstr "Понятно"

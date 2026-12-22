@@ -19,7 +19,8 @@ namespace VehicleFramework.Vehicles;
 /// (<see cref="HullInertia.Added"/>) is worked out of its wet part each step. Its screws push and brake by how deep the stern is in the water
 /// (<see cref="Immersed"/>): out of it, nothing but the air holds a hull. In the water a screw pushes either way at once: a throttle or a brake
 /// against the way it goes is the drive's push against it (on top of the resistance; astern <see cref="WaterHull.Astern"/> of it), so a hull
-/// stops under power and goes on the other way with no coasting first. Aground, only the body's collision holds it.
+/// stops under power and goes on the other way with no coasting first (decided by the user: in a fluid there is no braking first). Aground, only the
+/// body's collision holds it.
 /// </summary>
 internal static class HullDynamics
 {
@@ -243,6 +244,8 @@ internal static class HullDynamics
     /// Whether nothing drives hull <paramref name="v"/>: nobody steers it, or no order, tactic or hand of the player's does (an anchor taking
     /// hold ends them, <see cref="VehicleAnchors.Holding"/>). Nothing but its anchors holds such a hull in place (decided by the user, a captain aboard or not): its screws
     /// idle, nothing brakes it (<see cref="HullPlane"/>) and the waves drift it where they will; on still water it settles (<see cref="Settle"/>).
+    /// One stopped under way runs on until the water has slowed it (decided by the user: held at once, a ship stopped within a second). A
+    /// captain's return to where it came to rest was tried and taken out: a big hull without thrusters made wide loops to get back.
     /// </summary>
     internal static bool Idle(Vehicle v)
     {

@@ -381,9 +381,6 @@ msgstr "Limitaciones"
 msgid "- Vehicles are not part of the world yet: get them from the console (vehicle-spawn) or the debug menu (F10)."
 msgstr "- Los vehículos aún no forman parte del mundo: consíguelos desde la consola (vehicle-spawn) o el menú de depuración (F10)."
 
-msgid "- There is no fuel: every vehicle runs forever."
-msgstr "- No hay combustible: todos los vehículos funcionan sin fin."
-
 msgid "- NPCs can't use vehicles and have no good weapons against them."
 msgstr "- Los PNJ no pueden usar vehículos ni tienen buenas armas contra ellos."
 
@@ -393,14 +390,32 @@ msgstr "Lo básico"
 msgid "- Every way to interact with a vehicle is in its right-click menu."
 msgstr "- Todas las formas de interactuar con un vehículo están en su menú de clic derecho."
 
+msgid "- Vehicle info in that menu opens a window that controls the whole vehicle."
+msgstr "- «Información del vehículo» en ese menú abre una ventana que controla todo el vehículo."
+
 msgid "- Two ways to drive: hold the right button to steer directly, or click once to let the driver find the way."
 msgstr "- Dos formas de conducir: mantén el botón derecho para dirigir directamente o haz un clic para que el conductor busque el camino."
 
-msgid "- A seat can be given to a character as a job."
-msgstr "- Un asiento se puede asignar a un personaje como trabajo."
+msgid "- Seats, refuelling and repairs (Engineer) can be given to characters as jobs."
+msgstr "- Los asientos, el repostaje y las reparaciones (ingeniero) se pueden asignar como trabajos."
 
-msgid "- The Engineer job repairs stopped vehicles on its own."
-msgstr "- El trabajo de ingeniero repara por sí solo los vehículos parados."
+msgid "Systems"
+msgstr "Sistemas"
+
+msgid "- Engines, tires, armor and weapons are items, changed in the vehicle's window."
+msgstr "- Motores, neumáticos, blindaje y armas son objetos: cámbialos en la ventana del vehículo."
+
+msgid "- Engines burn fuel: refuel a vehicle with the game's Fuel items."
+msgstr "- Los motores gastan combustible: reposta los vehículos con el combustible del juego."
+
+msgid "- A running engine makes electricity for lamps, weapons and buildings on a deck."
+msgstr "- Un motor en marcha da electricidad a lámparas, armas y edificios de la cubierta."
+
+msgid "- Weapons use the vehicle's ammo store, and a crew without orders defends itself."
+msgstr "- Las armas usan el depósito de munición, y una tripulación sin órdenes se defiende sola."
+
+msgid "- The Meitou interface shows a toolbar and a HUD for the vehicles you drive."
+msgstr "- La interfaz de Meitou muestra una barra y un HUD para los vehículos que conduces."
 
 msgid "Acknowledged"
 msgstr "Entendido"

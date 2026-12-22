@@ -66,7 +66,8 @@ internal readonly record struct FuelTank(int Slot, FuelPool Pool, float Capacity
 /// The fuel in a vehicle's tanks, each holding its own. A fuel slot's tank keeps it in its component's item, as a kit keeps its charges: the
 /// item's record has the tank's litres as its charges (<see cref="VehicleComponents.AddRecords"/>), so a full tank's
 /// <see cref="ItemInstance.Charges"/> are its litres, and the engine shows them in its tooltip and charge bar and keeps them wherever the item
-/// goes (a tank taken out keeps its fuel, in another vehicle too). In a vehicle a tank holds its share of full of its slot's
+/// goes (a tank taken out keeps its fuel, in another vehicle too; decided by the user). The game's price goes by the charges as well: an
+/// empty tank sells for nothing, which is accepted. In a vehicle a tank holds its share of full of its slot's
 /// <see cref="FuelSlot.Capacity"/> (the same litres unless the slot adapts the component). A part-full tank's item carries a mark of the
 /// framework's own (<see cref="Mark"/>, one per tank) that keeps it out of every stack and join: the engine pools two charged items of a kind
 /// into one unit where their charges fit in one, and two half-empty tanks would have made one, the other gone. The chassis' own tank of each

@@ -381,9 +381,6 @@ msgstr "限制"
 msgid "- Vehicles are not part of the world yet: get them from the console (vehicle-spawn) or the debug menu (F10)."
 msgstr "- 载具尚未融入世界：请通过控制台（vehicle-spawn）或调试菜单（F10）获取。"
 
-msgid "- There is no fuel: every vehicle runs forever."
-msgstr "- 没有燃料：所有载具都能一直运行。"
-
 msgid "- NPCs can't use vehicles and have no good weapons against them."
 msgstr "- NPC 不会使用载具，也没有对付载具的好武器。"
 
@@ -393,14 +390,32 @@ msgstr "基础"
 msgid "- Every way to interact with a vehicle is in its right-click menu."
 msgstr "- 与载具互动的所有方式都在它的右键菜单里。"
 
+msgid "- Vehicle info in that menu opens a window that controls the whole vehicle."
+msgstr "- 该菜单中的“载具信息”会打开控制整辆载具的窗口。"
+
 msgid "- Two ways to drive: hold the right button to steer directly, or click once to let the driver find the way."
 msgstr "- 两种驾驶方式：按住右键直接操控，或单击一次让驾驶员自己找路。"
 
-msgid "- A seat can be given to a character as a job."
-msgstr "- 座位可以作为工作分配给角色。"
+msgid "- Seats, refuelling and repairs (Engineer) can be given to characters as jobs."
+msgstr "- 座位、加油和修理（工程师）可以作为工作分配给角色。"
 
-msgid "- The Engineer job repairs stopped vehicles on its own."
-msgstr "- 工程师工作会自动修理停下的载具。"
+msgid "Systems"
+msgstr "系统"
+
+msgid "- Engines, tires, armor and weapons are items, changed in the vehicle's window."
+msgstr "- 引擎、轮胎、装甲和武器都是物品，在载具窗口中更换。"
+
+msgid "- Engines burn fuel: refuel a vehicle with the game's Fuel items."
+msgstr "- 引擎消耗燃料：用游戏中的燃料物品为载具加油。"
+
+msgid "- A running engine makes electricity for lamps, weapons and buildings on a deck."
+msgstr "- 运转的引擎为车灯、武器和甲板上的建筑供电。"
+
+msgid "- Weapons use the vehicle's ammo store, and a crew without orders defends itself."
+msgstr "- 武器使用载具的弹药库，没有命令的乘员会自行防卫。"
+
+msgid "- The Meitou interface shows a toolbar and a HUD for the vehicles you drive."
+msgstr "- Meitou 界面会为你驾驶的载具显示工具栏和 HUD。"
 
 msgid "Acknowledged"
 msgstr "知道了"

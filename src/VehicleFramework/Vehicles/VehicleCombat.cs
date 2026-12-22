@@ -737,8 +737,8 @@ internal sealed class VehicleCombat(VehicleSystem vehicles)
 
     /// <summary>
     /// Whether the AI leaves <paramref name="v"/> to the player now: for <see cref="YieldSeconds"/> after a driving order, and on while an order
-    /// given in the fight still drives (its goal stands, the player steers, or an air vehicle lands). An order given before the fight is taken
-    /// over when it starts.
+    /// given in the fight still drives (its goal stands, the player steers, or an air vehicle lands). An order given before the fight keeps the
+    /// AI from taking the vehicle at all until it is done (<c>Step</c>).
     /// </summary>
     static bool Yields(World world, Vehicle v, CombatState state)
     {

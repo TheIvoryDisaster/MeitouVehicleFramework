@@ -15,9 +15,9 @@ internal enum Helm : byte
 }
 
 /// <summary>
-/// The zones round a hull that decide how its helmsman takes a point, for a move order and for direct control alike, in the hull's own
-/// measures (its body box: beam and length), so they are the same shape for a kayak and a 90 m barge. Beside each side a strafe zone reaches
-/// <see cref="StrafeBeams"/> beams out, bounded fore and aft by lines at 45 degrees running outward from the bow and stern corners (a
+/// The zones round a hull that decide how its helmsman takes a point (decided with the user), for a move order and for direct control alike,
+/// in the hull's own measures (its body box: beam and length), so they are the same shape for a kayak and a 90 m barge. Beside each side a strafe
+/// zone reaches <see cref="StrafeBeams"/> beams out, bounded fore and aft by lines at 45 degrees running outward from the bow and stern corners (a
 /// trapezoid longer than the hull); behind the stern the astern zone is the wedge between the two aft lines, <see cref="AsternLengths"/>
 /// lengths deep (no less than <see cref="LeastAstern"/>) and no wider than the hull and both side zones; over the hull's own footprint the point is aboard; everything else (ahead,
 /// beyond the zones on every side, far astern) is navigated to. Without thrusters (<see cref="HullDynamics.Strafes"/>) a strafe zone is

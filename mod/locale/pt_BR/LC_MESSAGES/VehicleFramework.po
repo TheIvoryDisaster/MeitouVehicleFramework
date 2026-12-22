@@ -381,9 +381,6 @@ msgstr "Limitações"
 msgid "- Vehicles are not part of the world yet: get them from the console (vehicle-spawn) or the debug menu (F10)."
 msgstr "- Os veículos ainda não fazem parte do mundo: consiga-os pelo console (vehicle-spawn) ou pelo menu de depuração (F10)."
 
-msgid "- There is no fuel: every vehicle runs forever."
-msgstr "- Não há combustível: todo veículo roda sem parar."
-
 msgid "- NPCs can't use vehicles and have no good weapons against them."
 msgstr "- NPCs não sabem usar veículos e não têm boas armas contra eles."
 
@@ -393,14 +390,32 @@ msgstr "O básico"
 msgid "- Every way to interact with a vehicle is in its right-click menu."
 msgstr "- Todas as formas de interagir com um veículo estão no menu do botão direito."
 
+msgid "- Vehicle info in that menu opens a window that controls the whole vehicle."
+msgstr "- “Informações do veículo” nesse menu abre uma janela que controla o veículo inteiro."
+
 msgid "- Two ways to drive: hold the right button to steer directly, or click once to let the driver find the way."
 msgstr "- Dois jeitos de dirigir: segure o botão direito para guiar diretamente ou clique uma vez para o motorista achar o caminho."
 
-msgid "- A seat can be given to a character as a job."
-msgstr "- Um assento pode ser dado a um personagem como trabalho."
+msgid "- Seats, refuelling and repairs (Engineer) can be given to characters as jobs."
+msgstr "- Assentos, abastecimento e reparos (engenheiro) podem ser dados como trabalhos."
 
-msgid "- The Engineer job repairs stopped vehicles on its own."
-msgstr "- O trabalho de engenheiro conserta sozinho os veículos parados."
+msgid "Systems"
+msgstr "Sistemas"
+
+msgid "- Engines, tires, armor and weapons are items, changed in the vehicle's window."
+msgstr "- Motores, pneus, blindagem e armas são itens, trocados na janela do veículo."
+
+msgid "- Engines burn fuel: refuel a vehicle with the game's Fuel items."
+msgstr "- Os motores gastam combustível: abasteça os veículos com o combustível do jogo."
+
+msgid "- A running engine makes electricity for lamps, weapons and buildings on a deck."
+msgstr "- Um motor ligado gera eletricidade para lâmpadas, armas e construções no convés."
+
+msgid "- Weapons use the vehicle's ammo store, and a crew without orders defends itself."
+msgstr "- As armas usam o depósito de munição, e uma tripulação sem ordens se defende sozinha."
+
+msgid "- The Meitou interface shows a toolbar and a HUD for the vehicles you drive."
+msgstr "- A interface do Meitou mostra uma barra e um HUD para os veículos que você dirige."
 
 msgid "Acknowledged"
 msgstr "Entendi"

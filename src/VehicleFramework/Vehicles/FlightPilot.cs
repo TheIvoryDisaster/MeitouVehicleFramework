@@ -7,7 +7,8 @@ namespace VehicleFramework.Vehicles;
 /// How a pilot flies an air vehicle, each tick: sent somewhere, it runs its rotor up, rises straight up, flies
 /// straight there at its cruise height over the ground and clear of what stands on it ahead (<see cref="Level"/>), slowing where it
 /// cannot climb in time, and at the end hovers or, in <see cref="FlightMode.Land"/>, finds the nearest spot that takes it
-/// (<see cref="FlightSpots"/>), moves over it and comes down slowly until its wheels stand. Move orders in quick succession are flown
+/// (<see cref="FlightSpots"/>), moves over it and comes straight down slowly until its wheels stand (a curved landing approach was tried and
+/// looked erratic). Move orders in quick succession are flown
 /// straight at, by hand. Without a pilot or broken it falls. One lifted by gas (<see cref="GasLift"/>) is flown the same way, its
 /// nose always toward where it goes; without a pilot it hangs adrift, broken it sinks, and only destroyed it falls. What it asks of
 /// the body is in its <see cref="FlightState"/>.

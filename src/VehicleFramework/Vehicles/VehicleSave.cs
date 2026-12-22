@@ -9,7 +9,7 @@ namespace VehicleFramework.Vehicles;
 /// last notice read, whether the world's fuel items were given their charges (<see cref="FuelItems.TopUp"/>; absent in an older save) and the list of the vehicles (a save from before the notices' number is that list alone), each with its definition, pose, riders (by lasting id, seated again at the first step once they are in
 /// the world), ramps (the first's down or not, and all of them only for a vehicle with several), damage, the chassis' own tanks' litres and the tanks' switches, components (each slot's component id, and their items as one container in the engine's format, each in its slot's section; a tank's litres are its item's charges), how it stood or moved (wheel compressions, velocity, parked), its inventory's items (the engine's container format; a storage of several grids
 /// the first's there and the others' in <c>MoreItems</c>, absent with one) and its ammo store's (<c>Ammo</c>, the same format; absent when empty). Those on its deck and its cargo are not kept:
-/// they are taken aboard again where they stand.
+/// they are taken aboard again where they stand. Neither is a driver's route: a vehicle under way coasts to a stop after a load.
 /// </summary>
 static class VehicleSave
 {

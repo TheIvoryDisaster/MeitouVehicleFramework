@@ -13,7 +13,7 @@ The framework is a base that other people's mods stand on, so every change is we
 - Describe every patch in [PATCHES.md](PATCHES.md) (what, why, how it fails safe, how the engine could offer it instead), and keep the entry in sync when the patch changes or goes.
 
 ## General rules
-- **Docs:** no forced line breaks, one paragraph or list item per line. Keep them short: what can be read from the code doesn't need to be repeated.
+- **Docs:** no forced line breaks, one paragraph or list item per line. A change that makes a doc wrong or adds something its reader needs updates it at once, at that doc's own level of detail (who reads which one: [AGENTS.md](AGENTS.md), "Rules"). Rewrite the section instead of adding to its end, keep a fact in one place, and leave out what the code and its comments already say.
 - **Code:** clean and readable. Avoid magic numbers where possible (a named constant with its unit), keep one responsibility per type, follow the naming and layout of the code around.
 - **Comments:** minimal, for what is difficult or a quirk. No environment-specific notes (your local saves, files, paths or machine).
 - **Tests:** cover code with unit tests where applicable. Nothing too crazy, just the important things: logic that can be checked without the game (planning, physics maths, save format, sound generators, the simulation on a flat test world). `./build.sh test` runs them and must pass; a release is not built with a failing test.
