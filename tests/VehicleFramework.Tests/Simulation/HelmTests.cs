@@ -269,7 +269,7 @@ public class HelmTests(ITestOutputHelper output)
     {
         var kept = v.Route.Keep();
         v.Route.Set(goal);
-        v.Route.Resume(kept with { SinceOrder = 0 });
+        v.Route.Resume(kept, steer: true);
     });
 
     [Fact]

@@ -131,6 +131,17 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     public bool CharacterSpeeds { get; private set; }
 
     /// <summary>
+    /// How many seconds of game time pass in one of the player's (<see cref="SetClockSpeed"/>): the simulation knows only the game's, and what the
+    /// player does with a button takes the player's however fast the game runs. Hashed while it is not 1; not saved (the interface tells it again).
+    /// </summary>
+    public float ClockSpeed { get; private set; } = 1;
+
+    /// <summary>
+    /// The seconds a tick lasts for the player.
+    /// </summary>
+    internal float PlayerSeconds(World world) => world.TickSeconds / ClockSpeed;
+
+    /// <summary>
     /// The system over the registered <paramref name="definitions"/>; <paramref name="environment"/> and <paramref name="ground"/> are the host's
     /// (null: the world's walkable ground, <see cref="PlainGround"/>); it tells <paramref name="listeners"/> (null: none) what happens.
     /// <paramref name="components"/> are the registered components (null: none), besides the definitions' stock ones;
@@ -485,7 +496,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
 
     /// <summary>
     /// Takes vehicle <paramref name="id"/> out of the world for good, its components and its storage with what they hold (nothing is
-    /// dropped); its riders get out beside it, those on its deck and its cargo are let go (serial phases). Put off as a
+    /// dropped) and the buildings on its deck; its riders get out beside it, those on its deck are let go (serial phases). Put off as a
     /// <see cref="Spawn"/> is while the vehicles are stepped or a listener is told something.
     /// </summary>
     public void Remove(World world, VehicleId id)
@@ -511,7 +522,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             if (!v.Riders[s].IsNone) VehicleRiders.Leave(world, v, s, world.Characters.TryResolveNext(v.Riders[s], out int slot) ? slot : -1, LeaveReason.Removed);
 
         VehicleDecks.LeaveAll(world, v);
-        VehicleCargo.Unload(world, v);
+        VehicleCargo.Clear(world, v);
         Columns.Forget(v);
         Wedges.Forget(v);
         Orders.Forget(id);
@@ -642,6 +653,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             else if (command is SetCombatStance stance && Find(stance.Vehicle) is { Destroyed: false } told && Enum.IsDefined(stance.Stance))
                 Combat.Set(world, told, stance.Stance);
             else if (command is SetSpeedControl control) CharacterSpeeds = control.Characters;
+            else if (command is SetClockSpeed { Speed: > 0 } clock && float.IsFinite(clock.Speed)) ClockSpeed = clock.Speed;
             else if (command is FlightSteerOrder steer && Find(steer.Vehicle) is { Flight: { } steerFlight, Destroyed: false } steered)
                 SteerFlight(world, steered, steerFlight, steer);
             else if (command is DamageVehicle hit && Find(hit.Vehicle) is { } hurt && hit.Damage > 0) Hurt(world, hurt, hit.Damage, DamageCause.Command);
@@ -724,6 +736,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             return;
         }
 
+        Orders.Moves.Withdraw(v);
         Combat.Ordered(world, v);
         if (v.Route.Goal is not null) v.Route.Set(null);
         // Flown by hand it is out of its wedge: let go, it looks for a spot round where it is, not round the wedge's old point.
@@ -826,6 +839,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
 
     void Step(World world)
     {
+        ClearStrays(world);
         Orders.Step(world);
         SeatJobs.Step(world);
         Exits.Step(world, this);
@@ -1009,11 +1023,14 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         VehicleElectrics.Step(world, v, runs, Night(world));
         v.Attainable = v.Definition.Medium == VehicleMedium.Water ? HullDynamics.Attainable(v.Definition, v.Watts, v.Mass) : TopSpeeds.Attainable(v.Definition, v.Mass, v.Watts);
         VehicleDeckRoutes.Follow(world, this, v);
+        v.Route.SinceOrder += PlayerSeconds(world);
+        bool steered = v.Route.Steering;
         v.Input = v.Flight is not null ? FlightPilot.Fly(world, this, _physics, v, world.TickSeconds)
             : v.Driver.IsNone || v.Broken || !v.Definition.Operable || !runs || !VehicleRamps.Up(v) || VehicleAnchors.Holding(v) ? DriveInput.Hold
             : HullAground.Refloat(world, v, Grounded) ?? v.Manual ?? VehicleDriver.Drive(v, world.TickSeconds, map, v.Definition.Medium == VehicleMedium.Water ? _bed ??= _paths!.TerrainAt : null);
         VehicleFuel.Step(world, v);
         VehicleExits.Stamp(world, v);
+        if (steered && !v.Route.Steering) VehicleDeckRoutes.LetGo(this, v);
         if (v.Route.Goal is null && v.Route.Final is not null) VehicleDeckRoutes.Plan(world, this, v);   // a stage ended (or waits for its turn): the next one
         _paths!.Ask(v, _vehicles, world.Tick);
         if (v.Route.Failure != RouteFailure.None) GiveUp(world, v);
@@ -1248,7 +1265,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         _salvage.Scatter(world, v);
         (v.Inventories, v.AmmoStore) = ([], null);
         FuelTanks.Spill(v, world.Tick);
-        v.Blown = VehicleCargo.Wreck(world, v);
+        v.Blown = VehicleCargo.Clear(world, v);
         Repairs.Forget(v.Id);
         world.Post(Texts.Tr("{1} is destroyed and can't be repaired.", v.Definition.Text(v.Definition.Name)));
         Listeners.Destroyed(world, v.Id);
@@ -1783,6 +1800,26 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         if (fromSave && !FuelCharged) ChargeFuel(world);
         if (fromSave) MarkTanks(world);
         FuelCharged = true;
+        VehicleCargo.Settle(world, _vehicles, _strays);
+        _straysDue = world.Tick + StrayTicks;
+    }
+
+    /// <summary>
+    /// The deck buildings of the saved vehicles that were dropped (<see cref="Restore"/>), and the tick they are cleared at. Not at once: the game
+    /// has put the save's buildings into the navmesh before the first tick, and takes one out only when a snapshot had it.
+    /// </summary>
+    readonly List<string> _strays = [];
+    long _straysDue;
+    const int StrayTicks = 30;
+
+    void ClearStrays(World world)
+    {
+        if (_strays.Count == 0 || world.Tick < _straysDue) return;
+
+        // One another vehicle's deck has taken meanwhile stays that one's.
+        int cleared = VehicleCargo.Clear(world, [.. _strays.Where(id => world.Buildings.Find(id) is { Carried: null })]).Count;
+        _strays.Clear();
+        if (cleared > 0) Console.WriteLine($"vehicles  {cleared} buildings cleared that stood on the decks of vehicles no mod has any more");
     }
 
     /// <summary>
@@ -1926,12 +1963,12 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     /// a snapshot without it is a world just made or loaded that tells nothing yet (the notice read in its save, for one).
     /// </summary>
     public object? Publish(World world) =>
-        _vehicles.Count == 0 && _cheats.Count == 0 && NoticeRead == 0 && !CharacterSpeeds && Shells.Count == 0 && Shells.Bursts().Length == 0
+        _vehicles.Count == 0 && _cheats.Count == 0 && NoticeRead == 0 && !CharacterSpeeds && ClockSpeed == 1 && Shells.Count == 0 && Shells.Bursts().Length == 0
             ? VehicleViews.None
             : new VehicleViews(Views())
             {
-                Cheats = new HashSet<VehicleCheat>(_cheats), NoticeRead = NoticeRead, CharacterSpeeds = CharacterSpeeds, Shells = Shells.Views(),
-                Bursts = Shells.Bursts(),
+                Cheats = new HashSet<VehicleCheat>(_cheats), NoticeRead = NoticeRead, CharacterSpeeds = CharacterSpeeds, ClockSpeed = ClockSpeed,
+                Shells = Shells.Views(), Bursts = Shells.Bursts(),
             };
 
     VehicleSnapshot[] Views()
@@ -2030,6 +2067,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             SpeedLimit = v.SpeedLimit,
             CombatStance = v.CombatStance,
             Ordered = VehicleOrders.Ordered(v),
+            Steered = v.Route.Steering || v.Flight is { DirectLeft: > 0 },
             Watts = v.Watts,
             FarAhead = v.Route.PlanFor is not null && v.Route.Path.Count > v.Route.Next ? [.. v.Route.Path.Skip(v.Route.Next)] : [],
             PathAhead = v.Route.Path.Count > v.Route.Next ? [.. v.Route.Path.Skip(v.Route.Next)] : [],
@@ -2139,7 +2177,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     public void Write(Stream stream)
     {
         var (shells, next) = Shells.Saved();
-        VehicleSave.Write(stream, Saved(), NoticeRead, FuelCharged, shells, next, CharacterSpeeds);
+        VehicleSave.Write(stream, Saved(), NoticeRead, FuelCharged, shells, next, CharacterSpeeds, _strays);
     }
 
     /// <summary>
@@ -2153,9 +2191,14 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         FuelCharged = save.FuelCharges;
         CharacterSpeeds = save.CharacterSpeeds;
         Shells.Restore(save.Shells, save.NextShell);
+        _strays.AddRange(save.Strays);
         foreach (var (saved, items) in save.Vehicles)
         {
-            if (Restore(saved) is not { } v) continue;
+            if (Restore(saved) is not { } v)
+            {
+                _strays.AddRange(saved.Cargo ?? []);
+                continue;
+            }
 
             // What a storage smaller than the saved one no longer takes goes on the ground at the vehicle's first step.
             var spilled = new List<Items.ItemInstance>();
@@ -2194,6 +2237,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
                 CombatStance = v.CombatStance,
                 CruiseHeight = HeightSet(v) ? v.CruiseHeight : null,
                 SeatJobs = v.JobsWaiting ?? (_world is { } w ? SeatJobs.Holders(w, v) : null),
+                Cargo = v.Cargo.Count > 0 ? [.. v.Cargo] : null,
                 Wheels = [.. v.Wheels.Select(wheel => wheel.Compression)],
                 Motion = Motion(v),
                 Still = v.StillTicks,
@@ -2580,7 +2624,9 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         Shells.Hash(ref hasher);
         foreach (var cheat in _cheats.Order()) hasher.Add((int)cheat);
         hasher.Add(NoticeRead);
+        foreach (string stray in _strays) hasher.Add(Rng.StableHash(stray));
         if (CharacterSpeeds) hasher.Add(true);
+        if (ClockSpeed != 1) hasher.Add(ClockSpeed);
     }
 
     public void Dispose()

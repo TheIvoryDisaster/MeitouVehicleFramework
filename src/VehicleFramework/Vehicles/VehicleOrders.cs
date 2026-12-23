@@ -7,7 +7,7 @@ namespace VehicleFramework.Vehicles;
 
 /// <summary>
 /// The player's orders to riders and the walks to a vehicle. Each tick's commands pass here before the systems take them:
-/// a move order to a driver becomes its vehicle's goal and goes no further for it; any other order makes a rider get out first and then carry it out
+/// a move order to a driver is its vehicle's (<see cref="PlayerMoves"/>) and goes no further for it; any other order makes a rider get out first and then carry it out
 /// (once it may get out, <see cref="VehicleExits"/>);
 /// an order to open a vehicle's storage or ammo store opens it for one of them wherever it is (<see cref="OpenStore"/>);
 /// a <see cref="BoardOrder"/> sends its characters walking to the vehicle, and each takes a free seat once it gets there; a
@@ -42,13 +42,18 @@ internal sealed class VehicleOrders(VehicleSystem vehicles)
     public int BoardingCount => _boarding.Count;
 
     /// <summary>
+    /// The move orders on their way to the vehicles.
+    /// </summary>
+    public PlayerMoves Moves { get; } = new(vehicles);
+
+    /// <summary>
     /// Whether somebody is on the way to a seat of <paramref name="vehicle"/>.
     /// </summary>
     public bool Boards(VehicleId vehicle) => _boarding.Exists(b => b.Vehicle == vehicle);
 
     /// <summary>
     /// The commands with the riders' orders taken out where the vehicle carries them (serial, with the table in its inputs phase): a driver's move
-    /// becomes its vehicle's goal, a stop stops it, a board order starts its walks; every other order to a rider gets it out of its seat first. An
+    /// goes to its vehicle, a stop stops it, a board order starts its walks; every other order to a rider gets it out of its seat first. An
     /// order naming nobody (the selection) is only looked into while no selection or squad command came before it in the batch.
     /// </summary>
     public IReadOnlyList<SimCommand> Take(World world, IReadOnlyList<SimCommand> commands)
@@ -130,7 +135,11 @@ internal sealed class VehicleOrders(VehicleSystem vehicles)
         if (command is StopVehicle halted)
         {
             changed = true;
-            if (vehicles.Find(halted.Vehicle) is not { } v || !Ordered(v)) return null;
+            if (vehicles.Find(halted.Vehicle) is not { } v) return null;
+
+            bool ordered = Ordered(v);
+            if (v.PlayerMove is { Direct: false }) Moves.Withdraw(v);
+            if (!ordered) return null;
 
             Stop(world, v);
             if (v.Flight is { Airborne: true, Mode: FlightMode.Land } flight) flight.LandAsked = true;
@@ -157,13 +166,8 @@ internal sealed class VehicleOrders(VehicleSystem vehicles)
         if (command is MoveOrder move && moved.Count > 0)
         {
             // One of them at anchor keeps them all where they are (decided by the user): their drivers stay, the order goes nowhere.
-            if (moved.Find(VehicleAnchors.Holding) is { } anchored)
-                world.Post(Texts.Tr("{1} lies at anchor: weigh the anchor first.", anchored.Definition.Text(anchored.Definition.Name)));
-            else
-            {
-                foreach (var v in moved) vehicles.Combat.Ordered(world, v);
-                VehicleConvoys.Send(world, vehicles, moved, move.Target, ++vehicles.LastConvoy);
-            }
+            if (moved.Find(VehicleAnchors.Holding) is { } anchored) Refuse(world, anchored, AnchoredText(anchored));
+            else Moves.Take(world, moved, move.Target);
         }
         if (driven.Count == 0) return command;
 
@@ -230,7 +234,7 @@ internal sealed class VehicleOrders(VehicleSystem vehicles)
 
     /// <summary>
     /// What an order means for one recipient: a walk to a seat and a held exit end; a driver's stop goes to its vehicle and its move adds the
-    /// vehicle to <paramref name="moved"/> (sent together, <see cref="VehicleConvoys.Send"/>), and a passenger
+    /// vehicle to <paramref name="moved"/> (told together, <see cref="PlayerMoves.Take"/>), and a passenger
     /// whose driver the same order names stays seated (both added to <paramref name="driven"/>); a rider given anything else gets out, or, while
     /// its vehicle goes too fast, waits for it to slow down and then gets out and carries the order out (<see cref="VehicleExits"/>; also
     /// added).
@@ -275,15 +279,7 @@ internal sealed class VehicleOrders(VehicleSystem vehicles)
         bool drives = v.Steers(seat.Seat);
         bool steering = command is MoveOrder or StopCommand;
         bool led = steering && who.Any(v.DrivenBy);   // one who drives it is told the same: the others stay as they are
-        if (drives && command is MoveOrder && !v.Definition.Operable)
-        {
-            // It goes nowhere, and its driver keeps the seat.
-            var d = v.Definition;
-            world.Post(Texts.Tr("{1} can't move without: {2}.", d.Text(d.Name), string.Join(", ", d.Missing.Select(s => d.Text(s.Name.Length > 0 ? s.Name : s.Id)))));
-        }
-        else if (drives && command is MoveOrder && v.Definition.Powerless) world.Post(VehicleSystem.PowerlessText(v.Definition));
-        else if (drives && command is MoveOrder && v is { Broken: true, Aloft: false }) world.Post(Texts.Tr("{1} is broken and needs repair.", v.Definition.Text(v.Definition.Name)));
-        else if (drives && command is MoveOrder && v.Dry) world.Post(VehicleSystem.DryText(v.Definition, FuelTanks.Of(v).Any(t => FuelTanks.Litres(v, t) > 0)));
+        if (drives && command is MoveOrder && Refusal(v) is { } why) Refuse(world, v, why);   // it goes nowhere, and its driver keeps the seat
         else if (drives && command is MoveOrder onto && VehicleDeckRoutes.OwnDeck(v, onto.Target))
         {
             // A point on its own deck is where the order sends the others (its riders and cars on their way aboard, one selection): it stays.
@@ -294,7 +290,10 @@ internal sealed class VehicleOrders(VehicleSystem vehicles)
         }
         else if (drives && command is StopCommand) Stop(world, v);
         else if (!VehicleExits.MayLeave(world, v, seat.Seat, ordered: true) && !led)
+        {
+            if (drives) Moves.Withdraw(v);
             vehicles.Exits.Hold(world, id, v, OrderGiver.With(command, [id]));
+        }
         else if (!led)
         {
             VehicleRiders.Leave(world, v, seat.Seat, slot, LeaveReason.Order);
@@ -305,17 +304,42 @@ internal sealed class VehicleOrders(VehicleSystem vehicles)
     }
 
     /// <summary>
+    /// Why <paramref name="v"/> takes no move order now, as the player is told (null: it takes one).
+    /// </summary>
+    internal static string? Refusal(Vehicle v)
+    {
+        var d = v.Definition;
+        return !d.Operable ? Texts.Tr("{1} can't move without: {2}.", d.Text(d.Name), string.Join(", ", d.Missing.Select(s => d.Text(s.Name.Length > 0 ? s.Name : s.Id))))
+            : d.Powerless ? VehicleSystem.PowerlessText(d)
+            : v is { Broken: true, Aloft: false } ? Texts.Tr("{1} is broken and needs repair.", d.Text(d.Name))
+            : v.Dry ? VehicleSystem.DryText(d, FuelTanks.Of(v).Any(t => FuelTanks.Litres(v, t) > 0))
+            : null;
+    }
+
+    internal static string AnchoredText(Vehicle v) => Texts.Tr("{1} lies at anchor: weigh the anchor first.", v.Definition.Text(v.Definition.Name));
+
+    /// <summary>
+    /// Tells the player why <paramref name="v"/> takes no move order: once for all those of a button held down.
+    /// </summary>
+    static void Refuse(World world, Vehicle v, string why)
+    {
+        if (v.Route.SinceOrder >= VehicleRoute.SteerGap) world.Post(why);
+        v.Route.SinceOrder = 0;
+    }
+
+    /// <summary>
     /// The player's stop: <paramref name="v"/>'s order ends where it is (<see cref="VehicleColumns"/> stops its column with it).
     /// </summary>
     void Stop(World world, Vehicle v)
     {
+        Moves.Withdraw(v);
         v.Route.Set(null);
         vehicles.Combat.Ordered(world, v);
     }
 
     /// <summary>
     /// Whether a move order takes <paramref name="v"/> somewhere now (planned, waiting for its turn, on any of its stages): not under direct
-    /// control, nor while the combat AI drives it.
+    /// control, nor while the combat AI drives it, nor yet by one just given (<see cref="PlayerMoves"/>).
     /// </summary>
     public static bool Ordered(Vehicle v) => VehicleConvoys.UnderWay(v) && !v.Route.Steering && !VehicleCombat.Drives(v);
 
@@ -442,11 +466,12 @@ internal sealed class VehicleOrders(VehicleSystem vehicles)
     }
 
     /// <summary>
-    /// The walks to a seat, each tick (serial): a walker that got near enough sits; one that stopped walking elsewhere, can no longer sit, or whose
+    /// The move orders that wait (<see cref="PlayerMoves"/>) and the walks to a seat, each tick (serial): a walker that got near enough sits; one that stopped walking elsewhere, can no longer sit, or whose
     /// vehicle or seat went, gives up.
     /// </summary>
     public void Step(World world)
     {
+        Moves.Step(world);
         var table = world.Characters;
         for (int k = _boarding.Count - 1; k >= 0; k--)
         {
@@ -500,7 +525,11 @@ internal sealed class VehicleOrders(VehicleSystem vehicles)
     static bool Near(Vector3 at, Vehicle v) =>
         Vector2.Distance(new Vector2(at.X, at.Z), new Vector2(v.Position.X, v.Position.Z)) < v.Definition.Radius + BoardReach;
 
-    public void Forget(VehicleId vehicle) => _boarding.RemoveAll(b => b.Vehicle == vehicle);
+    public void Forget(VehicleId vehicle)
+    {
+        _boarding.RemoveAll(b => b.Vehicle == vehicle);
+        Moves.Forget(vehicle);
+    }
 
     public void Hash(ref StateHasher hasher)
     {
@@ -512,5 +541,7 @@ internal sealed class VehicleOrders(VehicleSystem vehicles)
             hasher.Add(b.Seat);
             hasher.Add(b.Puts);
         }
+
+        Moves.Hash(ref hasher);
     }
 }

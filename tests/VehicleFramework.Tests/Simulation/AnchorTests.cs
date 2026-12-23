@@ -659,7 +659,7 @@ public class AnchorTests(ITestOutputHelper output)
         sim.World.TakeMessages();
         var goal = new Vector3(v.Position.X + 2000, WorldWater.Height, v.Position.Z + 20000);
         sim.Send(tick => new MoveOrder([who], goal) { Tick = tick });
-        sim.Run(1);
+        sim.RunClick();
         Assert.DoesNotContain(sim.World.TakeMessages(), m => m.Contains("lies at anchor", StringComparison.Ordinal));
         Assert.NotNull(v.Route.Goal);
         Way(v.Route.Goal!.Value);
@@ -680,7 +680,7 @@ public class AnchorTests(ITestOutputHelper output)
         Assert.True(HullDynamics.Idle(v));
         Assert.DoesNotContain(sim.World.TakeMessages(), m => m.Contains("stuck", StringComparison.OrdinalIgnoreCase) || m.Contains("aground", StringComparison.OrdinalIgnoreCase));
         sim.Send(tick => new MoveOrder([who], goal) { Tick = tick });
-        sim.Run(2);
+        sim.RunClick();
         Assert.Null(v.Route.Goal);
         Assert.Contains(sim.World.TakeMessages(), m => m.Contains("lies at anchor", StringComparison.Ordinal));
         // Wound down to idle over its response, never put astern.
@@ -783,13 +783,13 @@ public class AnchorTests(ITestOutputHelper output)
 
         var goal = new Vector3(0, WorldWater.Height, 800);
         sim.Send(tick => new MoveOrder([a], goal) { Tick = tick });
-        sim.Run(2);
+        sim.RunSeconds(1);
         Assert.Null(first.Route.Goal);
         Assert.Contains(sim.World.TakeMessages(), m => m.Contains("lies at anchor", StringComparison.Ordinal));
         Assert.Equal(DriveInput.Hold, first.Input);
 
         sim.Send(tick => new MoveOrder([a, b], goal) { Tick = tick });
-        sim.Run(2);
+        sim.RunClick();
         Assert.Null(first.Route.Goal);
         Assert.Null(second.Route.Goal);
         Assert.True(sim.Get(second.Id).Riders[0] == b, "its driver kept its seat");
@@ -798,7 +798,7 @@ public class AnchorTests(ITestOutputHelper output)
         Order(sim, first, drop: false, seconds: 20);
         Assert.False(VehicleAnchors.Out(first));
         sim.Send(tick => new MoveOrder([a, b], goal) { Tick = tick });
-        sim.Run(2);
+        sim.RunClick();
         Assert.NotNull(first.Route.Goal ?? first.Route.Final);
         Assert.NotNull(second.Route.Goal ?? second.Route.Final);
     }

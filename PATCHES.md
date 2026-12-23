@@ -93,3 +93,17 @@ The framework patches the engine only where the engine has no mod API for what i
 **Observed** (2026-12-22, macOS, Metal, a truck sent about 2 km): the line runs from the vehicle to its goal on the whole map and zoomed in, under the towns' marks and names, and ends at the map's edge.
 
 **Engine integration (proposal).** The Meitou Map tab drawing the mods' screen controls anchored to `MapImage` as the Faithful one does. The patch has to go then, or the lines are drawn twice.
+
+## Vehicle marker
+
+**Code:** `src/VehicleFramework/Display/VehicleMarker.cs` with the wheel's form in `Display/SteeringWheel.cs`, installed from `VehicleDisplay.Register`.
+
+**Why.** A right button held on the ground steers a vehicle directly, a click sends it there by a planned way, and which of the two is under way showed nowhere. The game's movement marker is where the player looks then, but it is made for people (1.25 m tall, lost beside a truck), and no mod API changes its form, size or colour.
+
+**What.** Two patches on `MarkerRenderer`. A postfix on `Append` (private; it puts one mesh's triangles into the list the renderer's vertex buffer is made of) adds a steering wheel after the marker's own mesh. A prefix on `Draw` (private; called for each of the marker's two passes) changes only the calls for the marker's mesh, and only where a selected character drives a vehicle: the marker grows with the vehicle and with the distance from the eye; under direct control (`VehicleSnapshot.Steered`), and after that until it has faded, the wheel is drawn in its place, in blue, facing the camera and turned as far as the point lies off the vehicle's nose. It is drawn as the marker is: it fades, and shows dimmer behind the scene. The marker of characters on foot, the red and the form of an attack move, and everything else drawn there keep as they are.
+
+**Safety.** Both methods (each the only one of its name), their parameters' names and types and the field with the marker's mesh are checked before patching; a mismatch or an exception logs `the movement marker stays the game's own for vehicles: <reason>` and it does. A renderer made before the patch has no wheel, and direct control then shows by the blue alone. A fault inside the prefix turns it off for the session (`the vehicle marker patch failed and is off`). `the vehicle marker patch runs.` is logged on the first marker drawn. Display only.
+
+**Observed** (2026-12-23, macOS, Metal, at night): a held button's marker is the game's, larger, for the first half second and the wheel from then on, turned left and right as the point lies, readable from near and from 150 m; a click's stays the game's, larger; one on foot has the game's own. Not seen on Vulkan.
+
+**Engine integration (proposal).** A mesh, a size and a colour a mod may give the movement marker, asked each time it is put down. Inert without a mod using it.

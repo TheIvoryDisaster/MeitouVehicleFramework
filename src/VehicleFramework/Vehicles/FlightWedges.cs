@@ -86,7 +86,7 @@ internal sealed class FlightWedges
     /// wedge pointing the way they go (from their middle): the nearest to the target leads and goes to the point itself, the others
     /// take the rows behind it as they stand, from left to right, each sent to its place. The same ones sent again keep their places.
     /// </summary>
-    public void Form(World world, VehicleSystem system, IReadOnlyList<Vehicle> air, Vector3 target, int convoy)
+    public void Form(World world, VehicleSystem system, IReadOnlyList<Vehicle> air, Vector3 target, int convoy, bool steer)
     {
         var old = _wedges.FirstOrDefault(w => w.Value.Members.Count == air.Count && air.All(w.Value.Members.Contains));
         if (old.Value is not null) _wedges.Remove(old.Key);
@@ -116,7 +116,7 @@ internal sealed class FlightWedges
                 var at = Flat(target) + right * (gap * (k - (count - 1) / 2f)) - ahead * (behind * row);
                 var place = row == 0 ? target : new Vector3(at.X, world.Walkability.GroundHeight(at.X, at.Y, target.Y), at.Y);
                 wedge.Places[v] = place;
-                VehicleDeckRoutes.Start(world, system, v, place);
+                VehicleDeckRoutes.Start(world, system, v, place, steer);
                 v.Flight!.Together = target;
             }
         }

@@ -61,7 +61,7 @@ public class SpeedLimitTests
     {
         var start = Start(going);
         sim.Send(tick => new MoveOrder(drivers, new Vector3(start.X, SimWorld.Ground, start.Y + Of(going).Far)) { Tick = tick });
-        sim.Run(1);
+        sim.RunClick();
     }
 
     /// <summary>
@@ -169,7 +169,7 @@ public class SpeedLimitTests
     [InlineData(TestVehicles.Boat)]
     public void SteeredByHandItGoesAsFastAsItMakes(string kind)
     {
-        const float Quick = 0.2f;
+        const float Quick = 0.1f;
         bool sea = kind == TestVehicles.Boat;
         using var sim = new SimWorld(lakeBed: sea ? -100 : null);
         var start = Start(sea ? Going.Sea : Going.Loose);
@@ -220,7 +220,7 @@ public class SpeedLimitTests
         Limit(sim, v, SpeedLimit.Quarter);
         var goal = new Vector3(0, SimWorld.Ground, 1100);
         sim.Send(tick => new MoveOrder([driver], goal) { Tick = tick });
-        sim.Run(1);
+        sim.RunClick();
         for (int second = 0; second < 600 && v.Route.Goal is not null; second++) sim.RunSeconds(1);
 
         Assert.True(Vector3.Distance(v.Position with { Y = SimWorld.Ground }, goal) < 60, $"ended at {v.Position} ({v.Route.Failure})");

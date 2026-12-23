@@ -52,7 +52,8 @@ internal static class VehicleDeckRoutes
     /// </summary>
     const float ParkGap = 6, ZoneGap = 10;
     /// <summary>
-    /// How many places nearest the goal are tried before the deck counts as full.
+    /// How many places nearest the goal are tried before the deck counts as full, those in a ramp's way in left out: beside a wide ramp they
+    /// alone were more, and an empty deck was full.
     /// </summary>
     const int SpotTries = 2000;
     /// <summary>
@@ -94,24 +95,45 @@ internal static class VehicleDeckRoutes
     #region Orders
 
     /// <summary>
-    /// A move order's goal for <paramref name="v"/>: kept as the order's (<see cref="VehicleRoute.Final"/>) and its first stage planned; a vehicle
-    /// with a deck of its own or on water simply drives there.
+    /// A move order's goal for <paramref name="v"/>: where it leads aboard, off or about a deck, kept as the order's
+    /// (<see cref="VehicleRoute.Final"/>) and its first stage planned; else simply driven to, on the way it has until the new one is found. Under
+    /// direct control (<paramref name="steer"/>) it is driven to straight, over ramps and decks too, and nothing is planned.
     /// </summary>
-    public static void Start(World world, VehicleSystem system, Vehicle v, Vector3 goal)
+    public static void Start(World world, VehicleSystem system, Vehicle v, Vector3 goal, bool steer = false)
     {
         var route = v.Route;
-        var kept = route.Keep();
-        route.Set(goal);
-        if (v.Definition.Deck is null && v.Definition.Medium == VehicleMedium.Ground)
+        if (!steer && Staged(system, v, goal))
         {
             route.Set(null);
             route.Final = goal;
             Plan(world, system, v);
+            return;
         }
 
-        // A plain drive (no deck stages) keeps its old path until the new one is in.
-        if (route.Goal == goal && route.Final is null && route.Forced == 0) route.Resume(kept);
+        var kept = route.Keep();
+        route.Set(goal);
+        route.Resume(kept, steer);
     }
+
+    /// <summary>
+    /// Direct control of <paramref name="v"/> ended with its point still far (<see cref="VehicleDriver"/>): from here on it is an order as any
+    /// other, in stages where it leads aboard, off or about a deck.
+    /// </summary>
+    public static void LetGo(VehicleSystem system, Vehicle v)
+    {
+        var route = v.Route;
+        if (route.Goal is not { } goal || route.Trailing || route.Chase is not null || !Staged(system, v, goal)) return;
+
+        route.Set(null);
+        route.Final = goal;
+    }
+
+    /// <summary>
+    /// Whether an order takes <paramref name="v"/> to <paramref name="goal"/> in stages: a ground vehicle without a deck of its own that stands on a
+    /// carrier's deck or is sent onto one.
+    /// </summary>
+    static bool Staged(VehicleSystem system, Vehicle v, Vector3 goal) =>
+        v.Definition.Deck is null && v.Definition.Medium == VehicleMedium.Ground && (Standing(system, v) is not null || Holding(system, v, goal) is not null);
 
     /// <summary>
     /// Whether a move to <paramref name="goal"/> takes <paramref name="v"/> aboard a carrier (<see cref="Holding"/>).
@@ -969,13 +991,14 @@ internal static class VehicleDeckRoutes
         });
 
         var half = new Vector2(v.Definition.HalfWidth, v.Definition.Size.Z / 2);
-        foreach (int cell in cells.Take(SpotTries))
+        int tries = 0;
+        foreach (int cell in cells)
         {
             var facing = Arriving(ways, spread.From, cell, v.Definition.Size.Z / 2) ?? along;
             var print = new DeckWays.Footprint(ways.Middle(cell), facing, half + new Vector2(ParkGap));
-            if (InWay(c, v, print) || !ways.Fits(print)) continue;
-
-            return new Place(cell, print with { Half = half }, ways.Way(spread.From, cell));
+            if (InWay(c, v, print)) continue;
+            if (ways.Fits(print)) return new Place(cell, print with { Half = half }, ways.Way(spread.From, cell));
+            if (++tries >= SpotTries) break;
         }
 
         return null;
@@ -1002,12 +1025,13 @@ internal static class VehicleDeckRoutes
         });
 
         var half = new Vector2(v.Definition.HalfWidth, v.Definition.Size.Z / 2);
-        foreach (int p in poses.Take(SpotTries))
+        int tries = 0;
+        foreach (int p in poses)
         {
             var print = new DeckWays.Footprint(turns.At(p), turns.Facing(p), half + new Vector2(ParkGap));
-            if (InWay(c, v, print) || !ways.Fits(print)) continue;
-
-            return (p, print with { Half = half });
+            if (InWay(c, v, print)) continue;
+            if (ways.Fits(print)) return (p, print with { Half = half });
+            if (++tries >= SpotTries) break;
         }
 
         return null;

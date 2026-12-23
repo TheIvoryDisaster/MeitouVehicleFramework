@@ -261,7 +261,6 @@ internal static class VehicleDriver
     static DriveInput Asked(Vehicle v, float dt, GroundMap? map, Func<float, float, float>? bed)
     {
         var route = v.Route;
-        route.SinceOrder += dt;
         route.SinceAsk += dt;
         if (route.Tactic is { } tactic && route.Goal is { } point) return Tactical(v, route, point, tactic, map, dt);
 
@@ -285,7 +284,7 @@ internal static class VehicleDriver
             }
         }
 
-        if (route.Goal is not { } goal) return DriveInput.Hold;
+        if (route.Goal is not { } goal) return Coasts(v) ? default : DriveInput.Hold;
         if (route.Steering && !following && route.Forced == 0) return Direct(v, route, goal, dt);
         // A hull sent alone goes by its helm's zones: a point abeam it slides to on its thrusters, one close astern it backs to.
         if (water && Helmed(v, goal, bed) is Helm.Strafe or Helm.Astern) return Manoeuvre(v, route, goal, dt);
@@ -351,6 +350,12 @@ internal static class VehicleDriver
     }
 
     /// <summary>
+    /// Whether <paramref name="v"/> rolls on without a goal: the player's order it goes by next waits (<see cref="PlayerMoves"/>), and it took
+    /// the wheel from the combat AI.
+    /// </summary>
+    static bool Coasts(Vehicle v) => v.PlayerMove is { Direct: false } && v.GroundSpeed > VehicleExits.ExitSpeed;
+
+    /// <summary>
     /// Direct control: straight at <paramref name="goal"/>, whatever lies between, turning toward it. The speed
     /// is by how far the point is from the body: none (the brakes) within <see cref="DirectStop"/>, the full speed from
     /// <see cref="DirectFull"/> on, a share of it in between. A point behind (past a right angle off the nose) within
@@ -362,7 +367,6 @@ internal static class VehicleDriver
     {
         var d = v.Definition;
         bool hull = d.Medium == VehicleMedium.Water;
-        route.Steered += dt;
         (route.Reversing, route.Swing, route.Stuck) = (0, 0, 0);
 
         float far = Outside(v, goal);

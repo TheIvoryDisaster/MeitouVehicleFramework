@@ -45,7 +45,7 @@ sealed class MapRoutes(ModContext mod, Func<WorldSnapshot?> shown) : IUiExtensio
     /// no follower of a convoy.
     /// </summary>
     static IEnumerable<VehicleSnapshot> Routes(WorldSnapshot snapshot) => snapshot.Vehicles.Where(v =>
-        v is { Goal: not null, Destroyed: false } && (v.PathAhead.Count > 0 || v.Flight is not null) && !Follows(v.Column));
+        v is { Goal: not null, Destroyed: false } && (v.PathAhead.Count > 0 && !v.Steered || v.Flight is not null) && !Follows(v.Column));
 
     /// <summary>
     /// Whether a convoy's role (<see cref="VehicleSnapshot.Column"/>) is a follower's.

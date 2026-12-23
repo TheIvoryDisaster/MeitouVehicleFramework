@@ -318,6 +318,12 @@ public sealed record SetCombatStance(VehicleId Vehicle, CombatStance Stance) : S
 public sealed record SetSpeedControl(bool Characters) : SimCommand, IPausedCommand;
 
 /// <summary>
+/// Tells how many seconds of game time pass in one of the player's (the game's speed, 1 the default): a held button is told from a click by the
+/// player's time. Taken while paused too.
+/// </summary>
+public sealed record SetClockSpeed(float Speed) : SimCommand, IPausedCommand;
+
+/// <summary>
 /// Ends a vehicle's move order as a stop to its driver does (nothing without one under way, <see cref="VehicleSnapshot.Ordered"/>); an air
 /// vehicle then does where it stops what its mode says (<see cref="FlightModeOrder"/>). Not taken while paused: it would come before a move
 /// order given ahead of it.

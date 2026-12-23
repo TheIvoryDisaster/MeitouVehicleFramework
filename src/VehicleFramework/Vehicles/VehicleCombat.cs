@@ -238,6 +238,16 @@ internal sealed class VehicleCombat(VehicleSystem vehicles)
     }
 
     /// <summary>
+    /// The player gave <paramref name="v"/>'s driver a move order, which may still wait (<see cref="PlayerMoves"/>): the AI's route ends at once,
+    /// one the player gave goes on until then.
+    /// </summary>
+    public void Sent(World world, Vehicle v)
+    {
+        if (Drives(v)) v.Route.Set(null);
+        Ordered(world, v);
+    }
+
+    /// <summary>
     /// The player set <paramref name="v"/>'s flight mode: in a fight, a driving order that drops the AI's steer, and a landing it then makes where
     /// it is (its pilot lands only from a hover without a goal).
     /// </summary>
@@ -580,12 +590,12 @@ internal sealed class VehicleCombat(VehicleSystem vehicles)
     }
 
     /// <summary>
-    /// Whether <paramref name="v"/>'s driver is after a player's order (not the AI's own route): a goal or a staged one, steering by hand, an air
-    /// vehicle landing.
+    /// Whether <paramref name="v"/>'s driver is after a player's order (not the AI's own route): a goal or a staged one, steering by hand, one
+    /// just given that waits, an air vehicle landing.
     /// </summary>
     internal static bool Ordered(Vehicle v) =>
         !Drives(v)
-        && (v.Route.Goal is not null || v.Route.Final is not null || v.Route.Steering || v.Flight is { Landing: true } or { LandAsked: true });
+        && (v.Route.Goal is not null || v.Route.Final is not null || v.Route.Steering || v.PlayerMove is not null || v.Flight is { Landing: true } or { LandAsked: true });
 
     /// <summary>
     /// How long a ground vehicle the AI drives may get no farther than <see cref="PinnedMove"/> (units, or its length) with hostiles at its body

@@ -382,12 +382,12 @@ internal sealed class VehicleColumns
     /// members get out of their cluster (<see cref="Gather"/>), a sea column by <see cref="SeaLeader"/>; its leader is sent to the target itself. The same vehicles sent again while they are a column stay one, with its trail.
     /// </summary>
     public void Form(World world, VehicleSystem system, IReadOnlyList<Vehicle> ordered, IReadOnlyDictionary<Vehicle, Vector3> places, Vector3 target,
-        int convoy)
+        int convoy, bool steer)
     {
         foreach (var medium in new[] { VehicleMedium.Ground, VehicleMedium.Water })
         {
             var members = ordered.Where(v => v.Definition.Medium == medium && Grouped(world, v, system.CharacterSpeeds) && places.TryGetValue(v, out var place)
-                && v.Route.Goal == place && v.Route.Final is null && v.Route.Forced == 0).ToList();
+                && v.Route.Goal == place && v.Route.Final is null && v.Route.Forced == 0 && !VehicleDeckRoutes.Aboard(system, v)).ToList();
             if (members.Count < 2 || Vector2.Distance(Flat(members[0].Position), Flat(target)) < Far)
             {
                 if (medium == VehicleMedium.Ground) SetOff(world, system, ordered, places, target, convoy);
@@ -414,16 +414,13 @@ internal sealed class VehicleColumns
             foreach (var v in column.Members) column.Places[v] = places[v];
             column.Stage = 0;   // hulls: the route is taken anew from the leader's way to this order's point
 
-            // The leader's second goal of this order is no second order: it does not make it steer.
             var leader = column.Members[0];
-            var (steering, steered) = (leader.Route.Steering, leader.Route.Steered);
-            VehicleDeckRoutes.Start(world, system, leader, target);
-            (leader.Route.Steering, leader.Route.Steered) = (steering, steered);
+            VehicleDeckRoutes.Start(world, system, leader, target, steer);
             column.Places[leader] = target;
-            if (medium == VehicleMedium.Ground && !steering && column.Departures[leader] is { Out: false, Exit: { } exit }) PlanAhead(leader, exit);
+            if (medium == VehicleMedium.Ground && !steer && column.Departures[leader] is { Out: false, Exit: { } exit }) PlanAhead(leader, exit);
 
             // Hulls whose turn to set off has not come lie still, and the leader's way is searched round them.
-            if (medium == VehicleMedium.Water && !steering)
+            if (medium == VehicleMedium.Water && !steer)
                 foreach (var v in column.Members.Skip(1)) v.Route.Lying = !column.Followers[v].Released;
 
             // One number per column: the convoy's own for the first medium.

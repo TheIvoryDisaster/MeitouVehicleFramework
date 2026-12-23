@@ -115,8 +115,9 @@ internal static class VehicleConvoys
     /// from among parked vehicles, <see cref="VehicleColumns.SetOff"/>); several, each to its
     /// place of a grid round it facing the way they go (from their middle), its places front row first and none under another vehicle that
     /// stands there, given so that their ways in all are the shortest (<see cref="Assign"/>): taken by rank as they stood, their ways crossed.
+    /// With <paramref name="steer"/> they are under direct control: each drives straight at its point, and no way is planned.
     /// </summary>
-    public static void Send(World world, VehicleSystem system, IReadOnlyList<Vehicle> moved, Vector3 target, int convoy)
+    public static void Send(World world, VehicleSystem system, IReadOnlyList<Vehicle> moved, Vector3 target, int convoy, bool steer = false)
     {
         foreach (var v in moved) v.Convoy = convoy;
 
@@ -125,7 +126,7 @@ internal static class VehicleConvoys
         foreach (var v in air) v.Flight!.Together = null;
         if (air.Count > 1)
         {
-            system.Wedges.Form(world, system, air, target, convoy);
+            system.Wedges.Form(world, system, air, target, convoy, steer);
             moved = [.. moved.Except(air)];
             if (moved.Count == 0) return;
         }
@@ -136,7 +137,7 @@ internal static class VehicleConvoys
         {
             foreach (var v in aboard.OrderBy(v => Vector2.Distance(Flat(v.Position), Flat(target))).ThenBy(v => v.Id.Value))
             {
-                VehicleDeckRoutes.Start(world, system, v, target);
+                VehicleDeckRoutes.Start(world, system, v, target, steer);
                 v.Route.Group = true;
             }
 
@@ -147,7 +148,7 @@ internal static class VehicleConvoys
         var places = new Dictionary<Vehicle, Vector3>();
         if (moved.Count == 1)
         {
-            VehicleDeckRoutes.Start(world, system, moved[0], target);
+            VehicleDeckRoutes.Start(world, system, moved[0], target, steer);
             if (moved[0].Route.Goal is { } goal) system.Columns.SetOff(world, system, moved, new Dictionary<Vehicle, Vector3> { [moved[0]] = goal }, target, convoy);
             return;
         }
@@ -187,12 +188,11 @@ internal static class VehicleConvoys
 
         foreach (var v in byFront)
         {
-            VehicleDeckRoutes.Start(world, system, v, places[v]);
+            VehicleDeckRoutes.Start(world, system, v, places[v], steer);
             v.Route.Group = true;
         }
 
-        system.Columns.Form(world, system, byFront, places, target, convoy);
-
+        system.Columns.Form(world, system, byFront, places, target, convoy, steer);
     }
 
     /// <summary>

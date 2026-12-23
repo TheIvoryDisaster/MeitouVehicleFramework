@@ -148,7 +148,7 @@ public class ConvoyStopTests
 
         sim.RunSeconds(1);
         Order(sim, [.. drivers]);
-        sim.Run(1);
+        sim.RunClick();
         Assert.Equal(column, sim.Vehicles.Columns.Of(cars[0]) is { Scatter: false });
         return (cars, [.. drivers]);
     }

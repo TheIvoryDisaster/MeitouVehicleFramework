@@ -119,6 +119,11 @@ sealed class SimWorld : IDisposable
     public void RunSeconds(float seconds) => Run((int)MathF.Ceiling(seconds / World.TickSeconds));
 
     /// <summary>
+    /// Runs the ticks a move order just queued waits as a click (<see cref="PlayerMoves"/>), to the one it is carried out in.
+    /// </summary>
+    public void RunClick() => RunSeconds(PlayerMoves.ClickSeconds);
+
+    /// <summary>
     /// Queues <paramref name="make"/>'s command for the next tick.
     /// </summary>
     public void Send(Func<long, SimCommand> make) => World.Commands.Enqueue(make(World.Tick));

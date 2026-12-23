@@ -37,6 +37,10 @@ internal sealed class DeckFloor
     readonly float _step;
     readonly Dictionary<int, int[]> _ways = [];
     readonly List<Site> _sites;
+    /// <summary>
+    /// How far each cell's middle is from the nearest building carried (units; NaN: not asked yet), for <see cref="Built"/>.
+    /// </summary>
+    readonly float[] _gap;
 
     DeckFloor(World world, Vehicle v, DeckDefinition deck, int cargo)
     {
@@ -50,6 +54,8 @@ internal sealed class DeckFloor
         _floor = new float[_free.Length];
         _step = deck.Step;
         _sites = Sites(world, v, out _pending);
+        _gap = new float[_free.Length];
+        Array.Fill(_gap, float.NaN);
         for (int i = 0; i < _free.Length; i++)
         {
             var at = Middle(i);
@@ -59,9 +65,32 @@ internal sealed class DeckFloor
     }
 
     /// <summary>
-    /// Whether the point (x, z) of the vehicle's space at the floor's <paramref name="height"/> lies on or beside a building it carries.
+    /// Whether the point (x, z) of the vehicle's space at the floor's <paramref name="height"/> lies within <see cref="Margin"/> of a building
+    /// it carries. Read from its cell's distance where that settles it: it changes by no more than the point is off the cell's middle. One plan
+    /// over a deck asks for it 100,000 times and more (<see cref="DeckWays"/>), and asked of every building each it took 0.1 s.
     /// </summary>
-    public bool Built(Vector2 at, float height) => _sites.Exists(s => s.Holds(at, height));
+    public bool Built(Vector2 at, float height)
+    {
+        if (_sites.Count == 0) return false;
+        if (CellAt(at) is not int cell) return Gap(at, height) < Margin;
+
+        var middle = Middle(cell);
+        if (float.IsNaN(_gap[cell])) _gap[cell] = Gap(middle, _floor[cell]);
+        float off = Vector3.Distance(new Vector3(at.X, height, at.Y), new Vector3(middle.X, _floor[cell], middle.Y));
+        if (_gap[cell] - off >= Margin) return false;
+
+        return _gap[cell] + off < Margin || Gap(at, height) < Margin;
+    }
+
+    /// <summary>
+    /// How far the point (x, z) at the floor's <paramref name="height"/> is from the nearest building carried (units; 0 on one).
+    /// </summary>
+    float Gap(Vector2 at, float height)
+    {
+        float least = float.MaxValue;
+        foreach (var site in _sites) least = MathF.Min(least, site.From(at, height));
+        return least;
+    }
 
     #region Making
 
@@ -86,14 +115,14 @@ internal sealed class DeckFloor
     readonly record struct Site(Construction.BuildSite Building, Meitou.Simulation.Carriers.CarriedSite Mount, Func<Construction.BuildSite, Vector2, float?> Gap)
     {
         /// <summary>
-        /// Whether the point (x, z) of the vehicle's space at the deck's <paramref name="height"/> lies within <see cref="Margin"/> of the
-        /// building's footprint. The point goes by the building's own place, so it does not matter where the vehicle is.
+        /// How far the point (x, z) of the vehicle's space at the deck's <paramref name="height"/> is from the building's footprint (units; 0 on
+        /// it). The point goes by the building's own place, so it does not matter where the vehicle is.
         /// </summary>
-        public bool Holds(Vector2 at, float height)
+        public float From(Vector2 at, float height)
         {
             var own = Vector3.Transform(new Vector3(at.X, height, at.Y) - Mount.Local, Quaternion.Conjugate(Mount.Turn));
             var world = Building.Position + Vector3.Transform(own, Building.Rotation);
-            return Gap(Building, new Vector2(world.X, world.Z)) is { } gap && gap < Margin;
+            return Gap(Building, new Vector2(world.X, world.Z)) ?? float.MaxValue;
         }
     }
 

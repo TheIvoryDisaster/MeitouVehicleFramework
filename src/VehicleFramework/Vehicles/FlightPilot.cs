@@ -8,7 +8,7 @@ namespace VehicleFramework.Vehicles;
 /// straight there at its cruise height over the ground and clear of what stands on it ahead (<see cref="Level"/>), slowing where it
 /// cannot climb in time, and at the end hovers or, in <see cref="FlightMode.Land"/>, finds the nearest spot that takes it
 /// (<see cref="FlightSpots"/>), moves over it and comes straight down slowly until its wheels stand (a curved landing approach was tried and
-/// looked erratic). Move orders in quick succession are flown
+/// looked erratic). A held button's orders are flown
 /// straight at, by hand. Without a pilot or broken it falls. One lifted by gas (<see cref="GasLift"/>) is flown the same way, its
 /// nose always toward where it goes; without a pilot it hangs adrift, broken it sinks, and only destroyed it falls. What it asks of
 /// the body is in its <see cref="FlightState"/>.
@@ -28,10 +28,9 @@ internal static partial class FlightPilot
     /// </summary>
     const float HoldGain = 0.8f, HoldSpeed = 60;
     /// <summary>
-    /// Flown by hand: how far the point asks for its full speed (units), how near it asks for none, and the seconds of it after which
-    /// the end of the orders ends the move.
+    /// Flown by hand: how far the point asks for its full speed (units) and how near it asks for none.
     /// </summary>
-    const float ManualFull = 600, ManualNear = 25, ManualSeconds = 1;
+    const float ManualFull = 600, ManualNear = 25;
     /// <summary>
     /// A wedge's follower: the speed toward its place per unit off it (per second), and the speed (units per second) under which it
     /// keeps its nose where it is.
@@ -185,7 +184,6 @@ internal static partial class FlightPilot
         var f = v.Flight!;
         var flight = v.Definition.Flight!;
         var route = v.Route;
-        route.SinceOrder += dt;
         if (route.Tactic is null) f.Tactic = null;
         (f.Velocity, f.Rise) = (Vector2.Zero, 0);
         f.Above = v.Position.Y + FlightSpots.Bottom(v.Definition) - FlightSpots.Surface(world, physics, v, v.Position.X, v.Position.Z);
@@ -515,11 +513,8 @@ internal static partial class FlightPilot
         if (route.Steering && route.SinceOrder > VehicleRoute.SteerGap)
         {
             route.Steering = false;
-            if (route.Steered >= ManualSeconds)
-            {
-                Arrive(v, f, Stops(v));
-                return;
-            }
+            Arrive(v, f, Stops(v));
+            return;
         }
 
         // To land at the end of its leg it picks its spot on the way in and flies straight to that: looking only once it hovered
@@ -535,11 +530,7 @@ internal static partial class FlightPilot
         float far = to.Length();
         var way = far > 1 ? to / far : Heading(v);
         float speed;
-        if (route.Steering)
-        {
-            route.Steered += dt;
-            speed = far < ManualNear ? 0 : v.Makes * MathF.Min(1, far / ManualFull);
-        }
+        if (route.Steering) speed = far < ManualNear ? 0 : v.Makes * MathF.Min(1, far / ManualFull);
         else
         {
             if (far < ArriveRadius && v.GroundSpeed < ArriveSpeed)

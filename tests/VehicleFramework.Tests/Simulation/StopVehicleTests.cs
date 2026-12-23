@@ -21,7 +21,7 @@ public class StopVehicleTests
     static void Order(SimWorld sim, float far, params CharacterId[] drivers)
     {
         sim.Send(tick => new MoveOrder(drivers, new Vector3(0, SimWorld.Ground, far)) { Tick = tick });
-        sim.Run(1);
+        sim.RunClick();
     }
 
     static (Vehicle V, CharacterId Driver) Manned(SimWorld sim, string kind, float x = 0)
@@ -107,10 +107,10 @@ public class StopVehicleTests
         Assert.Equal(FlightPhase.Hover, v.Flight.Phase);
 
         // Under direct control there is no order to stop either: letting the button go is that.
-        for (int k = 0; k < 10; k++)
+        for (int k = 0; k < 20; k++)
         {
-            Order(sim, 6000, driver);
-            sim.RunSeconds(0.2f);
+            sim.Send(tick => new MoveOrder([driver], new Vector3(0, SimWorld.Ground, 6000)) { Tick = tick });
+            sim.RunSeconds(0.1f);
         }
 
         Assert.True(v.Route.Steering);

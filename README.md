@@ -19,7 +19,7 @@ Originally developed for [the MadBeep mod](https://github.com/deseven/MeitouMadB
 
 ### Driving
 - Move orders as for any character: vehicles find their way round terrain, buildings, water and each other
-- Direct control with a held right button
+- Direct control with a held right button, shown by a steering wheel where you point
 - Convoys: columns on the ground and at sea, wedges in the air, all at the pace of the slowest
 - Settings of each vehicle's own: speed limit, flying height, and what its crew does when attacked
 

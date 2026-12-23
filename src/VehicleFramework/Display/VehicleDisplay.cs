@@ -29,6 +29,7 @@ sealed class VehicleDisplay(ModContext mod, IReadOnlyList<Func<BlastEffect, bool
 
     readonly DrivenVehicles _driven = new();
     readonly HudSettings _hud = new();
+    readonly GameClock _clock = new();
     VehicleHud Hud => field ??= new VehicleHud(mod, _driven, _hud, vehicle => Info.Open(vehicle));
     internal VehicleToolbar Toolbar => field ??= new VehicleToolbar(mod, _driven, _hud);
 
@@ -87,6 +88,7 @@ sealed class VehicleDisplay(ModContext mod, IReadOnlyList<Func<BlastEffect, bool
         mod.AddPlacementRule(new PlacementRule { Refuse = Refuse });
         VehicleConsole.Register(mod, Info);
         TyreTracks.Install(mod);
+        VehicleMarker.Install(mod);
         mod.AddKeyAction("test-break", "Break vehicle (test, Shift; +Ctrl: in 5 s)", context => Test(context, destroy: false), Meitou.Game.Host.Input.Key.Z);
         mod.AddKeyAction("test-destroy", "Destroy vehicle (test, Shift; +Ctrl: in 5 s)", context => Test(context, destroy: true), Meitou.Game.Host.Input.Key.X);
     }
@@ -182,6 +184,8 @@ sealed class VehicleDisplay(ModContext mod, IReadOnlyList<Func<BlastEffect, bool
         Info.Sync();
         Picker.Sync(frame);
         Toolbar.Update(frame);
+        if (_clock.Ask(frame.WorldNumber, frame.Snapshot, frame.Speed) is { } speed) mod.Enqueue(new SetClockSpeed(speed) { Tick = mod.Tick });
+        VehicleMarker.Update(_driven.Of(frame.Snapshot));
     }
 
     internal void PanelAsked(VehicleId id) => (_panelVehicle, _panelFrame) = (id, _frames);

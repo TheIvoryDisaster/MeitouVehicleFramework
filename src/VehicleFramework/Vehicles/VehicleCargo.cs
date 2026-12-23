@@ -7,7 +7,8 @@ namespace VehicleFramework.Vehicles;
 /// standing on its deck as cargo (<see cref="Construction.BuildSite.Mount"/>) whenever its deck is closed, and moves them with it; while the deck
 /// is closed they are stowed (<see cref="Construction.BuildSite.Stowed"/>: out of the static world, drawn with the vehicle), and once it opens they
 /// stand again where it stopped. A storage's inventory and a turret go with their buildings (their places follow). On a closed deck only
-/// what makes sense on the road is used (decided by the user): storage, turrets, seats and beds, not benches. Serial phases.
+/// what makes sense on the road is used (decided by the user): storage, turrets, seats and beds, not benches. They are in no outpost, and go with their vehicle when it is
+/// destroyed, removed or no longer known to any mod. Serial phases.
 /// </summary>
 internal static class VehicleCargo
 {
@@ -47,6 +48,7 @@ internal static class VehicleCargo
     static void Load(World world, Vehicle v, DeckDefinition deck)
     {
         var back = Quaternion.Conjugate(v.Rotation);
+        List<string>? taken = null;
         foreach (var site in world.Buildings.All)
         {
             if (site.Carried is not null || site.Parent is not null || site.Destroyed) continue;
@@ -55,9 +57,59 @@ internal static class VehicleCargo
             if (!deck.Holds(local, DeckReach)) continue;
 
             site.Carried = new CarriedSite(v.Id.Carrier, local, Quaternion.Normalize(back * site.Rotation));
-            if (site.Town > 0) Meitou.Simulation.Construction.ConstructionSystem.LeaveTown(world, site);   // built there before a deck's buildings were in no town
             v.Cargo.Add(site.Id);
+            (taken ??= []).Add(site.Id);
         }
+
+        if (taken is not null) LeaveTowns(world, taken);
+    }
+
+    /// <summary>
+    /// Right after a load, before the first tick: every deck's buildings are its vehicle's again and those of <paramref name="strays"/> nobody's,
+    /// all out of the outposts. The engine's repair of a loaded save has just put them in the nearest one (nobody carried them yet), and
+    /// refitted with them in it that outpost would move over to the vehicle.
+    /// </summary>
+    public static void Settle(World world, IEnumerable<Vehicle> vehicles, IReadOnlyCollection<string> strays)
+    {
+        foreach (var v in vehicles)
+            if (v.Definition is { Deck: { } deck, Ramp: not null }) Load(world, v, deck);
+
+        if (strays.Count > 0) LeaveTowns(world, strays);
+    }
+
+    /// <summary>
+    /// Takes the buildings <paramref name="ids"/>, with what is in or on them, out of the outposts they are in, then has each of those refitted
+    /// once: never while some of them still count as its own.
+    /// </summary>
+    static void LeaveTowns(World world, IReadOnlyCollection<string> ids)
+    {
+        var reg = world.Buildings;
+        var leaving = ids.ToHashSet();
+        var towns = new List<int>();
+        foreach (var site in reg.All)
+        {
+            if (site.Town <= 0 || !Among(leaving, site)) continue;
+
+            if (!towns.Contains(site.Town)) towns.Add(site.Town);
+            (site.Town, site.ForeignTown, site.InNoTown) = (0, Meitou.Data.Save.Hand.NoTown, true);
+        }
+
+        if (towns.Count == 0) return;
+
+        reg.Changed();
+        Refit(world, towns);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="site"/> is one of <paramref name="ids"/>, or in or on one.
+    /// </summary>
+    static bool Among(HashSet<string> ids, Construction.BuildSite site) =>
+        ids.Contains(site.Id) || site.Parent is { } parent && ids.Contains(parent) || site.Container is { } container && ids.Contains(container);
+
+    static void Refit(World world, List<int> towns)
+    {
+        foreach (int number in towns)
+            if (world.Buildings.FindTown(number) is { } town) Construction.ConstructionSystem.ReassessTown(world, town);
     }
 
     /// <summary>
@@ -97,18 +149,28 @@ internal static class VehicleCargo
     }
 
     /// <summary>
-    /// <paramref name="v"/> is destroyed: every building on its deck (its cargo and what stands on an open deck), with what is
-    /// mounted on it, is gone for good, its contents with it (the engine would drop a removed storage's items where it stood).
-    /// Returns them as they stood, for the debris.
+    /// <paramref name="v"/> is gone (destroyed or removed): so is every building on its deck, its cargo and what stands on an open deck
+    /// (<see cref="Clear(World, IReadOnlyCollection{string})"/>).
     /// </summary>
-    public static IReadOnlyList<BlownSite> Wreck(World world, Vehicle v)
+    public static IReadOnlyList<BlownSite> Clear(World world, Vehicle v)
     {
         if (v.Definition is { Deck: { } deck, Ramp: not null }) Load(world, v, deck);
-        if (v.Cargo.Count == 0) return [];
+        var cleared = Clear(world, v.Cargo);
+        v.Cargo.Clear();
+        return cleared;
+    }
+
+    /// <summary>
+    /// Takes the buildings <paramref name="ids"/>, with what is in or on them, out of the world for good, their contents with them (the engine
+    /// would drop a removed storage's items where it stood). Returns them as they stood.
+    /// </summary>
+    public static IReadOnlyList<BlownSite> Clear(World world, IReadOnlyCollection<string> ids)
+    {
+        if (ids.Count == 0) return [];
 
         var reg = world.Buildings;
         var gone = new List<Construction.BuildSite>();
-        foreach (var id in v.Cargo)
+        foreach (var id in ids)
         {
             if (reg.Find(id) is not { } site) continue;
 
@@ -116,7 +178,8 @@ internal static class VehicleCargo
             gone.AddRange(reg.All.Where(o => o.Container == id || o.Parent == id));
         }
 
-        var blown = new List<BlownSite>();
+        var cleared = new List<BlownSite>();
+        var towns = new List<int>();
         foreach (var site in gone.Distinct())
         {
             if (world.Machines.Find(site.Id) is { } machine)
@@ -132,28 +195,11 @@ internal static class VehicleCargo
 
             if (!reg.Remove(site)) continue;
 
-            blown.Add(new BlownSite(site.Record, site.Position, site.Rotation));
-            if (reg.FindTown(site.Town) is { } town) Construction.ConstructionSystem.ReassessTown(world, town);
+            cleared.Add(new BlownSite(site.Record, site.Position, site.Rotation));
+            if (site.Town > 0 && !towns.Contains(site.Town)) towns.Add(site.Town);
         }
 
-        v.Cargo.Clear();
-        return blown;
-    }
-
-    /// <summary>
-    /// Lets the cargo go where it stands (the vehicle is removed).
-    /// </summary>
-    public static void Unload(World world, Vehicle v)
-    {
-        foreach (var id in v.Cargo)
-        {
-            if (world.Buildings.Find(id) is not { } site) continue;
-
-            site.Carried = null;
-            site.Stowed = false;
-        }
-
-        if (v.Cargo.Count > 0) world.Buildings.Changed();
-        v.Cargo.Clear();
+        Refit(world, towns);
+        return cleared;
     }
 }

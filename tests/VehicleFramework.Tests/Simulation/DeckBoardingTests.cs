@@ -13,7 +13,7 @@ namespace VehicleFramework.Tests.Simulation;
 /// </summary>
 public class DeckBoardingTests
 {
-    const string Back = "test-lorry-back", Front = "test-lorry-front", Narrow = "test-lorry-narrow", Wide = "test-wide-car";
+    const string Back = "test-lorry-back", Front = "test-lorry-front", Narrow = "test-lorry-narrow", Broad = "test-lorry-broad", Wide = "test-wide-car", Long = "test-long-car";
     const float DeckHeight = 5;
 
     /// <summary>
@@ -55,14 +55,35 @@ public class DeckBoardingTests
         Ramp = new RampDefinition(new Vector3(0, 4.5f, -150), 30, 50) { Side = RampSide.Back, Slides = true, Lowered = 0.35f, Seconds = 1 },
     };
 
+    /// <summary>
+    /// A lorry 20 wide, its port side one ramp 25 wide: a long car's way in over it takes more of the deck's cells than the places tried for one.
+    /// </summary>
+    static VehicleDefinition BroadLorry() => Lorry(Broad, RampSide.Back) with
+    {
+        Size = new Vector3(200, 10, 300),
+        Wheels = [.. new[] { -100f, 0, 100 }.SelectMany(z => new[] { new WheelDefinition(new Vector3(90, -5, z), 3) { Driven = true },
+            new WheelDefinition(new Vector3(-90, -5, z), 3) { Driven = true } })],
+        Boxes = [],
+        Deck = new DeckDefinition(new Vector2(-98, -146), new Vector2(98, 146), DeckHeight),
+        Ramp = new RampDefinition(new Vector3(99, 4.5f, 0), 250, 50) { Side = RampSide.Port, Slides = true, Lowered = 0.35f, Seconds = 1 },
+    };
+
     static IReadOnlyDictionary<string, VehicleDefinition> Definitions()
     {
         var all = TestVehicles.All.ToDictionary();
         all[Back] = Lorry(Back, RampSide.Back);
         all[Narrow] = NarrowLorry();
+        all[Broad] = BroadLorry();
         all[Front] = Lorry(Front, RampSide.Front);
         all[DeckLevelTests.PlatformDefinition.Id] = DeckLevelTests.PlatformDefinition;
         all[Wide] = TestVehicles.CarDefinition with { Id = Wide, Name = "Wide car", Size = new Vector3(60, 6, 24) };
+        all[Long] = TestVehicles.CarDefinition with
+        {
+            Id = Long, Name = "Long car", Size = new Vector3(15, 6, 80), Wheels = [.. TestVehicles.CarDefinition.Wheels.Select(w => w with
+            {
+                Mount = w.Mount with { Z = MathF.CopySign(30, w.Mount.Z) },
+            })],
+        };
         return all;
     }
 
@@ -224,7 +245,7 @@ public class DeckBoardingTests
         var cars = new[] { Car(sim, -80, -500, 0), Car(sim, 80, -520, 0) };
         bool Ordered(VehicleId id) => sim.Vehicles.View(sim.World, id)!.Ordered;
         Order(sim, OnDeck(c, 0, 60), cars[0].Driver, cars[1].Driver);
-        sim.Run(1);
+        sim.RunClick();
         bool waited = false;
         for (float t = 0; t < 120 && cars.Any(x => Ordered(x.Car)); t += 0.5f)
         {
@@ -302,6 +323,7 @@ public class DeckBoardingTests
 
         sim.World.TakeMessages();
         Order(sim, new Vector3(0, SimWorld.Ground, -500), driver);
+        sim.RunClick();
         var (done, crossings) = Leaving(sim, c, car, 120);
         Assert.True(done, $"still leaving at {Local(c, sim.Get(car).Position)}");
         Assert.Empty(sim.World.TakeMessages());
@@ -321,6 +343,7 @@ public class DeckBoardingTests
         Assert.True(VehicleLoads.OnDeck(sim.Get(car), c));
 
         Order(sim, new Vector3(0, SimWorld.Ground, -500), driver);
+        sim.RunClick();
         var (done, crossings) = Leaving(sim, c, car, 120);
         Assert.True(done, $"still leaving at {Local(c, sim.Get(car).Position)}");
         Assert.False(VehicleLoads.OnDeck(sim.Get(car), c));
@@ -368,6 +391,103 @@ public class DeckBoardingTests
         Order(sim, OnDeck(c, 0, -10), driver);
         Assert.True(Done(sim, 120, car));
         Assert.True(MathF.Abs(Local(c, sim.Get(car).Position).Z) < 60, $"not back on the main deck: at {Local(c, sim.Get(car).Position)}");
+    }
+
+    #endregion
+
+    [Fact]
+    public void AnOrderJustInsideAWideRampParksBeyondItsWayIn()
+    {
+        var (sim, c) = Carrier(Broad, 0);
+        using var _ = sim;
+        var (car, driver) = Car(sim, 350, 0, -MathF.PI / 2, Long);
+        sim.World.TakeMessages();
+
+        Order(sim, OnDeck(c, 90, 0), driver);
+        Assert.True(Done(sim, 240, car), $"still going at {Local(c, sim.Get(car).Position)}");
+        Assert.Empty(sim.World.TakeMessages());
+        Assert.True(VehicleLoads.OnDeck(sim.Get(car), c), $"not aboard: at {Local(c, sim.Get(car).Position)}");
+    }
+
+    #region By hand
+
+    /// <summary>
+    /// Orders <paramref name="driver"/> to <paramref name="goal"/> every tick for <paramref name="seconds"/>, as a held right button does.
+    /// </summary>
+    static void Hold(SimWorld sim, Vector3 goal, float seconds, CharacterId driver)
+    {
+        for (int tick = 0; tick < seconds / sim.World.TickSeconds; tick++)
+        {
+            Order(sim, goal, driver);
+            sim.Run(1);
+        }
+    }
+
+    [Fact]
+    public void AHeldButtonDrivesACarStraightUpTheRampAndOffAgain()
+    {
+        var (sim, c) = Carrier(Back, 0);
+        using var _ = sim;
+        var (car, driver) = Car(sim, 0, -300, 0);
+        sim.World.TakeMessages();
+
+        Hold(sim, OnDeck(c, 0, 60), 1, driver);
+        Assert.True(sim.Get(car).Route is { Steering: true, Trip: null, Final: null }, "not under direct control");
+        Hold(sim, OnDeck(c, 0, 60), 20, driver);
+        Assert.True(VehicleLoads.OnDeck(sim.Get(car), c), $"not aboard: at {Local(c, sim.Get(car).Position)}");
+
+        // Let go near the point: it stays there.
+        sim.RunSeconds(3);
+        Assert.True(sim.Get(car).Route is { Goal: null, Final: null });
+        Assert.True(sim.Get(car).GroundSpeed < 1);
+
+        Hold(sim, new Vector3(0, SimWorld.Ground, -500), 1, driver);
+        Assert.True(sim.Get(car).Route is { Steering: true, Trip: null, Final: null }, "not under direct control");
+        Assert.Empty(sim.World.TakeMessages());
+    }
+
+    /// <summary>
+    /// A click's button is down for some ticks: orders in succession, but no direct control, also to a point so near that a held button let go
+    /// there would end the drive.
+    /// </summary>
+    [Fact]
+    public void AClickOnADeckIsOneOrder()
+    {
+        var (sim, c) = Carrier(Back, 0);
+        using var _ = sim;
+        var (car, driver) = Car(sim, 0, -260, 0);
+        var goal = OnDeck(c, 0, -90);
+        Hold(sim, goal, 0.15f, driver);
+        sim.RunClick();
+        Assert.True(sim.Get(car).Route is { Steering: false, Trip: not null, Final: not null });
+        Assert.True(Done(sim, 60, car));
+        Assert.True(VehicleLoads.OnDeck(sim.Get(car), c), $"not aboard: at {Local(c, sim.Get(car).Position)}");
+
+        // Refused: told once.
+        Ramp(sim, c, false, 0);
+        var captain = sim.AddCharacter(80, 0, player: true);
+        Assert.True(sim.Seat(c.Id, captain));
+        sim.RunSeconds(1);
+        sim.World.TakeMessages();
+        Hold(sim, new Vector3(0, SimWorld.Ground, -500), 0.15f, driver);
+        sim.RunSeconds(2);
+        Assert.Single(sim.World.TakeMessages());
+    }
+
+    [Fact]
+    public void AHeldButtonLetGoFarFromItsPointOnTheDeckGoesOnAsAnOrderAboard()
+    {
+        var (sim, c) = Carrier(Back, 0);
+        using var _ = sim;
+        var (car, driver) = Car(sim, 60, -600, 0.5f);
+        sim.World.TakeMessages();
+
+        var goal = OnDeck(c, 0, 60);
+        Hold(sim, goal, 1, driver);
+        Assert.True(Done(sim, 120, car), $"still going at {Local(c, sim.Get(car).Position)}");
+        Assert.Empty(sim.World.TakeMessages());
+        Assert.True(VehicleLoads.OnDeck(sim.Get(car), c), $"not aboard: at {Local(c, sim.Get(car).Position)}");
+        Assert.True(Off(c, sim.Get(car), goal) < 40, $"parked at {Local(c, sim.Get(car).Position)}");
     }
 
     #endregion

@@ -566,6 +566,11 @@ internal sealed class Vehicle(VehicleId id, VehicleDefinition definition, BodyHa
     /// </summary>
     internal int Convoy;
     /// <summary>
+    /// The player's move order it has been given and that waits, or that keeps it under direct control (<see cref="PlayerMoves"/>; null: none).
+    /// Not saved.
+    /// </summary>
+    internal PlayerMove? PlayerMove;
+    /// <summary>
     /// The convoy it was on its way with as of the last tick, able to go on (<see cref="VehicleConvoys.Check"/>; 0: none). Not saved.
     /// </summary>
     internal int Bound;
@@ -693,8 +698,7 @@ internal enum RouteFailure
 internal sealed class VehicleRoute
 {
     /// <summary>
-    /// How soon after the last move order the next one makes the driver steer (s; the player holding the right button on the ground gives one
-    /// every tick), and how long steering lasts after the last one.
+    /// How long direct control lasts after the last of the held button's orders (seconds of the player's, <see cref="VehicleSystem.ClockSpeed"/>).
     /// </summary>
     public const float SteerGap = 0.5f;
 
@@ -715,17 +719,13 @@ internal sealed class VehicleRoute
     /// </summary>
     public Vector3? Asked;
     /// <summary>
-    /// Seconds since the last path request, and since the last move order.
+    /// Seconds since the last path request, and the player's seconds since the last move order given, taken or refused.
     /// </summary>
     public float SinceAsk = float.MaxValue, SinceOrder = float.MaxValue;
     /// <summary>
-    /// Whether move orders come in quick succession (<see cref="SteerGap"/>): the driver aims straight at the goal.
+    /// Whether it is under direct control, by a held button's orders (<see cref="PlayerMoves"/>): the driver aims straight at the goal.
     /// </summary>
     public bool Steering;
-    /// <summary>
-    /// Seconds it has been steered so without a break (a hull steered for <see cref="VehicleDriver"/>'s helm time stops when the orders end).
-    /// </summary>
-    public float Steered;
     /// <summary>
     /// The index of the path point the vehicle drives toward.
     /// </summary>
@@ -967,7 +967,7 @@ internal sealed class VehicleRoute
     {
         Tactic = null;
         (Goal, Path, Next, Request, Stuck, Reversing, Retries, Backing, Escape) = (goal, [], 0, 0, 0, 0, 0, false, -1);
-        (Final, Forced, Trip, Stale, Asked, Steering, Steered) = (null, 0, null, false, null, false, 0);
+        (Final, Forced, Trip, Stale, Asked, Steering) = (null, 0, null, false, null, false);
         (Partial, Beyond, Costs, Fails, StuckAt, Blocked) = (false, 0, [], 0, null, null);
         (Trailing, Chase, Nearest, NoCloser, CameIn, Reached, Best, SinceBest) = (false, null, float.MaxValue, 0, false, false, float.MaxValue, 0);
         (Disagree, Swing, TurnSide, Lenient, Lying, Backed, Placed, Group, Helm) = (0, 0, 0, false, false, 0, false, false, null);
@@ -992,34 +992,31 @@ internal sealed class VehicleRoute
     }
 
     /// <summary>
-    /// The path a move order keeps driving on (<see cref="Resume"/>): the path, the point it heads for, the search in flight and its goal, whether
-    /// there was a goal and the seconds since the order before.
+    /// The path a move order keeps driving on (<see cref="Resume"/>): the path, the point it heads for, the search in flight and its goal, and
+    /// the helm's zone and the slide's heading.
     /// </summary>
-    public readonly record struct Kept(IReadOnlyList<Vector3> Path, int Next, long Request, Vector3? Asked, bool Driving, float SinceOrder,
-        bool Partial, float Beyond, IReadOnlyList<float> Costs, float Steered, Helm? Helm, float? Heading, bool Correcting);
+    public readonly record struct Kept(IReadOnlyList<Vector3> Path, int Next, long Request, Vector3? Asked, bool Partial,
+        float Beyond, IReadOnlyList<float> Costs, Helm? Helm, float? Heading, bool Correcting);
 
     /// <summary>
     /// What <see cref="Resume"/> takes back after a move order set its goal.
     /// </summary>
-    public Kept Keep() => new(Path, Next, Request, Asked, Goal is not null, SinceOrder, Partial, Beyond, Costs, Steered, Helm, Heading, Correcting);
+    public Kept Keep() => new(Path, Next, Request, Asked, Partial, Beyond, Costs, Helm, Heading, Correcting);
 
     /// <summary>
     /// After a move order set a plain new goal: the old path is driven on as <see cref="Stale"/> and a search in flight goes on, so the driver does
-    /// not brake for the new search; an order within <see cref="SteerGap"/> of the one before makes it steer, with the helm's zone and the
-    /// slide's heading it had.
+    /// not brake for the new search. Under direct control (<paramref name="steer"/>) it steers, with the helm's zone and the slide's heading it
+    /// had.
     /// </summary>
-    public void Resume(Kept kept)
+    public void Resume(Kept kept, bool steer)
     {
         (Path, Next, Request, Asked, Partial, Beyond, Costs) = (kept.Path, kept.Next, kept.Request, kept.Asked, kept.Partial, kept.Beyond, kept.Costs);
         Stale = Path.Count > 0;
-        // Whether the order before still stands or not: one that ended at once (a point beside the body) broke the chain, and a
-        // near point was never driven to.
-        Steering = kept.SinceOrder < SteerGap;
-        Steered = Steering ? kept.Steered : 0;
+        Steering = steer;
         // A hull steered by hand keeps the zone it took (HelmZones holds it a little past its border).
         Helm = Steering ? kept.Helm : null;
         (Heading, Correcting) = Steering ? (kept.Heading, kept.Correcting) : (null, false);
-        SinceOrder = 0;
+        if (steer) SinceOrder = 0;
     }
 
     /// <summary>

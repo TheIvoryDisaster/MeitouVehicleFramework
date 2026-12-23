@@ -161,7 +161,7 @@ public class FuelTests
 
         var start = car.Position;
         sim.Send(tick => new MoveOrder([driver], car.Position + car.Forward * 500) { Tick = tick });
-        sim.Run(2);
+        sim.RunClick();
         Assert.Null(car.Route.Goal);
         sim.RunSeconds(4);
         Assert.True(Vector3.Distance(start, car.Position) < 1);

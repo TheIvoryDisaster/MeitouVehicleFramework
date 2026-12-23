@@ -83,6 +83,10 @@ public sealed record VehicleSnapshot(VehicleId Id, VehicleDefinition Definition,
     /// </summary>
     public bool Ordered { get; init; }
     /// <summary>
+    /// Whether the player has it under direct control: a held button's orders, or a flight steered (<see cref="FlightSteerOrder"/>).
+    /// </summary>
+    public bool Steered { get; init; }
+    /// <summary>
     /// The drive's power now, in watts (an engine's; a manual one's the work of who drives, pushes and pulls it, 0 with nobody).
     /// </summary>
     public float Watts { get; init; }
@@ -433,6 +437,10 @@ public sealed record VehicleViews(IReadOnlyList<VehicleSnapshot> All)
     /// </summary>
     public bool CharacterSpeeds { get; init; }
     /// <summary>
+    /// The game's speed as the simulation was told it (<see cref="SetClockSpeed"/>).
+    /// </summary>
+    public float ClockSpeed { get; init; } = 1;
+    /// <summary>
     /// The shells in flight, and those that burst within the last second (<see cref="VehicleShells"/>).
     /// </summary>
     public IReadOnlyList<ShellView> Shells { get; init; } = [];
@@ -466,6 +474,11 @@ public static class VehicleSnapshots
         /// Whether the vehicles go by their drivers' speed modes and not by their own limits (<see cref="SetSpeedControl"/>).
         /// </summary>
         public bool VehicleCharacterSpeeds => snapshot.Extra<VehicleViews>()?.CharacterSpeeds ?? false;
+
+        /// <summary>
+        /// The game's speed as the vehicles were told it (<see cref="SetClockSpeed"/>).
+        /// </summary>
+        public float VehicleClockSpeed => snapshot.Extra<VehicleViews>()?.ClockSpeed ?? 1;
 
         /// <summary>
         /// Whether the snapshot is of a tick the world published with the vehicles in it: false for a world just made or loaded, whose
@@ -588,6 +601,10 @@ internal readonly record struct SavedVehicle(string Definition, Vector3 Position
     /// Who holds each seat as a job, by seat (null: nobody).
     /// </summary>
     public LastingId[]? SeatJobs { get; init; }
+    /// <summary>
+    /// The ids of the buildings on its deck (null: none, or a save from before this): what is cleared when its definition is gone.
+    /// </summary>
+    public string[]? Cargo { get; init; }
     /// <summary>
     /// How it stood or moved when it was saved, so it goes on from there instead of settling anew: each wheel's spring compression
     /// (null in an older save: at rest length), its body's linear and angular velocity (six numbers; null: at rest), how long it had

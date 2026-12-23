@@ -52,7 +52,7 @@ public class PowerlessTests
 
         var start = car.Position;
         sim.Send(tick => new MoveOrder([driver], Ahead(car, 500)) { Tick = tick });
-        sim.Run(2);
+        sim.RunClick();
         Assert.Null(car.Route.Goal);
         Assert.Null(car.Route.Final);
 
