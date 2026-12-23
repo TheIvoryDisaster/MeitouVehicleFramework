@@ -1112,10 +1112,13 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         bool bobbing = v.Definition.Medium == VehicleMedium.Water && !v.Destroyed && !v.Held
             && (v.GroundSpeed > MovingSpeed || !HullDynamics.Still(v, _physics!.Simulation.Bodies[v.Body].Velocity) || HullDynamics.Turning(v));
         v.StillTicks = going || kneeling || Riding(v) || bobbing || MathF.Abs(v.Speed) > MovingSpeed ? 0 : v.StillTicks + 1;
-        bool open = v.DeckOpen;   // a building while its ramp is down: it does not drift off its navmesh
         bool parked = v.StillTicks > ParkTicks && UnderParked(v);
         if (v.Tilt is { Done: true }) v.Tilt = null;
         bool moved = v.Tilt is not null || v.Carrier is not null;   // put where a test or a carrier has it
+        v.DoorsOpen = v.Definition.Deck is { Doors.Count: > 0 } && parked && !moved && !v.Destroyed && !v.Aloft && v.Manual is null
+            && (v.Definition.Medium != VehicleMedium.Water || v.Aground)
+            && v.Route.Goal is null && v.Route.Final is null;
+        bool open = v.DeckOpen;   // a building while its deck is open: it does not drift off its navmesh
         // One flying well over the bare ground is not stopped for a scene not built yet: frozen in the air it was run into by the
         // ones behind it and let go without its speed (its pilot slows for ground not ready instead, FlightPilot).
         float over = v.Position.Y - v.Definition.Size.Y / 2 - MathF.Max(world.Walkability.TerrainHeight(v.Position.X, v.Position.Z), WorldWater.Height);
@@ -2147,6 +2150,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             RampDown = v.RampDown,
             RampFit = v.RampFit,
             Ramps = [.. v.Ramps.Select(r => new RampView(r.Lowered, r.Down, r.Fit))],
+            DoorsOpen = v.DoorsOpen,
             Anchors = [.. Enumerable.Range(0, v.Anchors.Length).Select(i => VehicleAnchors.View(v, i))],
             Anchored = VehicleAnchors.Anchored(v),
             AnchorRefusal = world is { } moored ? VehicleAnchors.NextRefusal(moored, v) : null,
@@ -2564,6 +2568,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             hasher.Add(v.Speed);
             hasher.Add(v.Held);
             hasher.Add(v.RampLowered);
+            if (v.DoorsOpen) hasher.Add(v.DoorsOpen);
             hasher.Add(v.RampDown);
             for (int i = 1; i < v.Ramps.Length; i++)
             {

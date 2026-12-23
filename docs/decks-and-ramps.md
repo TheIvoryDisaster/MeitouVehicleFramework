@@ -17,11 +17,29 @@ static VehicleDefinition Carrier(VehicleDefinition truck) => truck with
 |---|---|
 | `Min`, `Max`, `Height` | Its rectangle (x and z) and how high it is in the vehicle's space. |
 | `Levels` | Raised floors and the slopes up to them, inside the body box. |
+| `Doors` | Doorways in the fence with steps down to the ground. |
 | `Pockets` | Small bays outside its left or right edge, for a turret or a lookout. |
 | `TiltLimit` | The tilt past which everybody standing on it is thrown. |
 | `VehicleDefinition.Mounts` | Spots where the player can build a turret (or a light, with `NodeType = 5`). |
 
 The framework fences the deck round. Where two floors meet more than `Step` apart it puts a rail, so connect them with a sloped `DeckLevel`: its `Aft` and `Fore` are the floor's heights at its back and front end.
+
+### Storeys and stairs
+A `DeckLevel` is solid down to the deck unless it has a `Thickness`. With one it is hollow: a floor over the floors under it, which stay walkable, such as a gallery or the storeys of a tower. Build a flight of stairs as a hollow sloped level and leave a well in the floor it rises through. A passenger walks from floor to floor where they meet within `Step`, and is carried on the one it stands on. Carried vehicles keep to the floors under hollow levels.
+
+```csharp
+Deck = new DeckDefinition(new Vector2(-20, -40), new Vector2(20, 40), 2)
+{
+    Levels =
+    [
+        new DeckLevel(new Vector2(-14, -30), new Vector2(6, 10), 2, 32) { Thickness = 1 },      // stairs up to the storey
+        new DeckLevel(new Vector2(-20, 10), new Vector2(20, 40), 32, 32) { Thickness = 1 },     // the storey
+    ],
+    Doors = [new DeckDoor(new Vector2(0, -40), 20, 9)],                                         // a doorway at the back, 9 over the ground
+},
+```
+
+A `DeckDoor` is open while the deck is, and also while the vehicle is parked with its ramps up: a way in for a vehicle whose only ramp hangs from a raised level.
 
 ## Ramps
 `Ramp` is the one ramp most vehicles have; `Ramps` takes several, each lowered on its own.
@@ -47,6 +65,8 @@ static readonly RampDefinition[] BargeRamps =
 ];
 ```
 
+A ramp hinged at a raised level's height comes to lie on the first ground under its slope, so beside a wall it lies on the wall's top. The top must be a little under the hinge: how far the ramp comes down is its `Lowered`.
+
 ## What the player can do there
 - **Characters** walk on with a move order, stay on their feet while the vehicle drives, and use beds, seats and turrets built there.
 - **Buildings** are built on the open deck and travel with the vehicle. Their power comes from [the vehicle](fuel-and-electricity.md#electricity).
@@ -56,6 +76,7 @@ static readonly RampDefinition[] BargeRamps =
 - **Make the ramp wide**: the widest vehicle it should take, plus about half a metre each side.
 - **Keep the way in clear.** A body box right behind the ramp leaves no room to drive on.
 - **A gentle ramp is a long one.** Every vehicle has a steepest slope it climbs. If the deck is high, lengthen the plate, use `Slides` or let the body `Kneel`.
+- **Make stairs and doorways about 2 m wide.** The game's paths leave out narrow ways.
 - **A side ramp** needs a deck and must be hinged on the deck's edge at that side, within the deck's length.
 - **At sea** a ramp opens only on calm water, and with [anchors](hulls.md#anchors) only at anchor or aground. In the air it stays up.
 - **A deck is no safe place.** Water that washes over it, a hard crash or a big tilt throws whoever stands there.

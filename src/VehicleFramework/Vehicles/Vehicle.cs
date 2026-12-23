@@ -445,9 +445,18 @@ internal sealed class Vehicle(VehicleId id, VehicleDefinition definition, BodyHa
     /// </summary>
     public float RampFit { get => First.Fit; set => First.Fit = value; }
     /// <summary>
-    /// Whether its deck is open: any of its ramps is fully down and staying down.
+    /// Whether any of its ramps is fully down and staying down: vehicles drive on and off its deck.
     /// </summary>
-    public bool DeckOpen => VehicleRamps.AnyOpen(Ramps);
+    public bool RampOpen => VehicleRamps.AnyOpen(Ramps);
+    /// <summary>
+    /// Whether its deck's doorways (<see cref="DeckDefinition.Doors"/>) are open: it stands parked with nobody driving it off
+    /// (<see cref="VehicleSystem"/>). Not saved: found again as it parks.
+    /// </summary>
+    public bool DoorsOpen { get; internal set; }
+    /// <summary>
+    /// Whether its deck is open, a building anyone walks onto: a ramp is down or its doorways are open.
+    /// </summary>
+    public bool DeckOpen => RampOpen || DoorsOpen;
     /// <summary>
     /// Its lights are switched off (false: on auto).
     /// </summary>

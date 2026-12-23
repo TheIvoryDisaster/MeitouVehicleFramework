@@ -148,12 +148,18 @@ public sealed record VehicleSnapshot(VehicleId Id, VehicleDefinition Definition,
     public string? AnchorRefusal { get; init; }
     public string? RampRefusal { get; init; }
     /// <summary>
-    /// Whether its deck is open: any of its ramps is fully down and staying down.
+    /// Whether its deck's doorways are open (<see cref="Vehicle.DoorsOpen"/>).
+    /// </summary>
+    public bool DoorsOpen { get; init; }
+    /// <summary>
+    /// Whether its deck is open: any of its ramps is fully down and staying down, or its doorways are open.
     /// </summary>
     public bool DeckOpen
     {
         get
         {
+            if (DoorsOpen) return true;
+
             foreach (var r in Ramps)
                 if (r.Open) return true;
 

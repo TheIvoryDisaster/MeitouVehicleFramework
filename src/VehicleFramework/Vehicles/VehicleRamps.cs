@@ -27,6 +27,10 @@ internal static class VehicleRamps
     /// </summary>
     const int SearchSteps = 16;
     /// <summary>
+    /// The step of the walk down a corner's slope for the first ground it meets (units): under a wall's walkway, as thick as a wall at least.
+    /// </summary>
+    const float MarchStep = 5;
+    /// <summary>
     /// How far under the water level the plate reaches at most (units; 1 m).
     /// </summary>
     const float WaterReach = 10;
@@ -233,14 +237,21 @@ internal static class VehicleRamps
     }
 
     /// <summary>
-    /// How far down the lowered plate's slope from <paramref name="corner"/> (a hinge end, vehicle space) the ground is met, by halving; the
-    /// longest stretch's run when it is not met before.
+    /// How far down the lowered plate's slope from <paramref name="corner"/> (a hinge end, vehicle space) the ground is first met: walked in
+    /// <see cref="MarchStep"/>s, so a wall's walkway under the slope stops it though the ground past the wall lies deeper, then found by halving
+    /// within the step; the longest stretch's run when it is not met before.
     /// </summary>
     static float RunToGround(World world, Vehicle v, RampDefinition ramp, Vector3 corner)
     {
         var slope = Vector3.Transform(new Vector3(0, 0, -1), ramp.Plate(1, 1).Turn);
-        float low = 0, high = ramp.Length * MaxStretch;
-        if (!Under(world, v, corner + slope * high)) return high;
+        float longest = ramp.Length * MaxStretch, low = 0, high = MathF.Min(MarchStep, longest);
+        while (high < longest && !Under(world, v, corner + slope * high))
+        {
+            low = high;
+            high = MathF.Min(high + MarchStep, longest);
+        }
+
+        if (!Under(world, v, corner + slope * high)) return longest;
 
         for (int i = 0; i < SearchSteps; i++)
         {
