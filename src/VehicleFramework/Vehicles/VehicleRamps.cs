@@ -21,7 +21,7 @@ internal static class VehicleRamps
     /// The plate's stretch at least (ground nearer than that under both corners is dug into) and at most (ground deeper than that under a corner
     /// leaves it short).
     /// </summary>
-    const float MinStretch = 0.5f, MaxStretch = 3;
+    internal const float MinStretch = 0.5f, MaxStretch = 3;
     /// <summary>
     /// The halvings of the search along a corner's slope for the ground.
     /// </summary>

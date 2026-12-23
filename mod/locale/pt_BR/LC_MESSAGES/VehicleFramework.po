@@ -57,6 +57,24 @@ msgstr "Levantar: {1}"
 msgid "Raise ramp"
 msgstr "Levantar a rampa"
 
+msgid "Dock at wall"
+msgstr "Encostar no muro"
+
+msgid "There is no wall there to dock at."
+msgstr "Não há nenhum muro ali para encostar."
+
+msgid "The wall there is too high for the ramp."
+msgstr "O muro ali é alto demais para a rampa."
+
+msgid "There is no place at that wall where the ramp comes to lie on its top."
+msgstr "Não há lugar nesse muro onde a rampa se apoie no topo."
+
+msgid "{1} could not line up with the wall."
+msgstr "{1} não conseguiu se alinhar com o muro."
+
+msgid "{1} can't dock at a wall from here."
+msgstr "{1} não pode encostar em um muro a partir daqui."
+
 msgid "Recover"
 msgstr "Recuperar"
 

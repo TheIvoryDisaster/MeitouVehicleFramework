@@ -801,6 +801,11 @@ internal sealed class VehicleRoute
     /// Its trip aboard, off or about a carrier's deck (<see cref="VehicleDeckRoutes"/>), kept with <see cref="Final"/>; null otherwise.
     /// </summary>
     public DeckTrip? Trip;
+    /// <summary>
+    /// Its docking at a wall (<see cref="VehicleDocking"/>), which sets the goals and steers of its stages; null otherwise. Any other order, a
+    /// stop or a move given up drops it.
+    /// </summary>
+    public DockTrip? Dock;
 
     /// <summary>
     /// A ground vehicle's planned way: the goal its <see cref="Path"/> was planned for (null: none yet, it waits),
@@ -992,7 +997,7 @@ internal sealed class VehicleRoute
     {
         Tactic = null;
         (Goal, Path, Next, Request, Stuck, Reversing, Retries, Backing, Escape) = (goal, [], 0, 0, 0, 0, 0, false, -1);
-        (Final, Forced, Trip, Stale, Asked, Steering, Stopping) = (null, 0, null, false, null, false, false);
+        (Final, Forced, Trip, Dock, Stale, Asked, Steering, Stopping) = (null, 0, null, null, false, null, false, false);
         (Partial, Beyond, Costs, Fails, StuckAt, Blocked) = (false, 0, [], 0, null, null);
         (Trailing, Chase, Nearest, NoCloser, CameIn, Reached, Best, SinceBest) = (false, null, float.MaxValue, 0, false, false, float.MaxValue, 0);
         (Disagree, Swing, TurnSide, Lenient, Lying, Backed, Placed, Group, Helm) = (0, 0, 0, false, false, 0, false, false, null);
@@ -1060,9 +1065,9 @@ internal sealed class VehicleRoute
     /// </summary>
     public void Arrive()
     {
-        var (final, trip) = (Final, Trip);
+        var (final, trip, dock) = (Final, Trip, Dock);
         Set(null);
-        (Final, Trip, Reached) = (final, trip, true);
+        (Final, Trip, Dock, Reached) = (final, trip, dock, true);
     }
 }
 

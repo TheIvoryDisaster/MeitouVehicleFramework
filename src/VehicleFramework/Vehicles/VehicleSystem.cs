@@ -190,6 +190,11 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     /// </summary>
     internal GroundMap? GroundMap => _paths?.Map;
 
+    /// <summary>
+    /// Where the walls stand, for the display to ask (null before the first step with a vehicle).
+    /// </summary>
+    internal WallSight? Walls { get; private set; }
+
     internal VehicleOrders Orders { get; }
     /// <summary>
     /// The shells in flight (<see cref="VehicleShells"/>).
@@ -713,6 +718,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             if (command is SpawnVehicle spawn) Spawned(world, spawn);
             else if (command is RemoveVehicle remove) Remove(world, remove.Vehicle);
             else if (command is RampOrder ramp && Find(ramp.Vehicle) is { } rampVehicle) VehicleRamps.Order(world, rampVehicle, ramp.Lower, ramp.Ramp);
+            else if (command is DockOrder dock && Find(dock.Vehicle) is { } docking) VehicleDocking.Order(world, this, docking, dock.Point);
             else if (command is AnchorOrder anchor && Find(anchor.Vehicle) is { } anchoring) VehicleAnchors.Order(world, anchoring, anchor.Drop, _rolls);
             else if (command is VehicleLightsOrder lights && Find(lights.Vehicle) is { } lit) lit.LightsOff = lights.Off;
             else if (command is FlightModeOrder mode && Find(mode.Vehicle) is { Flight: { } flight } flown)
@@ -922,6 +928,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         _environment ??= new WalkabilityEnvironment(world.Walkability);
         // Without the game's data the world is not the game's (the tests' flat one): its searches read no heightmap of the install.
         _paths ??= new VehiclePaths(world.Walkability, _environment, _ground, _data?.Roads, _synchronousPaths, heightmap: _data is not null) { SearchLimit = SearchLimit };
+        Walls ??= new WallSight(_environment, _paths.Terrain);
         int budget = TileBudget;
         // An order given up when a search answered: its column stops with it, before the column would take the vehicle out.
         foreach (var v in _vehicles)
@@ -1084,7 +1091,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
 
         v.Aground = aground;
         var map = v.Definition.Medium == VehicleMedium.Ground ? _paths!.MapFor(v, _vehicles) : null;
-        bool sent = v.Route.Goal is not null || v.Route.Final is not null;
+        bool sent = v.Route.Goal is not null || v.Route.Final is not null || v.Route.Dock is not null;
         if (v.Definition.Powerless && sent) Refuse(world, v, PowerlessText(v.Definition));
         else if (v.Dry && sent) Refuse(world, v, DryText(v.Definition, FuelTanks.Of(v).Any(t => FuelTanks.Litres(v, t) > 0)));
         bool runs = VehicleEngines.Step(world, v);
@@ -1092,6 +1099,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         v.Attainable = v.Definition.Medium == VehicleMedium.Water ? HullDynamics.Attainable(v.Definition, v.Watts, v.Mass) : TopSpeeds.Attainable(v.Definition, v.Mass, v.Watts);
         VehicleDeckRoutes.Follow(world, this, v);
         v.Route.SinceOrder += PlayerSeconds(world);
+        VehicleDocking.Step(world, this, _physics, v);
         v.Input = v.Flight is not null ? FlightPilot.Fly(world, this, _physics, v, world.TickSeconds)
             : v.Driver.IsNone || v.Broken || !v.Definition.Operable || !runs || !VehicleRamps.Up(v) || VehicleAnchors.Holding(v) ? DriveInput.Hold
             : HullAground.Refloat(world, v, Grounded) ?? v.Manual ?? VehicleDriver.Drive(v, world.TickSeconds, map, v.Definition.Medium == VehicleMedium.Water ? _bed ??= _paths!.TerrainAt : null);
@@ -1117,7 +1125,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         bool moved = v.Tilt is not null || v.Carrier is not null;   // put where a test or a carrier has it
         v.DoorsOpen = v.Definition.Deck is { Doors.Count: > 0 } && parked && !moved && !v.Destroyed && !v.Aloft && v.Manual is null
             && (v.Definition.Medium != VehicleMedium.Water || v.Aground)
-            && v.Route.Goal is null && v.Route.Final is null;
+            && v.Route.Goal is null && v.Route.Final is null && v.Route.Dock is null;
         bool open = v.DeckOpen;   // a building while its deck is open: it does not drift off its navmesh
         // One flying well over the bare ground is not stopped for a scene not built yet: frozen in the air it was run into by the
         // ones behind it and let go without its speed (its pilot slows for ground not ready instead, FlightPilot).
@@ -2619,6 +2627,16 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             hasher.Add(v.Route.Next);
             // Only while one stops: a world without one keeps its hash.
             if (v.Route.Stopping) hasher.Add(true);
+
+            // Only while docking: a world without it keeps its hash.
+            if (v.Route.Dock is { } dock)
+            {
+                hasher.Add((int)dock.Stage);
+                hasher.Add(dock.Clock);
+                hasher.Add(dock.Spot.At.X);
+                hasher.Add(dock.Spot.At.Y);
+                hasher.Add(dock.Spot.Yaw);
+            }
             // The grace after a task only while it lasts: a world without one keeps its hash.
             if (_world is { } now && VehicleExits.Lingers(now, v)) hasher.Add(v.CommittedTick);
             VehicleCombat.Hash(ref hasher, v);

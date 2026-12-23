@@ -57,6 +57,24 @@ msgstr "上げる：{1}"
 msgid "Raise ramp"
 msgstr "ランプを上げる"
 
+msgid "Dock at wall"
+msgstr "壁に接舷する"
+
+msgid "There is no wall there to dock at."
+msgstr "そこには接舷できる壁がない。"
+
+msgid "The wall there is too high for the ramp."
+msgstr "そこの壁は高すぎてランプが届かない。"
+
+msgid "There is no place at that wall where the ramp comes to lie on its top."
+msgstr "その壁にはランプを上に架けられる場所がない。"
+
+msgid "{1} could not line up with the wall."
+msgstr "{1}は壁に位置を合わせられなかった。"
+
+msgid "{1} can't dock at a wall from here."
+msgstr "{1}はここからは壁に接舷できない。"
+
 msgid "Recover"
 msgstr "立て直す"
 

@@ -67,6 +67,11 @@ static readonly RampDefinition[] BargeRamps =
 
 A ramp hinged at a raised level's height comes to lie on the first ground under its slope, so beside a wall it lies on the wall's top. The top must be a little under the hinge: how far the ramp comes down is its `Lowered`. People step off its last stretch to both sides as well as past its end, so a narrow walkway will do.
 
+## Docking at a wall
+A vehicle with a ramp at its front or back, hinged at least 2.5 m over the ground, can be ordered to a wall: by "Dock at wall" in a wall's menu, `DockOrder`, or the console's `vehicle dock <vehicle> <x> <z>`. It drives up square to the nearest stretch the ramp comes to lie on, a gap in the battlements included, and lowers the ramp there. A wall too high, too low or without such a place is refused with the reason.
+
+Give a vehicle that is to do this on rough ground big wheels and a belly well over the ground.
+
 ## What the player can do there
 - **Characters** walk on with a move order, stay on their feet while the vehicle drives, and use beds, seats and turrets built there.
 - **Buildings** are built on the open deck and travel with the vehicle. Their power comes from [the vehicle](fuel-and-electricity.md#electricity).

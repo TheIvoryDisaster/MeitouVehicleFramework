@@ -243,7 +243,7 @@ static class VehicleMenuRows
     /// <summary>
     /// Whether one of <paramref name="selected"/> drives <paramref name="vehicle"/>.
     /// </summary>
-    static bool Drives(VehicleSnapshot vehicle, IReadOnlyList<CharacterId> selected) =>
+    internal static bool Drives(VehicleSnapshot vehicle, IReadOnlyList<CharacterId> selected) =>
         vehicle.Definition.DriverSeat is >= 0 and var seat && selected.Contains(vehicle.Riders[seat]);
 
     /// <summary>

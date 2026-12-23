@@ -8,8 +8,8 @@ namespace VehicleFramework.Display;
 
 /// <summary>
 /// A vehicle's right-click rows, on the vehicle's menu and on a rider's (for its vehicle), and its selection panel. The rows are
-/// <see cref="VehicleMenuRows"/>'s. The panel: its name, its speed over the ground, its engine's speed (one with an engine) and its status
-/// (Broken, else Normal), and its Condition bar.
+/// <see cref="VehicleMenuRows"/>'s; on a wall's menu there is Dock at wall. The panel: its name, its speed over the ground, its engine's speed
+/// (one with an engine) and its status (Broken, else Normal), and its Condition bar.
 /// </summary>
 sealed class VehicleMenus(ModContext mod, VehicleDisplay display, EngineRevs revs) : IUiExtension
 {
@@ -20,6 +20,7 @@ sealed class VehicleMenus(ModContext mod, VehicleDisplay display, EngineRevs rev
     public void Register(UiRegistration registration)
     {
         registration.AddMenuVerbs(ObjectVerbs);
+        registration.AddMenuVerbs(DockVerbs);
         registration.AddCharacterMenuVerbs(RiderVerbs);
     }
 
@@ -83,6 +84,21 @@ sealed class VehicleMenus(ModContext mod, VehicleDisplay display, EngineRevs rev
         if (display.Shown?.Vehicles.FirstOrDefault(v => v.Riders.Contains(target)) is not { } vehicle) return [];
 
         return Rows(vehicle, context.Selected, context.Tick, context.Enqueue, () => context.Shift, context.Cursor);
+    }
+
+    /// <summary>
+    /// Dock at wall, on the menu of a wall's face, foot or top (<see cref="WallSight"/>): offered when a selected character drives a vehicle with a
+    /// ramp that reaches a wall's top (<see cref="DockPlan.RampOf"/>). Whether the ramp comes to lie there is the simulation's to find.
+    /// </summary>
+    List<UiMenuVerb> DockVerbs(UiMenuTargetContext context)
+    {
+        if (context.Target.Kind is not (UiMenuTargetKind.WorldPoint or UiMenuTargetKind.Building)) return [];
+
+        var vehicle = display.Shown?.Vehicles.FirstOrDefault(v =>
+            v is { Destroyed: false, Broken: false } && VehicleMenuRows.Drives(v, context.Selected) && DockPlan.RampOf(v.Definition) >= 0);
+        if (vehicle is null || display.Walls?.At(context.Target.Position) != true) return [];
+
+        return [new(Texts.Tr("Dock at wall"), () => context.Enqueue(new DockOrder(vehicle.Id, context.Target.Position) { Tick = context.Tick }))];
     }
 
     /// <summary>

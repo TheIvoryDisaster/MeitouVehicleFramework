@@ -57,6 +57,24 @@ msgstr "Anheben: {1}"
 msgid "Raise ramp"
 msgstr "Rampe heben"
 
+msgid "Dock at wall"
+msgstr "An Mauer andocken"
+
+msgid "There is no wall there to dock at."
+msgstr "Dort ist keine Mauer zum Andocken."
+
+msgid "The wall there is too high for the ramp."
+msgstr "Die Mauer dort ist zu hoch für die Rampe."
+
+msgid "There is no place at that wall where the ramp comes to lie on its top."
+msgstr "An dieser Mauer gibt es keine Stelle, an der die Rampe oben aufliegt."
+
+msgid "{1} could not line up with the wall."
+msgstr "{1} konnte sich nicht an der Mauer ausrichten."
+
+msgid "{1} can't dock at a wall from here."
+msgstr "{1} kann von hier aus nicht an einer Mauer andocken."
+
 msgid "Recover"
 msgstr "Bergen"
 
