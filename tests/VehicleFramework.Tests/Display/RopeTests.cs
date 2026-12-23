@@ -122,6 +122,62 @@ public class RopeTests
         Assert.InRange(Measured(rope), 150 * 0.97f, 150 * 1.02f);
     }
 
+    /// <summary>
+    /// A chain come into view is laid anew: from its first frame it lies as it would have by then, with no piece pressed together to spring
+    /// apart (the rope flew up over its hawse and about for seconds), whatever its slack and the bed's slope.
+    /// </summary>
+    [Theory]
+    [InlineData(20, 0, false)]
+    [InlineData(100, 0, true)]
+    [InlineData(200, 0, false)]
+    [InlineData(280, 0, true)]
+    [InlineData(100, 0.3f, true)]
+    [InlineData(100, -0.3f, false)]
+    [InlineData(200, 0.3f, false)]
+    public void LaidWithSlackItLiesStillFromTheStart(float reach, float slope, bool hull)
+    {
+        const float Length = 290, Hawse = 15;
+        float Bed(float x, float z) => -60 + slope * (z - reach);
+        var rope = new Rope(24) { Radius = 0.5f, Clear = 2 };
+        Vector3 from = new(0, Hawse, 1), to = new(10, -60, reach);
+        var sea = new RopeMedium(Gravity, (_, _) => 0, Bed)
+        {
+            Obstacles = hull ? [new RopeObstacle(new RopeBox(new Vector3(0, 10, -200), new Vector3(160, 50, 400)), Vector3.Zero, Quaternion.Identity)] : [],
+        };
+
+        rope.Step(Frame, from, to, Length, sea);
+
+        for (float t = 0; t < 4; t += Frame)
+        {
+            var was = rope.Nodes.ToArray();
+            rope.Step(Frame, from, to, Length, sea);
+            float speed = rope.Nodes.ToArray().Zip(was).Max(p => Vector3.Distance(p.First, p.Second)) / Frame;
+            float highest = rope.Nodes.ToArray().Max(p => p.Y);
+            Assert.True(speed < 60, $"{speed:0} units/s at {t:0.00} s");
+            Assert.True(highest <= MathF.Max(Hawse, Bed(0, from.Z)) + 1, $"up at {highest:0} at {t:0.00} s");
+        }
+
+        Assert.InRange(Measured(rope), Length * 0.97f, Length * 1.03f);
+    }
+
+    [Theory]
+    [InlineData(100, 0)]
+    [InlineData(20, 0)]
+    [InlineData(100, 60)]
+    public void LaidHangingFreeItHangsStillFromTheStart(float apart, float drop)
+    {
+        var rope = new Rope(20);
+        Vector3 from = new(0, 500, 0), to = new(apart, 500 - drop, 0);
+
+        rope.Step(Frame, from, to, 150, Air);
+
+        for (float t = 0; t < 4; t += Frame)
+        {
+            rope.Step(Frame, from, to, 150, Air);
+            Assert.All(rope.Nodes.ToArray(), p => Assert.True(p.Y <= from.Y + 1, $"up at {p.Y - from.Y:0} over its end at {t:0.00} s"));
+        }
+    }
+
     [Fact]
     public void WaterDampsTheSwing()
     {

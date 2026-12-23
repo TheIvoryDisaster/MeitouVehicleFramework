@@ -287,7 +287,8 @@ sealed class AnchorDrawing(ModContext mod)
     static void Hang(in Chain c, RopeMedium medium, float seconds, double clock, List<Vector3> line)
     {
         var rope = c.Drawn.Rope;
-        if (clock - c.Drawn.Stepped > KeptSeconds) rope.Forget();
+        // Less this frame's own time: a long frame is no time off the screen (the chain was laid again in plain view after every hitch).
+        if (clock - c.Drawn.Stepped - seconds > KeptSeconds) rope.Forget();
         c.Drawn.Stepped = clock;
         (rope.Radius, rope.Clear) = (HalfWidth * c.Pitch, c.Pitch);
         var length = Taut(c.Hawse, c.Shackle, c.Length, c.Tension);

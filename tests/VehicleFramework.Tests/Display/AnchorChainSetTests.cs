@@ -86,6 +86,53 @@ public class AnchorChainSetTests
     }
 
     /// <summary>
+    /// A frame of 0.8 s (a hitch, or a shorter one at a faster game) leaves a chain on the screen in its shape; off the screen as long, it is
+    /// laid again.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ALongFrameLeavesItsShape(bool shown)
+    {
+        const float hitch = 0.8f;
+        var medium = new RopeMedium(VehiclePhysics.Gravity, (_, _) => 0, (_, _) => Bed);
+        var sight = new ChainSight(Hawse + new Vector3(60, 0, 0), 18 * 60);
+
+        // The chain on the swing as its hawse moves on, after a hitch or a while away; "forget": its shape taken from it before.
+        Vector3[] After(bool? forget)
+        {
+            var drawn = new AnchorDrawing.Drawn();
+            var chain = new AnchorDrawing.Chain("chain", drawn, "link.mesh", Pitch, 1, AnchorDrawing.ChainUse.Hanging, Hawse,
+                new Vector3(60, Bed, 100), 180, 0, Vector3.UnitZ, Vector3.UnitY, Inward, Hull, 60);
+            List<Vector3> line = [];
+            List<LinkPose> links = [];
+            double clock = 0;
+            void Step(float seconds) => AnchorDrawing.Lay(chain, sight, medium, seconds, clock += seconds, AnchorDrawing.MostPerChain, line, links);
+
+            for (int i = 0; i < 60; i++) Step(1 / Fps);
+            for (int i = 0; i < 20; i++)
+            {
+                chain = chain with { Hawse = chain.Hawse + new Vector3(0, 0, 1.5f) };
+                Step(1 / Fps);
+            }
+
+            if (!shown) clock += hitch;
+            if (forget is { } gone)
+            {
+                if (gone) drawn.Rope.Forget();
+                drawn.Stepped = clock;
+            }
+
+            Step(shown ? hitch : 1 / Fps);
+            return [.. line];
+        }
+
+        Vector3[] kept = After(false), laid = After(true);
+        Assert.True(kept.Zip(laid).Max(p => Vector3.Distance(p.First, p.Second)) > 1, "a chain laid again looks the same here");
+        Assert.Equal(shown ? kept : laid, After(null));
+    }
+
+    /// <summary>
     /// Stowed; let go, running out of its place; falling to the bed (off the screen a while, then too far for its links to show, then the
     /// frame's budget spent on nearer chains); down; weighed, heaved and hauled up; running back into its place; stowed again.
     /// </summary>

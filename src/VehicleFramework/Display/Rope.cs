@@ -49,13 +49,19 @@ sealed class Rope
     const float TautSlack = 0.02f;
     /// <summary>
     /// The stretch (a share of its length) past which a rope round a solid is given more length, the share of its length it gives back a
-    /// second once it is not stretched, and the most it is given (a share of the length asked).
+    /// second once it is not stretched, the share of what it was given it gives back a second once the way is clear, and the most it is given (a
+    /// share of the length asked).
     /// </summary>
-    const float StretchShare = 0.005f, GiveBack = 0.02f, MostGive = 0.5f;
+    const float StretchShare = 0.005f, GiveBack = 0.02f, GiveUp = 8, MostGive = 0.5f;
     /// <summary>
     /// How much longer than its length the rope may be drawn (a share) before it is laid again: a safety net, which nothing should reach.
     /// </summary>
     const float Overdrawn = 0.2f;
+    /// <summary>
+    /// How far over the floor its second end still lies on it as the rope is laid (a share of its length), and the substeps that settle it then.
+    /// </summary>
+    const float LyingShare = 0.05f;
+    const int SettleSteps = 10;
     /// <summary>
     /// The length a solid in its way takes up (units, <see cref="Give"/>).
     /// </summary>
@@ -73,10 +79,16 @@ sealed class Rope
 
     readonly Vector3[] _nodes, _was;
     /// <summary>
-    /// The solids it is kept out of this step: those its medium names but one its second end lies in (an anchor carried through a hull's bow,
-    /// to which no way leads from outside: pushed out of it, the rope's last nodes were thrown about and its length ran away).
+    /// The solids it is kept out of this step, and whether its second end lies against each (nearer than its radius: its last piece is then
+    /// not minded, as the first out of a hole is not; pushed out next to an end held there, it threw the rope about).
     /// </summary>
-    readonly List<RopeObstacle> _obstacles = [];
+    readonly List<(RopeObstacle Solid, bool Against)> _obstacles = [];
+    /// <summary>
+    /// The solids left out because its second end lies deeper in them than its radius (an anchor carried through a hull's bow, to which no way
+    /// leads from outside: pushed out of it, the rope's last nodes were thrown about and its length ran away), until the end is out again: an
+    /// anchor hanging on the plating's face is in it and out of it from frame to frame, and the chain sank into the hull and came back.
+    /// </summary>
+    readonly List<RopeShape> _through = [];
     /// <summary>
     /// The surface and the floor under each node, read once a step.
     /// </summary>
@@ -122,7 +134,11 @@ sealed class Rope
     /// <summary>
     /// Forgets its shape: the next step lays it again.
     /// </summary>
-    public void Forget() => _laid = false;
+    public void Forget()
+    {
+        _laid = false;
+        _through.Clear();
+    }
 
     /// <summary>
     /// One step of <paramref name="seconds"/> with its ends at <paramref name="from"/> and <paramref name="to"/> and its length
@@ -132,9 +148,11 @@ sealed class Rope
     {
         Obstacles(medium, to);
         float span = Vector3.Distance(from, to), asked = MathF.Max(length, span);
-        _give = _laid && Wrapped(from, to) ? MathF.Min(_give, MostGive * asked) : 0;
+        bool wrapped = Wrapped(from, to);
+        _give = _laid ? MathF.Min(_give, MostGive * asked) : 0;
         Length = asked + _give;
-        if (!_laid || Jumped(from, to) || Drawn() > Length * (1 + Overdrawn)) Lay(from, to, medium);
+        // What its first and last nodes stand off a solid by comes on top: a short chain on the plating would be laid again every frame.
+        if (!_laid || Jumped(from, to) || Drawn() > Length * (1 + Overdrawn) + 2 * Radius) Lay(from, to, medium);
         else Carry(from, to);
 
         // Paused: it stays as it is (a step of no time would still carry the nodes on by their speed).
@@ -145,7 +163,7 @@ sealed class Rope
         int steps = Math.Clamp((int)MathF.Ceiling(left / Substep - 1e-3f), 1, MostSubsteps);
         float h = left / steps;
         for (int s = 0; s < steps; s++) Substeps(h, from, to, medium);
-        Give(left, asked);
+        Give(left, asked, wrapped);
     }
 
     /// <summary>
@@ -178,20 +196,30 @@ sealed class Rope
         foreach (var o in all)
         {
             var end = to;
-            if (!o.Out(ref end, 0)) _obstacles.Add(o);
+            bool inside = o.Out(ref end, 0), left = _through.Contains(o.Shape);
+            if (inside && (left || Vector3.Distance(end, to) > Radius))
+            {
+                if (!left) _through.Add(o.Shape);
+                continue;
+            }
+
+            if (left) _through.Remove(o.Shape);
+            end = to;
+            _obstacles.Add((o, o.Out(ref end, Radius)));
         }
     }
 
     /// <summary>
-    /// Whether the straight way between its ends runs through a solid (only then is it given length, <see cref="Give"/>).
+    /// Whether the straight way between its ends runs through a solid deeper than its radius (only then is it given length,
+    /// <see cref="Give"/>: not a chain hanging on the plating's face).
     /// </summary>
     bool Wrapped(Vector3 from, Vector3 to)
     {
-        foreach (var o in _obstacles)
+        foreach (var (o, _) in _obstacles)
             for (int k = 1; k < 16; k++)
             {
                 var p = Vector3.Lerp(from, to, k / 16f);
-                if (o.Out(ref p, 0)) return true;
+                if (o.Out(ref p, -Radius)) return true;
             }
 
         return false;
@@ -210,12 +238,16 @@ sealed class Rope
     /// <summary>
     /// The length a solid in its way takes up: a rope stretched round one (the straight way between its ends runs through it) is given what
     /// it is drawn over the length asked, up to <see cref="MostGive"/> of the length <paramref name="asked"/>, and gives it back slowly once nothing
-    /// stretches it (at once once the way is clear, <see cref="Step"/>). Held to its length, a taut rope round a hull fought the solid and
-    /// stood out from it.
+    /// stretches it, soon once the way is clear (at once, a way along a solid's edge had the rope bow out and back from frame to frame). Held
+    /// to its length, a taut rope round a hull fought the solid and stood out from it.
     /// </summary>
-    void Give(float seconds, float asked)
+    void Give(float seconds, float asked, bool wrapped)
     {
-        if (_obstacles.Count == 0) return;
+        if (!wrapped)
+        {
+            _give *= MathF.Max(0, 1 - GiveUp * seconds);
+            return;
+        }
 
         float drawn = Drawn();
         _give = drawn - Length > StretchShare * Length ? MathF.Min(drawn - asked, MostGive * asked) : MathF.Max(0, _give - GiveBack * Length * seconds);
@@ -250,23 +282,114 @@ sealed class Rope
     }
 
     /// <summary>
-    /// Lays the rope at rest between its ends: sagging down from the straight line by as much as its slack gives (a parabola of its length),
-    /// no lower than the floor.
+    /// Lays the rope near its rest between its ends, each piece at its own length: down to the floor and along it where its second end lies on
+    /// it, else hanging in an arc; then settles it against the floor and the solids with no speed. Laid with its pieces pressed together (a
+    /// parabola cut off at the floor), it sprang apart and flew about for seconds.
     /// </summary>
     void Lay(Vector3 from, Vector3 to, in RopeMedium medium)
     {
-        float span = Vector3.Distance(from, to);
-        float sag = span > 1e-3f ? MathF.Sqrt(3 * span * MathF.Max(0, Length - span) / 8) : Length / 2;
-        int last = _nodes.Length - 1;
-        for (int i = 0; i <= last; i++)
-        {
-            float t = Share(i);
-            var p = Vector3.Lerp(from, to, t) - Vector3.UnitY * (4 * sag * t * (1 - t));
-            if (medium.Floor is { } floor) p.Y = MathF.Max(p.Y, floor(p.X, p.Z));
-            _nodes[i] = _was[i] = p;
-        }
+        if (medium.Floor is { } floor && to.Y - floor(to.X, to.Z) < Length * LyingShare) LayOnFloor(from, to, floor);
+        else LayHanging(from, to, medium.Floor);
 
         _laid = true;
+        _nodes.CopyTo(_was, 0);
+        Read(medium);
+        for (int s = 0; s < SettleSteps; s++)
+        {
+            Substeps(Substep, from, to, medium);
+            _nodes.CopyTo(_was, 0);
+        }
+    }
+
+    /// <summary>
+    /// Laid straight down to the floor, as far toward its second end as its slack leaves it, and on along the floor to it; slack past a way
+    /// straight down lies in a loop to one side.
+    /// </summary>
+    void LayOnFloor(Vector3 from, Vector3 to, Func<float, float, float> floor)
+    {
+        var way = new Vector3(to.X - from.X, 0, to.Z - from.Z);
+        float along = way.Length(), drop = MathF.Max(0, from.Y - to.Y), slack = Length - along;
+        way = along > 1e-3f ? way / along : Vector3.UnitX;
+
+        // The way down and the rest of the floor's way are as long as the rope: sqrt(drop² + reach²) + along - reach = Length.
+        float reach = slack < drop ? MathF.Min(along, (drop * drop - slack * slack) / MathF.Max(2 * slack, 1e-3f)) : 0;
+        float down = MathF.Sqrt(drop * drop + reach * reach);
+        var touch = new Vector3(from.X, to.Y, from.Z) + way * reach;
+        var loop = new Arc(touch, to, Vector3.Cross(way, Vector3.UnitY), Length - down);
+        for (int i = 0; i < _nodes.Length; i++)
+        {
+            float at = Share(i) * Length;
+            var p = at < down ? Vector3.Lerp(from, touch, at / down) : loop.At(at - down);
+            float under = floor(p.X, p.Z);
+            _nodes[i] = p with { Y = at < down ? MathF.Max(p.Y, under) : under };
+        }
+
+        Pin(from, to);
+    }
+
+    /// <summary>
+    /// Laid in an arc under the straight line between its ends, no lower than the floor.
+    /// </summary>
+    void LayHanging(Vector3 from, Vector3 to, Func<float, float, float>? floor)
+    {
+        var way = to - from;
+        var under = -Vector3.UnitY + (way.LengthSquared() > 1e-6f ? way * (way.Y / way.LengthSquared()) : Vector3.Zero);
+        var arc = new Arc(from, to, under.LengthSquared() > 1e-6f ? Vector3.Normalize(under) : Vector3.UnitX, Length);
+        for (int i = 0; i < _nodes.Length; i++)
+        {
+            var p = arc.At(Share(i) * Length);
+            _nodes[i] = p with { Y = MathF.Max(p.Y, floor?.Invoke(p.X, p.Z) ?? float.NegativeInfinity) };
+        }
+
+        Pin(from, to);
+    }
+
+    /// <summary>
+    /// The circle's arc of a given length between two points, bowed out to <c>side</c> (a unit vector across the line between them).
+    /// </summary>
+    readonly struct Arc
+    {
+        readonly Vector3 _from, _middle, _along, _side;
+        readonly float _half, _radius;
+
+        public Arc(Vector3 from, Vector3 to, Vector3 side, float length)
+        {
+            var way = to - from;
+            float chord = way.Length();
+            (_from, _middle, _side) = (from, (from + to) / 2, side);
+            _along = chord > 1e-3f ? way / chord : Vector3.Normalize(Vector3.Cross(side, MathF.Abs(side.Y) < 0.5f ? Vector3.UnitY : Vector3.UnitX));
+            _half = HalfAngle(length > 0 ? chord / length : 1);
+            _radius = _half > 0 ? length / (2 * _half) : 0;
+        }
+
+        /// <summary>
+        /// Half the angle an arc turns through whose chord is <paramref name="share"/> of its length: where sin(x) / x is that share (0: straight).
+        /// </summary>
+        static float HalfAngle(float share)
+        {
+            if (share > 0.9999f) return 0;
+
+            float low = 0, high = MathF.PI;
+            for (int k = 0; k < 20; k++)
+            {
+                float x = (low + high) / 2;
+                if (MathF.Sin(x) / x > share) low = x;
+                else high = x;
+            }
+
+            return (low + high) / 2;
+        }
+
+        /// <summary>
+        /// The point <paramref name="distance"/> along it.
+        /// </summary>
+        public Vector3 At(float distance)
+        {
+            if (_half == 0) return _from + _along * distance;
+
+            float angle = distance / _radius - _half;
+            return _middle + _along * (_radius * MathF.Sin(angle)) + _side * (_radius * (MathF.Cos(angle) - MathF.Cos(_half)));
+        }
     }
 
     /// <summary>
@@ -427,11 +550,12 @@ sealed class Rope
         if (_obstacles.Count == 0) return;
 
         int last = _nodes.Length - 1;
-        foreach (var o in _obstacles)
+        foreach (var (o, against) in _obstacles)
         {
             // The pieces first: a piece pushed out over one face can carry a node in over another, which the nodes then take back.
             // The first piece goes out through the hole and over its lip.
-            for (int i = 1; i < last && samples is not null; i++) Piece(o, i, i + 1 < last, samples);
+            int pieces = against ? last - 1 : last;
+            for (int i = 1; i < pieces && samples is not null; i++) Piece(o, i, i + 1 < last, samples);
             for (int i = 1; i < last; i++) o.Out(ref _nodes[i], Radius);
         }
     }
@@ -481,7 +605,7 @@ sealed class Rope
     /// </summary>
     Vector3 Kept(Vector3 point)
     {
-        foreach (var o in _obstacles) o.Out(ref point, Radius);
+        foreach (var (o, _) in _obstacles) o.Out(ref point, Radius);
         return point;
     }
 

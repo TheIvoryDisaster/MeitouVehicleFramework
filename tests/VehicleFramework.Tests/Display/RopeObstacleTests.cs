@@ -237,4 +237,80 @@ public class RopeObstacleTests
         var first = Vector3.Normalize(rope.Nodes[1] - rope.Nodes[0]);
         Assert.True(first.Y < -0.9f, $"the first piece leads {first}, nodes {string.Join(" ", rope.Nodes[..4].ToArray())}");
     }
+
+    /// <summary>
+    /// A long box of a hull with a flat, upright bow.
+    /// </summary>
+    static readonly Lazy<RopeLoft> s_barge = new(() =>
+    {
+        var shape = HullShape.Of(Ship with
+        {
+            Size = new Vector3(200, 80, 900),
+            Hull = Ship.Hull! with { Draft = 32, Form = new HullForm { Deadrise = 0, Entrance = 0, BowRise = 0, Transom = 1, Sheer = [new(-450, 40), new(450, 52)] } },
+        });
+        return RopeLoft.Of([.. shape.Vertices.Select(v => v with { Z = v.Z - shape.Shift })], shape.Triangles);
+    });
+
+    /// <summary>
+    /// Weighed from a hawse in a flat bow: broken out from a little to one side, ahead of the bow or under it, then hauled up right under the
+    /// hawse, on the plating's very face, which the swell carries a few hundredths of a unit over the anchor and back. The chain keeps outside
+    /// the plating all the way, about as long as asked, and never leaps from one frame to the next (its snapping taut is within the bound).
+    /// </summary>
+    [Theory]
+    [InlineData(60, 2.5f)]
+    [InlineData(60, -2.5f)]
+    [InlineData(45, 2.5f)]
+    [InlineData(45, -2.5f)]
+    [InlineData(144, -2.5f)]
+    [InlineData(20, 2.5f)]
+    public void HauledUpAlongThePlatingItStaysOutsideAndStill(float fps, float ahead)
+    {
+        const float pitch = 2.1f, haul = 12;
+        var rope = new Rope(24) { Radius = 0.45f * pitch, Clear = pitch };
+        var random = new Random(1);
+        var hawseLocal = Hawse(s_barge.Value, new Vector3(-62, 29, 440));
+        var bed = new Vector3(-74, -56, hawseLocal.Z + ahead);
+        List<Vector3> line = [], before = [];
+        float t = 0, slack = 100, worstIn = 0, worstLong = 0, worstLeap = 0;
+        string at = "";
+        while (true)
+        {
+            // Frames of uneven length, as a game's are.
+            float frame = (0.7f + 0.6f * random.NextSingle()) / fps;
+            t += frame;
+            var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitX, 0.0004f * MathF.Sin(9 * t));
+            var hull = new RopeObstacle(s_barge.Value, Vector3.Zero, turn);
+            var hawse = Vector3.Transform(hawseLocal, turn);
+            float whole = Vector3.Distance(hawse, bed);
+            slack -= haul * frame;
+            float hung = MathF.Min(whole, slack);
+            if (hung < 3 * pitch) break;
+
+            // Broken out, it swings in under the hawse within half a second and hangs there.
+            var anchor = slack > whole ? bed : Vector3.Lerp(bed, hawse with { Y = hawse.Y - hung }, MathF.Min(1, (whole - slack) / haul * 2));
+            float asked = MathF.Max(slack, Vector3.Distance(hawse, anchor));
+            rope.Step(frame, hawse, anchor, asked, new RopeMedium(Gravity, (_, _) => 0, (_, _) => bed.Y) { Obstacles = [hull] });
+            rope.Smooth(4, line);
+            if (t < 1) continue;
+
+            // But for the hole at the hawse and the last link, at the anchor's own shackle.
+            foreach (var point in line.Where(p => Vector3.Distance(p, hawse) > 1.5f * pitch && Vector3.Distance(p, anchor) > 1.5f * pitch))
+            {
+                var p = point;
+                if (!hull.Out(ref p, 0.4f * pitch)) continue;
+
+                float deep = Vector3.Distance(p, point);
+                if (deep > worstIn) (worstIn, at) = (deep, $"{t:0.00} s, {asked:0.0} out");
+            }
+
+            worstLong = MathF.Max(worstLong, rope.Length - asked);
+            if (before.Count == line.Count)
+                for (int i = 0; i < line.Count; i++) worstLeap = MathF.Max(worstLeap, Vector3.Distance(line[i], before[i]) - 2 * haul * frame);
+            before = [.. line];
+        }
+
+        Assert.True(worstIn < 0.2f, $"in the plating by {worstIn:0.00} at {at}");
+        Assert.True(worstLong < 2, $"{worstLong:0.0} longer than asked");
+        Assert.True(worstLeap < 3, $"leapt {worstLeap:0.0} in a frame");
+    }
 }
