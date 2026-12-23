@@ -878,3 +878,21 @@ msgstr "車両の状態"
 
 msgid "{1}%"
 msgstr "{1}%"
+
+msgid "Extend braces"
+msgstr "支柱を伸ばす"
+
+msgid "Retract braces"
+msgstr "支柱を収める"
+
+msgid "The braces do not reach the ground here."
+msgstr "ここでは支柱が地面に届かない。"
+
+msgid "The braces can only be moved with the ramp raised."
+msgstr "支柱はランプを上げているときにしか動かせない。"
+
+msgid "The braces can only be extended when the vehicle stands still."
+msgstr "支柱は車両が停止しているときにしか伸ばせない。"
+
+msgid "The ramp can only be lowered once the braces are set."
+msgstr "ランプは支柱が固定されてからでないと下ろせない。"

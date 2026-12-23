@@ -30,7 +30,7 @@ interface IMenuWindows
 /// somebody, Change seat when it sits in the vehicle, else Board; each opens the seat picker (<see cref="SeatPicker"/>), but a vehicle's only seat is
 /// taken directly while it is free (with Shift held, as a job). Several characters only have Board, and take the free seats in their order (with
 /// Shift held, the first of them gets a vehicle's only seat as a job). Then Exit
-/// vehicle for those in it, its anchors' and ramps' for its driver, its lights and flight mode, its flying height and combat stance for its
+/// vehicle for those in it, its anchors', ramps' and braces' for its driver, its lights and flight mode, its flying height and combat stance for its
 /// driver, Repair while it is damaged (with Shift held: the Engineer job), Refuel while it stands and its tanks or transport tank take fuel (with
 /// Shift held: the Refuelling job), Recover while it lies flipped, Inventory (its only one, else the inventory picker, <see cref="StorePicker"/>)
 /// and Vehicle info. While the toolbar has the vehicle (<see cref="MenuAsk.OnToolbar"/>), its anchors, an only ramp, lights, flight mode,
@@ -54,6 +54,7 @@ static class VehicleMenuRows
         Exit(rows, vehicle, characters, ask);
         Anchor(rows, vehicle, ask);
         Ramps(rows, vehicle, ask);
+        Braces(rows, vehicle, ask);
         Switches(rows, vehicle, ask);
         Work(rows, vehicle, ask);
         Inventory(rows, vehicle, ask);
@@ -160,6 +161,19 @@ static class VehicleMenuRows
                 : lower ? Texts.Tr("Lower: {1}", name) : Texts.Tr("Raise: {1}", name);
             rows.Add(Refusable(label, lower ? vehicle.RampRefusal : null, Give));
         }
+    }
+
+    /// <summary>
+    /// Extend braces / Retract braces: offered when a selected character drives a vehicle that has them, unavailable with the reason while the
+    /// simulation would refuse it. The toolbar has no button for them.
+    /// </summary>
+    static void Braces(List<UiMenuVerb> rows, VehicleSnapshot vehicle, MenuAsk ask)
+    {
+        if (vehicle.Braces is not { } braces || !Drives(vehicle, ask.Selected)) return;
+
+        bool down = !braces.Down;
+        rows.Add(Refusable(down ? Texts.Tr("Extend braces") : Texts.Tr("Retract braces"), braces.Refusal,
+            () => ask.Enqueue(new BraceOrder(vehicle.Id, down) { Tick = ask.Tick })));
     }
 
     /// <summary>

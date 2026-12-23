@@ -2705,6 +2705,10 @@ public sealed record VehicleDefinition(string Id)
     /// </summary>
     public IReadOnlyList<ArmourPlate> Plates { get; init; } = [];
     /// <summary>
+    /// The legs that stand it upright on a slope (null: none; only a ground vehicle on wheels has them).
+    /// </summary>
+    public BracesDefinition? Braces { get; init; }
+    /// <summary>
     /// The snap nodes on its deck (none without a deck).
     /// </summary>
     public IReadOnlyList<VehicleMount> Mounts { get; init; } = [];
@@ -3289,6 +3293,8 @@ public sealed record VehicleDefinition(string Id)
         if (EquipmentProblem() is { } equipmentProblem) return equipmentProblem;
         if (Boxes.Any(b => !(b.Size.X > 0 && b.Size.Y > 0 && b.Size.Z > 0))) return "Every body box needs a positive size.";
         if (Plates.Select(p => p.Problem(Ramps.Count)).FirstOrDefault(p => p is not null) is { } plateProblem) return plateProblem;
+        if (Braces is not null && (Medium != VehicleMedium.Ground || Walker is not null)) return "Only a ground vehicle on wheels has braces.";
+        if (Braces?.Problem() is { } braceProblem) return braceProblem;
         if (Wheels.Any(w => w.MeshSize is { } m && !(m.X > 0 && m.Y > 0 && float.IsFinite(m.X) && float.IsFinite(m.Y))))
             return "A wheel's mesh size must be positive.";
         if (Wheels.Select(w => w.Track?.Problem()).FirstOrDefault(p => p is not null) is { } trackProblem) return trackProblem;

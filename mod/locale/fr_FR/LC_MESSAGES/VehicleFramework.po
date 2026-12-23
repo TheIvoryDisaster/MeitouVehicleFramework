@@ -878,3 +878,21 @@ msgstr "État des véhicules"
 
 msgid "{1}%"
 msgstr "{1} %"
+
+msgid "Extend braces"
+msgstr "Déployer les étais"
+
+msgid "Retract braces"
+msgstr "Rentrer les étais"
+
+msgid "The braces do not reach the ground here."
+msgstr "Les étais n'atteignent pas le sol ici."
+
+msgid "The braces can only be moved with the ramp raised."
+msgstr "Les étais ne peuvent être actionnés que lorsque la rampe est relevée."
+
+msgid "The braces can only be extended when the vehicle stands still."
+msgstr "Les étais ne peuvent être déployés que lorsque le véhicule est à l'arrêt."
+
+msgid "The ramp can only be lowered once the braces are set."
+msgstr "La rampe ne peut être abaissée qu'une fois les étais en place."

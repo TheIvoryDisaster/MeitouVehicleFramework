@@ -448,17 +448,18 @@ public static class VehicleDeckNav
 
     /// <summary>
     /// Each doorway's steps (<see cref="DeckDefinition.Doors"/>) as a slab under their slope, from the doorway out and down to the ground (and
-    /// <see cref="StepsInto"/> on into it, so they meet it on a slope). No rails: a doorway is as narrow as a flight.
+    /// <see cref="StepsInto"/> on into it, so they meet it on a slope, and as much farther as they have to where its braces raise the vehicle). No rails: a doorway is as narrow as a flight.
     /// </summary>
     static void Steps(VehicleSnapshot v, List<NavBox> boxes)
     {
         var deck = v.Definition.Deck!;
+        float into = StepsInto + (v.Braces?.Steps ?? 0);
         foreach (var door in deck.Doors)
         {
             var outward = door.Outward(deck);
-            float run = door.Run + StepsInto / MathF.Tan(DeckDoor.StepSlope);
+            float run = door.Run + into / MathF.Tan(DeckDoor.StepSlope);
             var top = new Vector3(door.At.X, DoorFloor(deck, door), door.At.Y);
-            var foot = top + new Vector3(outward.X * run, -door.Drop - StepsInto, outward.Y * run);
+            var foot = top + new Vector3(outward.X * run, -door.Drop - into, outward.Y * run);
             var turn = Slope(foot, top);
             float length = Vector3.Distance(foot, top);
             var middle = (foot + top) / 2;

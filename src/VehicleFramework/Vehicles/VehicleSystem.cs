@@ -386,7 +386,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
 
     /// <summary>
     /// Sets vehicle <paramref name="v"/>'s body where <paramref name="place"/> puts it, moving as it says (a held body let go first, so it moves;
-    /// its anchors back in their places at once; serial phases).
+    /// its anchors and braces back in their places at once; serial phases).
     /// </summary>
     void Place(Vehicle v, PlaceVehicle place)
     {
@@ -404,6 +404,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         if (!VehicleBalance.Fallen(v.Definition, rotation)) v.Down = false;
         // A walker stands on its feet where it is put (one put down past its fall tilt lies).
         if (v.Definition.Walker is not null) v.Walk = WalkerDynamics.Standing(v.Definition, place.Position, rotation);
+        v.Braces = new BraceState();
         v.Crash.Clear();   // put there: no jolt
         v.RoomChecked = null;
     }
@@ -727,6 +728,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             if (command is SpawnVehicle spawn) Spawned(world, spawn);
             else if (command is RemoveVehicle remove) Remove(world, remove.Vehicle);
             else if (command is RampOrder ramp && Find(ramp.Vehicle) is { } rampVehicle) VehicleRamps.Order(world, rampVehicle, ramp.Lower, ramp.Ramp);
+            else if (command is BraceOrder brace && Find(brace.Vehicle) is { } braced) VehicleBraces.Order(world, _physics!, braced, brace.Down);
             else if (command is DockOrder dock && Find(dock.Vehicle) is { } docking) VehicleDocking.Order(world, this, docking, dock.Point);
             else if (command is AnchorOrder anchor && Find(anchor.Vehicle) is { } anchoring) VehicleAnchors.Order(world, anchoring, anchor.Drop, _rolls);
             else if (command is VehicleLightsOrder lights && Find(lights.Vehicle) is { } lit) lit.LightsOff = lights.Off;
@@ -1088,6 +1090,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             }
         }
         VehicleRamps.Move(world, v, world.TickSeconds);
+        VehicleBraces.Move(v, world.TickSeconds);
 
         bool aground = Aground(world, v);
         if (aground && !v.Aground && v.Route.Goal is not null && !v.Route.Steering)
@@ -1113,7 +1116,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         v.Route.SinceOrder += PlayerSeconds(world);
         VehicleDocking.Step(world, this, _physics, v);
         v.Input = v.Flight is not null ? FlightPilot.Fly(world, this, _physics, v, world.TickSeconds)
-            : v.Driver.IsNone || v.Broken || !v.Definition.Operable || !runs || !VehicleRamps.Up(v) || VehicleAnchors.Holding(v) ? DriveInput.Hold
+            : v.Driver.IsNone || v.Broken || !v.Definition.Operable || !runs || !VehicleRamps.Up(v) || !VehicleBraces.Up(v) || VehicleAnchors.Holding(v) ? DriveInput.Hold
             : HullAground.Refloat(world, v, Grounded) ?? v.Manual ?? VehicleDriver.Drive(v, world.TickSeconds, map, v.Definition.Medium == VehicleMedium.Water ? _bed ??= _paths!.TerrainAt : null);
         VehicleFuel.Step(world, v);
         VehicleExits.Stamp(world, v);
@@ -1135,7 +1138,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         bool parked = v.StillTicks > ParkTicks && UnderParked(v);
         if (v.Tilt is { Done: true }) v.Tilt = null;
         bool moved = v.Tilt is not null || v.Carrier is not null;   // put where a test or a carrier has it
-        v.DoorsOpen = v.Definition.Deck is { Doors.Count: > 0 } && parked && !moved && !v.Destroyed && !v.Aloft && v.Manual is null
+        v.DoorsOpen = v.Definition.Deck is { Doors.Count: > 0 } && parked && !moved && !VehicleBraces.Moving(v) && !v.Destroyed && !v.Aloft && v.Manual is null
             && (v.Definition.Medium != VehicleMedium.Water || v.Aground)
             && v.Route.Goal is null && v.Route.Final is null && v.Route.Dock is null;
         bool open = v.DeckOpen;   // a building while its deck is open: it does not drift off its navmesh
@@ -1149,7 +1152,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         bool uncovered = !high && !_physics.Tiles.Covered(v.Position, reach), away = DriverAway(world, v);
         // A blast's push is the body's own for a while: a parked one, a deck open as a building.
         // So is a wreck's hull until it lies on the bed: afloat with its ramp down it would hang there as a building.
-        bool hold = moved || uncovered || Stowing(world, v) || world.Tick >= v.ThrownUntil && !Sinking(world, v) && (parked || (open || away) && !bobbing && !Riding(v));
+        bool hold = moved || uncovered || !VehicleBraces.Up(v) || Stowing(world, v) || world.Tick >= v.ThrownUntil && !Sinking(world, v) && (parked || (open || away) && !bobbing && !Riding(v));
         if (RouteTrace.On && hold != v.Held && (v.Route.Goal is not null || v.GroundSpeed > TraceHoldSpeed || v.Destroyed))
         {
             RouteTrace.Write(string.Create(System.Globalization.CultureInfo.InvariantCulture,
@@ -1793,6 +1796,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     {
         VehicleLoads.Carry(this, _physics!, v);
         v.Tilt?.Step(_physics!, v, world.TickSeconds);
+        VehicleBraces.Put(_physics!, v);
         var body = _physics!.Simulation.Bodies[v.Body];
         if (Blown(body)) Restore(v, body);
 
@@ -2172,6 +2176,8 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             RampFit = v.RampFit,
             Ramps = [.. v.Ramps.Select(r => new RampView(r.Lowered, r.Down, r.Fit) { OffSides = r.OffSides })],
             DoorsOpen = v.DoorsOpen,
+            Braces = v.Definition.Braces is not null
+                ? new BracesView(v.Braces.Share, v.Braces.Down, v.Braces.Feet, VehicleBraces.Up(v) ? 0 : v.Braces.Steps, VehicleBraces.Refusal(v)) : null,
             Anchors = [.. Enumerable.Range(0, v.Anchors.Length).Select(i => VehicleAnchors.View(v, i))],
             Anchored = VehicleAnchors.Anchored(v),
             AnchorRefusal = world is { } moored ? VehicleAnchors.NextRefusal(moored, v) : null,
@@ -2319,6 +2325,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             yield return new SavedVehicle(v.Definition.Id, v.Position, v.Rotation, riders, v.RampDown, v.Damage)
             {
                 Plates = v.PlateDamage.Any(damage => damage > 0) ? [.. v.PlateDamage] : null,
+                Braces = v.Braces.Write(),
                 RampsDown = v.Ramps.Length > 1 ? [.. v.Ramps.Select(r => r.Down)] : null,
                 Components = v.Components.Items.GroupBy(i => i.Section).ToDictionary(g => g.Key, g => g.First().Record),
                 ComponentItems = Locks.ContainerSave.Write(v.Components),
@@ -2465,6 +2472,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         (v.Damage, v.Broken) = (Math.Clamp(saved.Damage, 0, d.Health), saved.Damage >= d.BrokenAt * d.Health);
         v.Destroyed = saved.Damage >= d.Health;
         v.PlateDamage = VehicleArmour.Read(d, saved.Plates);
+        v.Braces = BraceState.Read(saved.Braces, d.Braces?.Legs.Count ?? 0, d.Wheels.Count);
         if (v.Destroyed) (v.Inventories, v.AmmoStore) = ([], null);
         v.LightsOff = saved.LightsOff;
         (v.SpeedLimit, v.CombatStance) = (saved.SpeedLimit, saved.CombatStance);
@@ -2602,6 +2610,13 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             // Only a plate on a building's floor has any: one on the ground keeps its hash.
             foreach (var r in v.Ramps)
                 if (r.OffSides != default) hasher.Add(r.OffSides);
+            // Only while they are out: a world without braces keeps its hash.
+            if (!VehicleBraces.Up(v))
+            {
+                hasher.Add(v.Braces.Down);
+                hasher.Add(v.Braces.Share);
+                hasher.Add(v.Braces.To.Position);
+            }
             hasher.Add(v.LightsOff);
             foreach (var w in v.Wheels) hasher.Add(w.Compression);
             foreach (var r in v.Riders) hasher.Add(r);

@@ -878,3 +878,21 @@ msgstr "Состояние машин"
 
 msgid "{1}%"
 msgstr "{1}%"
+
+msgid "Extend braces"
+msgstr "Выдвинуть опоры"
+
+msgid "Retract braces"
+msgstr "Убрать опоры"
+
+msgid "The braces do not reach the ground here."
+msgstr "Опоры здесь не достают до земли."
+
+msgid "The braces can only be moved with the ramp raised."
+msgstr "Опоры можно двигать, только когда трап поднят."
+
+msgid "The braces can only be extended when the vehicle stands still."
+msgstr "Опоры можно выдвинуть, только когда машина стоит."
+
+msgid "The ramp can only be lowered once the braces are set."
+msgstr "Трап можно опустить, только когда опоры установлены."

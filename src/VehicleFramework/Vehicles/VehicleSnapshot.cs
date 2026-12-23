@@ -235,6 +235,10 @@ public sealed record VehicleSnapshot(VehicleId Id, VehicleDefinition Definition,
     /// </summary>
     public float[] Plates { get; init; } = [];
     /// <summary>
+    /// Its braces (null: it has none).
+    /// </summary>
+    public BracesView? Braces { get; init; }
+    /// <summary>
     /// Whether it is broken (it needs repair before it drives).
     /// </summary>
     public bool Broken { get; init; }
@@ -525,6 +529,13 @@ public static class VehicleSnapshots
 public readonly record struct SlotView(SlotDefinition Slot, ComponentDefinition? Component);
 
 /// <summary>
+/// A vehicle's braces as the display reads them: how far they are on their way (0 drawn in, 1 standing), whether they are going down or down, where
+/// each leg stands on the ground (world; none before they were first ordered down), how much farther down the steps out of its deck's doorways reach
+/// for it (units) and why they can't be moved now (<see cref="VehicleBraces.Refusal"/>; null: they can).
+/// </summary>
+public readonly record struct BracesView(float Share, bool Down, IReadOnlyList<Vector3> Feet, float Steps, string? Refusal);
+
+/// <summary>
 /// One of a vehicle's ramps as the display reads it: how far it is lowered (0 raised, 1 lowered), whether it is going down or down, and its fit
 /// to the ground (<see cref="VehicleSnapshot.RampFit"/>).
 /// </summary>
@@ -655,6 +666,10 @@ internal readonly record struct SavedVehicle(string Definition, Vector3 Position
     /// The damage each armour plate has taken (<see cref="Vehicle.PlateDamage"/>; null: none).
     /// </summary>
     public float[]? Plates { get; init; }
+    /// <summary>
+    /// Its braces while they are out (<see cref="BraceState.Write"/>; null: drawn in).
+    /// </summary>
+    public float[]? Braces { get; init; }
     /// <summary>
     /// A hull's screw as it turns (<see cref="Vehicle.ScrewShare"/>; null: idle).
     /// </summary>

@@ -878,3 +878,21 @@ msgstr "载具状态"
 
 msgid "{1}%"
 msgstr "{1}%"
+
+msgid "Extend braces"
+msgstr "伸出支腿"
+
+msgid "Retract braces"
+msgstr "收回支腿"
+
+msgid "The braces do not reach the ground here."
+msgstr "支腿在这里够不到地面。"
+
+msgid "The braces can only be moved with the ramp raised."
+msgstr "只有收起坡道时才能移动支腿。"
+
+msgid "The braces can only be extended when the vehicle stands still."
+msgstr "只有载具停稳时才能伸出支腿。"
+
+msgid "The ramp can only be lowered once the braces are set."
+msgstr "支腿固定好后才能放下坡道。"

@@ -178,6 +178,7 @@ internal static class VehicleRamps
     /// </summary>
     public static string? LowerRefusal(World world, Vehicle v) =>
         VehicleExits.Moving(v) ? Texts.Tr("The ramp can only be lowered when the vehicle stands still.")
+        : VehicleBraces.Moving(v) ? Texts.Tr("The ramp can only be lowered once the braces are set.")
         : HullSea.TooRough(v) ? Texts.Tr("The sea is too rough to lower the ramp: find calmer water near the coast.")
         : VehicleAnchors.RampRefusal(world, v, VehicleSystem.Grounded);
 

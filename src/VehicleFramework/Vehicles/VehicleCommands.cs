@@ -88,6 +88,13 @@ public sealed record RampOrder(VehicleId Vehicle, bool Lower) : SimCommand
 }
 
 /// <summary>
+/// The driver's Extend braces / Retract braces: the vehicle's braces (<see cref="VehicleDefinition.Braces"/>) go down and stand it upright
+/// (<see cref="Down"/>) or are drawn in, when the rules let them (<see cref="VehicleBraces"/>); the player is told when they do not. Nothing for a
+/// vehicle without braces.
+/// </summary>
+public sealed record BraceOrder(VehicleId Vehicle, bool Down) : SimCommand;
+
+/// <summary>
 /// The driver's Dock at wall: the vehicle drives up to the wall at <see cref="Point"/> (on it, or at its foot) and lowers its ramp onto its top
 /// (<see cref="VehicleDocking"/>); the player is told when it can't. Nothing for a vehicle without a ramp that high at its front or back.
 /// </summary>

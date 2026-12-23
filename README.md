@@ -30,6 +30,7 @@ Originally developed for [the MadBeep mod](https://github.com/deseven/MeitouMadB
 - Armour plates that keep hits from those behind them until they are broken
 - Storage that weighs the vehicle down
 - Decks and ramps: characters, other vehicles and buildings carried on a vehicle, and usable on the way. A deck may have storeys with stairs, and a ramp hung high reaches a wall's top, with an order to dock at a wall
+- Braces: legs that stand a parked vehicle upright on a slope
 
 ### Parts
 - Vehicles are built from parts that are real items: engines, tyres, armour, seats, turrets and whatever else a mod adds, changed by drag and drop in the vehicle's window

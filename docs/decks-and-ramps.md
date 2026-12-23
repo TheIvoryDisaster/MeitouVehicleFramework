@@ -72,6 +72,27 @@ A vehicle with a ramp at its front or back, hinged at least 2.5 m over the groun
 
 Give a vehicle that is to do this on rough ground big wheels and a belly well over the ground.
 
+## Braces
+`Braces` are legs that hold a standing vehicle upright on a slope, so that its ramp lies level. They are for ground vehicles on wheels.
+
+```csharp
+Braces = new BracesDefinition(
+[
+    new BraceLeg(new Vector3(24, 4, 40)) { Rod = "mycars_leg_rod.mesh", Sleeve = "mycars_leg_sleeve.mesh", Foot = "mycars_leg_foot.mesh" },
+    new BraceLeg(new Vector3(-24, 4, 40)) { Rod = "mycars_leg_rod.mesh", Sleeve = "mycars_leg_sleeve.mesh", Foot = "mycars_leg_foot.mesh" },
+    // two more at the back
+], Reach: 40) { Seconds = 8 },
+```
+
+| Field | What it does |
+|---|---|
+| `Legs` | Each leg's `Mount` on the body and its meshes: a `Rod` and a `Sleeve` one unit long down -y, stretched to the leg's length, and a `Foot`. |
+| `Reach`, `DrawnIn` | How far the legs reach down under their mounts at most, and drawn in. |
+| `Seconds` | How long they take. |
+| `Shift` | How far they may push the vehicle to a side to meet a gap in the battlements. |
+
+A vehicle docking at a wall extends its braces before it lowers its ramp. Otherwise they are worked by the vehicle's menu, `BraceOrder` or the console's `vehicle brace <vehicle> up|down`. They are drawn in before the vehicle drives on, and they move only with the ramps up.
+
 ## What the player can do there
 - **Characters** walk on with a move order, stay on their feet while the vehicle drives, and use beds, seats and turrets built there.
 - **Buildings** are built on the open deck and travel with the vehicle. Their power comes from [the vehicle](fuel-and-electricity.md#electricity).

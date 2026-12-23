@@ -878,3 +878,21 @@ msgstr "Fahrzeugstatus"
 
 msgid "{1}%"
 msgstr "{1} %"
+
+msgid "Extend braces"
+msgstr "Stützen ausfahren"
+
+msgid "Retract braces"
+msgstr "Stützen einfahren"
+
+msgid "The braces do not reach the ground here."
+msgstr "Die Stützen erreichen hier den Boden nicht."
+
+msgid "The braces can only be moved with the ramp raised."
+msgstr "Die Stützen lassen sich nur bei gehobener Rampe bewegen."
+
+msgid "The braces can only be extended when the vehicle stands still."
+msgstr "Die Stützen können nur ausgefahren werden, wenn das Fahrzeug steht."
+
+msgid "The ramp can only be lowered once the braces are set."
+msgstr "Die Rampe kann erst gesenkt werden, wenn die Stützen stehen."

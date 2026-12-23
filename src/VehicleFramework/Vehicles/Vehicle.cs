@@ -449,6 +449,10 @@ internal sealed class Vehicle(VehicleId id, VehicleDefinition definition, BodyHa
     /// </summary>
     public float RampFit { get => First.Fit; set => First.Fit = value; }
     /// <summary>
+    /// Its braces as they stand (<see cref="VehicleBraces"/>; drawn in for good without any).
+    /// </summary>
+    public BraceState Braces { get; internal set; } = new();
+    /// <summary>
     /// Whether any of its ramps is fully down and staying down: vehicles drive on and off its deck.
     /// </summary>
     public bool RampOpen => VehicleRamps.AnyOpen(Ramps);

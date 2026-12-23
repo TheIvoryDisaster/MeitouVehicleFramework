@@ -43,7 +43,7 @@ public class DockingTests
     /// <summary>
     /// The tower turned by its sides, on big wheels with long springs: uneven ground does not reach its belly.
     /// </summary>
-    static VehicleDefinition OnHighWheels()
+    internal static VehicleDefinition OnHighWheels()
     {
         var d = Siege(High);
         return d with
@@ -69,7 +69,7 @@ public class DockingTests
     /// <paramref name="walkway"/> high behind a parapet 4 thick and <paramref name="parapet"/> higher, with gaps in it 30 wide every 90 where
     /// <paramref name="gaps"/>.
     /// </summary>
-    static void Raise(SimWorld sim, float walkway, bool gaps = false, float parapet = 12)
+    internal static void Raise(SimWorld sim, float walkway, bool gaps = false, float parapet = 12)
     {
         const float Long = 720, Thick = 4, Deep = 30, Piece = 10;
         float Foot(float x) => sim.Walk.Terrain((MathF.Floor(x / Piece) + 0.5f) * Piece, Wall);
@@ -99,7 +99,7 @@ public class DockingTests
     /// <summary>
     /// Runs until the docking ends and the ramp has moved, or <paramref name="seconds"/> are up.
     /// </summary>
-    static void Finish(SimWorld sim, Vehicle v, float seconds = 240)
+    internal static void Finish(SimWorld sim, Vehicle v, float seconds = 240)
     {
         sim.RunSeconds(1);
         for (int i = 0; i < seconds && (v.Route.Dock is not null || v.Ramps[0].Lowered is > 0 and < 1); i++) sim.RunSeconds(1);

@@ -29,7 +29,7 @@ internal enum DockRefusal
 /// Finds the place before a wall from which a ramp hung high on a vehicle (<see cref="Reaches"/>) comes to lie on its top. The wall's face is
 /// found from its heights along several lines toward the ordered point (<see cref="Face"/>), and with it the way to face. Then places along the
 /// face and away from it are tried (<see cref="Find"/>): the body stands clear on the ground as it lies there, the plate lowered at its angle
-/// passes over everything on its way (a battlement stops it, a gap between two lets it by), and what it comes down on is walked on, well past
+/// (from the vehicle straightened by its braces, <see cref="VehicleBraces"/>, when it has some) passes over everything on its way (a battlement stops it, a gap between two lets it by), and what it comes down on is walked on, well past
 /// its edge (<see cref="Lands"/>). The nearest to the ordered point with the shortest plate is taken. Pure: heights in, a place out.
 /// </summary>
 internal static class DockPlan
@@ -66,6 +66,10 @@ internal static class DockPlan
     /// </summary>
     const float Beyond = 6, Roomy = 14, Step = 5;
     /// <summary>
+    /// How far one side of the plate may run on under the wall's top before the other comes down (units): on a top that slopes across it.
+    /// </summary>
+    const float Dug = 8;
+    /// <summary>
     /// How much nearer a vehicle that stands before the wall may come to those two limits than a place planned for it (units).
     /// </summary>
     const float Margin = 2;
@@ -79,13 +83,14 @@ internal static class DockPlan
     /// </summary>
     const float Sway = 4, SwayCost = 40;
     /// <summary>
-    /// How near along the wall to a place that turned out not to do another is not tried (units).
-    /// </summary>
-    const float Anew = 5;
-    /// <summary>
     /// The step along the plate at which what stands under it is looked at (units).
     /// </summary>
     const float PlateStep = 2;
+    /// <summary>
+    /// How much higher than they need braces raise a vehicle for its ramp to clear what stands before the wall's top, and the step it is tried in
+    /// (units).
+    /// </summary>
+    const float MostLift = 12, LiftStep = 4;
 
     /// <summary>
     /// The ramp <paramref name="d"/> docks with: the first at its front or back whose hinge hangs <see cref="LeastRise"/> over its wheels, and
@@ -106,10 +111,10 @@ internal static class DockPlan
 
     /// <summary>
     /// The place to dock at the wall by <paramref name="point"/> for a vehicle coming from <paramref name="from"/> whose middle stands
-    /// <paramref name="ride"/> over the ground, or null and why. None by the places it stood at in vain (<paramref name="vain"/>).
+    /// <paramref name="ride"/> over the ground, or null and why. None so near along the wall to the places it tried in vain (<paramref name="vain"/>).
     /// </summary>
     public static DockSpot? Find(VehicleDefinition d, RampDefinition ramp, float ride, Vector2 from, Vector2 point, DockGround ground, out DockRefusal why,
-        IReadOnlyList<Vector2>? vain = null)
+        IReadOnlyList<(Vector2 At, float Near)>? vain = null)
     {
         why = DockRefusal.NoWall;
         if (Face(from, point, ground) is not { } face) return null;
@@ -124,27 +129,39 @@ internal static class DockPlan
         DockSpot? best = null;
         float cost = float.MaxValue;
         bool blocked = false, astray = false;
-        for (float side = 0; side <= Side && MathF.Abs(side) < cost; side = side > 0 ? -side : -side + SideStep)
+        // Where none does with something to spare, between the places looked at first too, and with nothing to spare: a gap in the battlements may be
+        // hardly wider than the ramp, and standing there it tries to come before it more closely.
+        foreach (float first in (ReadOnlySpan<float>)[0, SideStep / 2])
         {
-            float off = MathF.Abs(side);
-            float place = Vector2.Dot(face.At, along) + at + side;
-            if (vain is not null && vain.Any(p => MathF.Abs(Vector2.Dot(p, along) - place) < Anew)) continue;
+            if (best is not null) break;
 
-            for (float gap = Gap; gap + front - hinge < longest; gap += GapStep)
+            bool tight = first > 0;
+            for (float side = first; side <= Side && MathF.Abs(side) < cost; side = side > 0 ? -side : -side + SideStep)
             {
-                if (off + RunCost * (gap + front - hinge) >= cost) break;
+                float off = MathF.Abs(side);
+                float place = Vector2.Dot(face.At, along) + at + side;
+                if (vain is not null && vain.Any(p => MathF.Abs(Vector2.Dot(p.At, along) - place) < p.Near)) continue;
 
-                var middle = face.At + along * (at + side) - into * (gap + front);
-                if (Pose(d, ride, middle, yaw, ground) is not { } pose || !Clears(d, ramp, front, pose.Position, pose.Rotation, ground)) continue;
+                for (float gap = Gap; gap + front - hinge < longest; gap += GapStep)
+                {
+                    if (off + RunCost * (gap + front - hinge) >= cost) break;
 
-                var landing = Lands(ramp, pose.Position, pose.Rotation, ground, out float run, out float room);
-                blocked |= landing == Landing.Blocked;
-                astray |= landing == Landing.Astray;
-                float its = off + RunCost * run + RoomCost * (Roomy - room);
-                if (landing != Landing.Lies || its >= cost) continue;
+                    var middle = face.At + along * (at + side) - into * (gap + front);
+                    if (Pose(d, ride, middle, yaw, ground) is not { } pose || !Clears(d, ramp, front, pose.Position, pose.Rotation, ground)) continue;
 
-                if (!Sways(ramp, pose.Position, pose.Rotation, ground)) its += SwayCost;
-                if (its < cost) (cost, best) = (its, new DockSpot(middle, yaw, run));
+                    // With braces it comes there leaning as the ground has it, and lowers its ramp standing upright.
+                    float run, room;
+                    Landing landing;
+                    if (d.Braces is null) landing = Lands(ramp, pose.Position, pose.Rotation, ground, out run, out room, tight);
+                    else (pose, landing, run, room) = Braced(d, ramp, front, pose.Position, pose.Rotation, ground, tried: tight);
+                    blocked |= landing == Landing.Blocked;
+                    astray |= landing == Landing.Astray;
+                    float its = off + RunCost * run + RoomCost * (Roomy - room);
+                    if (landing != Landing.Lies || its >= cost) continue;
+
+                    if (!Sways(ramp, pose.Position, pose.Rotation, ground)) its += SwayCost;
+                    if (its < cost) (cost, best) = (its, new DockSpot(middle, yaw, run));
+                }
             }
         }
 
@@ -338,6 +355,26 @@ internal static class DockPlan
     }
 
     /// <summary>
+    /// How a vehicle with braces, standing at <paramref name="position"/> turned <paramref name="rotation"/> on its wheels, stands on them
+    /// (<see cref="VehicleBraces.Level"/>, faced <paramref name="yaw"/>), and what becomes of its ramp then: as low as it can, and while something
+    /// stands in the plate's way higher and higher, as far as they reach.
+    /// </summary>
+    internal static ((Vector3 Position, Quaternion Rotation) Stance, Landing Landing, float Run, float Room) Braced(VehicleDefinition d, RampDefinition ramp,
+        float front, Vector3 position, Quaternion rotation, DockGround ground, float? yaw = null, bool tried = false)
+    {
+        if (VehicleBraces.Level(d, position, rotation, ground.Top, yaw) is not { } lowest || !Clears(d, ramp, front, lowest.Position, lowest.Rotation, ground))
+            return ((position, rotation), Landing.Astray, 0, 0);
+
+        for (float lift = 0; ; lift += LiftStep)
+        {
+            var stance = (Position: lowest.Position + new Vector3(0, lift, 0), lowest.Rotation);
+            var landing = Lands(ramp, stance.Position, stance.Rotation, ground, out float run, out float room, tried);
+            if (landing != Landing.Blocked || lift >= MostLift || !VehicleBraces.Reach(d.Braces!, (stance.Position + new Vector3(0, LiftStep, 0), stance.Rotation), ground.Top))
+                return (stance, landing, run, room);
+        }
+    }
+
+    /// <summary>
     /// Whether the ramp still lies on the wall's top with the vehicle standing <see cref="Sway"/> to either side.
     /// </summary>
     static bool Sways(RampDefinition ramp, Vector3 position, Quaternion rotation, DockGround ground)
@@ -370,7 +407,7 @@ internal static class DockPlan
     /// What becomes of the ramp of a vehicle standing at <paramref name="position"/> turned <paramref name="rotation"/>, and the plate's length
     /// (<paramref name="run"/>): from each end of the hinge down its slope to the first floor, as <see cref="VehicleRamps"/> fits it; and the
     /// room past its edge people walk on (<paramref name="room"/>, no more than <see cref="Roomy"/>). Planned with <see cref="Margin"/> to spare,
-    /// which a vehicle that stands there already (<paramref name="tried"/>) needs no more.
+    /// which one that stands there already, or finds no better place, does without (<paramref name="tried"/>).
     /// </summary>
     internal static Landing Lands(RampDefinition ramp, Vector3 position, Quaternion rotation, DockGround ground, out float run, out float room,
         bool tried = false)
@@ -398,10 +435,16 @@ internal static class DockPlan
 
         foreach (float side in (ReadOnlySpan<float>)[-0.5f, -0.25f, 0, 0.25f, 0.5f])
         {
+            bool down = false;
             for (float t = PlateStep; t <= run; t += PlateStep)
             {
                 var p = On(side, t);
-                if (ground.Top(p.X, p.Z) is { } y && y > p.Y + PlateClear + spare) return Landing.Blocked;
+                if (ground.Top(p.X, p.Z) is not { } y) continue;
+
+                // A side come down before the other runs on under the floor there; what it came down on and then hangs over again was a battlement.
+                if (y > p.Y + (down ? Dug : PlateClear) + spare || down && y < p.Y - Step) return Landing.Blocked;
+
+                down = down || y >= p.Y && ground.Floor(p.X, p.Z, p.Y) >= p.Y;
             }
         }
 

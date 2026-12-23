@@ -878,3 +878,21 @@ msgstr "Estado dos veículos"
 
 msgid "{1}%"
 msgstr "{1}%"
+
+msgid "Extend braces"
+msgstr "Estender as escoras"
+
+msgid "Retract braces"
+msgstr "Recolher as escoras"
+
+msgid "The braces do not reach the ground here."
+msgstr "As escoras não alcançam o chão aqui."
+
+msgid "The braces can only be moved with the ramp raised."
+msgstr "As escoras só podem ser movidas com a rampa levantada."
+
+msgid "The braces can only be extended when the vehicle stands still."
+msgstr "As escoras só podem ser estendidas com o veículo parado."
+
+msgid "The ramp can only be lowered once the braces are set."
+msgstr "A rampa só pode ser baixada depois que as escoras estiverem firmes."

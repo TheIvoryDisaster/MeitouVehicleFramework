@@ -878,3 +878,21 @@ msgstr "Estado de los vehículos"
 
 msgid "{1}%"
 msgstr "{1}%"
+
+msgid "Extend braces"
+msgstr "Extender los puntales"
+
+msgid "Retract braces"
+msgstr "Recoger los puntales"
+
+msgid "The braces do not reach the ground here."
+msgstr "Los puntales no llegan al suelo aquí."
+
+msgid "The braces can only be moved with the ramp raised."
+msgstr "Los puntales solo se pueden mover con la rampa subida."
+
+msgid "The braces can only be extended when the vehicle stands still."
+msgstr "Los puntales solo se pueden extender con el vehículo detenido."
+
+msgid "The ramp can only be lowered once the braces are set."
+msgstr "La rampa solo se puede bajar cuando los puntales estén asentados."

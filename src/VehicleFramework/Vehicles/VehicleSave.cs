@@ -83,6 +83,10 @@ static class VehicleSave
         /// </summary>
         public float[]? Plates { get; init; }
         /// <summary>
+        /// Its braces while they are out (<see cref="BraceState.Write"/>; absent: drawn in).
+        /// </summary>
+        public float[]? Braces { get; init; }
+        /// <summary>
         /// A hull's screw as it turns (<see cref="Vehicle.ScrewShare"/>; absent: idle).
         /// </summary>
         public float? Screw { get; init; }
@@ -214,6 +218,7 @@ static class VehicleSave
             Walk = v.Walk,
             Tilted = v.Tilted,
             Plates = v.Plates,
+            Braces = v.Braces,
             Screw = v.Screw,
             Screws = v.Screws,
             Anchors = v.Anchors,
@@ -296,6 +301,7 @@ static class VehicleSave
                 Walk = e.Walk,
                 Tilted = e.Tilted,
                 Plates = e.Plates,
+                Braces = e.Braces,
                 Screw = e.Screw,
                 Screws = e.Screws is { } screws && screws.All(float.IsFinite) ? screws : null,
                 Anchors = e.Anchors,

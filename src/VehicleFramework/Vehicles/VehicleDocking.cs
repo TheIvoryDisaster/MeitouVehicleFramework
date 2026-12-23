@@ -11,8 +11,10 @@ namespace VehicleFramework.Vehicles;
 /// then along the line, slower and slower, to the place (backing off along it to come again while it is not straight on it,
 /// <see cref="MaxPasses"/>); standing there the ramp is tried as the vehicle really stands and lowered. Where the ground leans it otherwise than
 /// planned and the ramp would miss, it feels its way on and back along its line until the ramp lies on the wall (<see cref="Feel"/>), and then
-/// comes again to another place (<see cref="DockTrip.Vain"/>, <see cref="MaxTries"/>). A raised ramp is needed to drive: one that is down goes up
-/// first. Any other order, a stop, a lost driver or a breakdown ends it (<see cref="VehicleRoute.Set"/> drops it). Not saved, as no move order is.
+/// comes again to another place, as when it can't keep to its line (<see cref="Elsewhere"/>, <see cref="MaxTries"/>). A raised ramp is needed to drive: one that is down goes up
+/// first. A vehicle with braces (<see cref="VehicleBraces"/>) is planned and tried as they will stand it upright, and once the ramp would lie on the
+/// wall so they are extended, and the ramp lowered when they stand; to drive they are drawn in first. Any other order, a stop, a lost driver or a
+/// breakdown ends it (<see cref="VehicleRoute.Set"/> drops it). Not saved, as no move order is.
 /// Serial phases.
 /// </summary>
 internal static class VehicleDocking
@@ -27,6 +29,10 @@ internal static class VehicleDocking
     /// ground takes no more.
     /// </summary>
     const float RunIn = 2.5f, SkidRunIn = 2, LeastRunIn = 0.5f;
+    /// <summary>
+    /// The lean of the ground (radians) at which the run-in ends short: turned about on it, a vehicle slides off its line.
+    /// </summary>
+    const float RunInLean = 0.33f;
     /// <summary>
     /// How far off its line (a share of the way it has left) and off its way (radians, about 20 degrees) a vehicle anywhere on the run-in may stand
     /// to go straight on.
@@ -63,6 +69,14 @@ internal static class VehicleDocking
     const float StraightOn = 0.12f;
     const int MaxPasses = 6;
     /// <summary>
+    /// The passes of one that turns on the spot: it comes at each as at the one before, so where the ground draws it off the line, it always does.
+    /// </summary>
+    const int SkidPasses = 2;
+    /// <summary>
+    /// How near along the wall to a place where the ramp did not come to lie, and to one whose line it could not keep to, no other is tried (units).
+    /// </summary>
+    const float Anew = 5, AnewLine = 25;
+    /// <summary>
     /// The speed on the line at most and the last of it (units per second), and how hard it slows for the place (units per second squared).
     /// </summary>
     const float LinePace = 25, Creep = 4, Slowing = 5;
@@ -89,6 +103,10 @@ internal static class VehicleDocking
     /// </summary>
     const float StuckSeconds = 8, TurnStuckSeconds = 3;
     const int MaxTries = 3;
+    /// <summary>
+    /// The step at which places to the side are tried that a vehicle's braces can push it to (units; <see cref="BracesDefinition.Shift"/>).
+    /// </summary>
+    const float ShiftStep = 1;
     /// <summary>
     /// The cell heights are kept for while a place is looked for (units).
     /// </summary>
@@ -137,6 +155,12 @@ internal static class VehicleDocking
         }
 
         if (!VehicleRamps.Up(v)) return;
+        // Looking for its place or standing at it, it may stand on its braces; any other stage drives.
+        if (dock.Stage is not (DockStage.Survey or DockStage.Stand) && !VehicleBraces.Up(v))
+        {
+            VehicleBraces.Retract(v);
+            return;
+        }
 
         dock.Clock += world.TickSeconds;
         switch (dock.Stage)
@@ -145,8 +169,8 @@ internal static class VehicleDocking
             case DockStage.Approach when v.Route.Goal is null || Passed(v, dock): Arrange(v, dock); break;
             case DockStage.Turn: Turn(world, v, dock); break;
             case DockStage.Shift: Shift(v, dock); break;
-            case DockStage.Line: Follow(world, v, dock, dock.Spot.At, back: false); break;
-            case DockStage.Back: Follow(world, v, dock, dock.From, back: true); break;
+            case DockStage.Line: Follow(world, physics, v, dock, dock.Spot.At, back: false); break;
+            case DockStage.Back: Follow(world, physics, v, dock, dock.From, back: true); break;
             case DockStage.Feel: Feel(world, physics, v, dock); break;
             case DockStage.Stand: Stand(world, system, physics, v, dock); break;
         }
@@ -174,13 +198,14 @@ internal static class VehicleDocking
         var d = v.Definition;
         var ramp = d.Ramps[dock.Ramp];
         var ground = Ground(world, physics, v, dock.Point.Y);
-        if (!VehicleExits.Moving(v) && Lies(v, ramp, ground, out var edge) && Vector2.Distance(Flat(edge), Flat(dock.Point)) <= ramp.Width)
+        if (!VehicleExits.Moving(v) && Lies(v, ramp, ground, null, out var stance, out var edge) && Vector2.Distance(Flat(edge), Flat(dock.Point)) <= ramp.Width)
         {
-            VehicleRamps.Order(world, v, lower: true, dock.Ramp);
+            Land(world, v, dock, ground, stance);
             return;
         }
 
-        if (DockPlan.Find(d, ramp, Ride(v, ground), Flat(v.Position), Flat(dock.Point), ground, out var why) is not { } spot)
+        // As high as it stands at rest: measured here, where it may straddle a hollow, it was planned too low or too high there, and refused at times.
+        if (DockPlan.Find(d, ramp, VehicleFitting.Stance(d), Flat(v.Position), Flat(dock.Point), ground, out var why) is not { } spot)
         {
             End(world, v, why switch
             {
@@ -304,7 +329,7 @@ internal static class VehicleDocking
     /// <summary>
     /// Along the line to <paramref name="to"/> on it, facing the place's way (backing off it with <paramref name="back"/>).
     /// </summary>
-    static void Follow(World world, Vehicle v, DockTrip dock, Vector2 to, bool back)
+    static void Follow(World world, VehiclePhysics physics, Vehicle v, DockTrip dock, Vector2 to, bool back)
     {
         var nose = Nose(dock.Spot.Yaw);
         // The way it goes: a ramp at the back is docked with backing.
@@ -319,8 +344,8 @@ internal static class VehicleDocking
 
         if (back || left >= v.Definition.Size.Z * Straight || IsStraight(v, dock)) return;
 
-        if (++dock.Passes > MaxPasses) End(world, v, Unaligned(world, v));
-        else Enter(v, dock, DockStage.Back);
+        if (++dock.Passes <= (v.Definition.Turning is null ? MaxPasses : SkidPasses)) Enter(v, dock, DockStage.Back);
+        else Elsewhere(world, v, dock, Ground(world, physics, v, dock.Point.Y), AnewLine);
     }
 
     /// <summary>
@@ -358,9 +383,11 @@ internal static class VehicleDocking
             v.Route.Dock = kept;
         }
 
-        if (!Built(world, system, physics, v, dock) || VehicleExits.Moving(v) || dock.Clock < 1) return;
+        if (!Built(world, system, physics, v, dock) || VehicleExits.Moving(v) || VehicleBraces.Moving(v) || dock.Clock < 1) return;
 
-        if (v.Definition.Turning is not null && !dock.Squared && MathF.Abs(Turned(v, dock.Spot.Yaw)) > StraightTurn / 2)
+        // Braces turn it square as they raise it.
+        float square = v.Definition.Braces is null ? StraightTurn / 2 : StraightTurn;
+        if (VehicleBraces.Up(v) && v.Definition.Turning is not null && !dock.Squared && MathF.Abs(Turned(v, dock.Spot.Yaw)) > square)
         {
             (dock.Squared, dock.Shifting, dock.Heading) = (true, false, dock.Spot.Yaw);
             Enter(v, dock, DockStage.Turn);
@@ -368,14 +395,13 @@ internal static class VehicleDocking
         }
 
         var ground = Ground(world, physics, v, dock.Point.Y);
-        if (Lies(v, v.Definition.Ramps[dock.Ramp], ground, out _))
+        if (Lies(v, v.Definition.Ramps[dock.Ramp], ground, dock.Spot.Yaw, out var stance, out _))
         {
-            // The order drops the docking with the rest of the route.
-            VehicleRamps.Order(world, v, lower: true, dock.Ramp);
+            Land(world, v, dock, ground, stance);
             return;
         }
 
-        if (dock.Felt < Feeling.Done && MathF.Abs(OnSpot(v, dock).Along) <= FeelBack)
+        if (VehicleBraces.Up(v) && dock.Felt < Feeling.Done && MathF.Abs(OnSpot(v, dock).Along) <= FeelBack)
         {
             var kept = dock.Felt;
             Enter(v, dock, DockStage.Feel);
@@ -383,7 +409,15 @@ internal static class VehicleDocking
             return;
         }
 
-        dock.Vain.Add(dock.Spot.At);
+        Elsewhere(world, v, dock, ground, Anew);
+    }
+
+    /// <summary>
+    /// Its place did not do: off to another one, not within <paramref name="near"/> of it along the wall, or the docking is over.
+    /// </summary>
+    static void Elsewhere(World world, Vehicle v, DockTrip dock, DockGround ground, float near)
+    {
+        dock.Vain.Add((dock.Spot.At, near));
         if (++dock.Tries >= MaxTries)
         {
             End(world, v, Unaligned(world, v));
@@ -398,8 +432,26 @@ internal static class VehicleDocking
         }
 
         (dock.Spot, dock.From) = (spot, From(v, spot, ground));
-        (dock.Felt, dock.Squared) = (Feeling.None, false);
+        (dock.Felt, dock.Squared, dock.Passes, dock.Shifts) = (Feeling.None, false, 0, 0);
         Enter(v, dock, DockStage.Back);
+    }
+
+    /// <summary>
+    /// The ramp comes to lie on the wall from here: lowered, once the braces of a vehicle that has some stand it upright (the order drops the docking
+    /// with the rest of the route).
+    /// </summary>
+    static void Land(World world, Vehicle v, DockTrip dock, DockGround ground, (Vector3 Position, Quaternion Rotation) stance)
+    {
+        if (VehicleBraces.Up(v) && VehicleBraces.Extend(v, ground.Top, stance))
+        {
+            // Where it stands is its place, whatever stage it was at.
+            (dock.Spot, dock.Squared) = (new DockSpot(Flat(v.Position), MathF.Atan2(v.Forward.X, v.Forward.Z), 0), true);
+            if (dock.Stage == DockStage.Survey) dock.From = From(v, dock.Spot, ground);
+            Enter(v, dock, DockStage.Stand);
+            return;
+        }
+
+        if (!VehicleBraces.Moving(v)) VehicleRamps.Order(world, v, lower: true, dock.Ramp);
     }
 
     /// <summary>
@@ -421,7 +473,7 @@ internal static class VehicleDocking
         if (Vector2.Distance(Flat(v.Position), dock.FeltAt) < FeelStep) return;
 
         dock.FeltAt = Flat(v.Position);
-        if (Lies(v, v.Definition.Ramps[dock.Ramp], Ground(world, physics, v, dock.Point.Y), out _)) Enter(v, dock, DockStage.Stand);
+        if (Lies(v, v.Definition.Ramps[dock.Ramp], Ground(world, physics, v, dock.Point.Y), dock.Spot.Yaw, out _, out _)) Enter(v, dock, DockStage.Stand);
     }
 
     static void Enter(Vehicle v, DockTrip dock, DockStage stage)
@@ -448,7 +500,8 @@ internal static class VehicleDocking
     #region Where it stands
 
     /// <summary>
-    /// The approach point: straight out from the place as far as the run-in goes, over ground the body stands on all the way.
+    /// The approach point: straight out from the place as far as the run-in goes, over ground the body stands on all the way and, past the least of
+    /// it, no steeper than <see cref="RunInLean"/>.
     /// </summary>
     static Vector2 From(Vehicle v, DockSpot spot, DockGround ground)
     {
@@ -457,7 +510,8 @@ internal static class VehicleDocking
         float step = d.Size.Z / 4, full = d.Size.Z * (d.Turning is null ? RunIn : SkidRunIn), far = d.Size.Z * LeastRunIn;
         for (float t = step; t <= full; t += step)
         {
-            if (DockPlan.Pose(d, 0, spot.At + away * t, spot.Yaw, ground) is null) break;
+            if (DockPlan.Pose(d, 0, spot.At + away * t, spot.Yaw, ground) is not { } pose) break;
+            if (t > far && Vector3.Transform(Vector3.UnitY, pose.Rotation).Y < MathF.Cos(RunInLean)) break;
 
             far = MathF.Max(far, t);
         }
@@ -469,7 +523,7 @@ internal static class VehicleDocking
     /// Whether the vehicle is so near the line and so nearly square to the wall that it stands well at the end of it.
     /// </summary>
     static bool IsStraight(Vehicle v, DockTrip dock) =>
-        MathF.Abs(OnSpot(v, dock).Off) <= MathF.Max(StraightOff, OnSpot(v, dock).Along * StraightOn)
+        MathF.Abs(OnSpot(v, dock).Off) <= MathF.Max(StraightOff, OnSpot(v, dock).Along * StraightOn) + (v.Definition.Braces?.Shift ?? 0)
         && MathF.Abs(Turned(v, dock.Spot.Yaw)) <= (v.Definition.Turning is null ? StraightTurn : SkidStraightTurn);
 
     /// <summary>
@@ -501,14 +555,39 @@ internal static class VehicleDocking
     static float Turned(Vehicle v, float heading) => MathF.IEEERemainder(MathF.Atan2(v.Forward.X, v.Forward.Z) - heading, MathF.Tau);
 
     /// <summary>
-    /// Whether the ramp comes to lie on a wall's top as the vehicle stands, and where its free edge's middle is then.
+    /// Whether the ramp comes to lie on a wall's top as the vehicle stands, or as its braces can stand it: upright, turned to
+    /// <paramref name="yaw"/> (null: as it is) where it faces about that way, and as far to a side as they can push it, the least that does. How
+    /// it stands then, and where the ramp's free edge's middle is.
     /// </summary>
-    static bool Lies(Vehicle v, RampDefinition ramp, DockGround ground, out Vector3 edge)
+    static bool Lies(Vehicle v, RampDefinition ramp, DockGround ground, float? yaw, out (Vector3 Position, Quaternion Rotation) stance, out Vector3 edge)
     {
-        bool lies = DockPlan.Lands(ramp, v.Position, v.Rotation, ground, out float run, out _, tried: true) == DockPlan.Landing.Lies;
-        edge = v.Position + Vector3.Transform(ramp.Edge(1, run / ramp.Length), v.Rotation);
-        return lies;
+        stance = (v.Position, v.Rotation);
+        float run;
+        if (v.Definition.Braces is not { } braces || !VehicleBraces.Up(v))
+        {
+            bool lies = DockPlan.Lands(ramp, v.Position, v.Rotation, ground, out run, out _, tried: true) == DockPlan.Landing.Lies;
+            edge = Edge(ramp, stance, run);
+            return lies;
+        }
+
+        edge = default;
+        if (yaw is { } way && MathF.Abs(Turned(v, way)) > SkidStraightTurn) yaw = null;
+        var side = Vector3.Normalize(Vector3.Transform(Vector3.UnitX, v.Rotation) with { Y = 0 });
+        float front = DockPlan.Front(v.Definition, ramp);
+        for (float shift = 0; shift <= braces.Shift; shift = shift > 0 ? -shift : -shift + ShiftStep)
+        {
+            var braced = DockPlan.Braced(v.Definition, ramp, front, v.Position + side * shift, v.Rotation, ground, yaw, tried: true);
+            if (braced.Landing != DockPlan.Landing.Lies) continue;
+
+            (stance, edge) = (braced.Stance, Edge(ramp, braced.Stance, braced.Run));
+            return true;
+        }
+
+        return false;
     }
+
+    static Vector3 Edge(RampDefinition ramp, (Vector3 Position, Quaternion Rotation) stance, float run) =>
+        stance.Position + Vector3.Transform(ramp.Edge(1, run / ramp.Length), stance.Rotation);
 
     /// <summary>
     /// How high the vehicle's middle stands over the ground, by the ground under its corners where it is now.
@@ -516,8 +595,9 @@ internal static class VehicleDocking
     static float Ride(Vehicle v, DockGround ground)
     {
         float yaw = MathF.Atan2(v.Forward.X, v.Forward.Z);
-        return DockPlan.Pose(v.Definition, 0, Flat(v.Position), yaw, ground) is { } pose
-            ? Vector3.Dot(v.Position - pose.Position, Vector3.Transform(Vector3.UnitY, pose.Rotation)) : v.Definition.Size.Y / 2;
+        var stands = VehicleBraces.OnWheels(v).Position;
+        return DockPlan.Pose(v.Definition, 0, Flat(stands), yaw, ground) is { } pose
+            ? Vector3.Dot(stands - pose.Position, Vector3.Transform(Vector3.UnitY, pose.Rotation)) : v.Definition.Size.Y / 2;
     }
 
     /// <summary>
@@ -594,13 +674,13 @@ internal sealed class DockTrip
     /// </summary>
     public float Clock, Nearest = float.MaxValue, Facing = float.MaxValue;
     /// <summary>
-    /// How many times it stood at the wall and the ramp did not come to lie on it.
+    /// How many places did not do: the ramp did not come to lie on the wall there, or it could not keep to the line to it.
     /// </summary>
     public int Tries;
     /// <summary>
-    /// The places it stood at in vain, and where on the line it feels for one at this one and last looked (world x, z).
+    /// The places it tried in vain with how near them no other is tried, and where on the line it feels for one at this one and last looked (world x, z).
     /// </summary>
-    public readonly List<Vector2> Vain = [];
+    public readonly List<(Vector2 At, float Near)> Vain = [];
     public Feeling Felt;
     public Vector2 FeltAt;
     /// <summary>
@@ -608,7 +688,7 @@ internal sealed class DockTrip
     /// </summary>
     public bool Squared;
     /// <summary>
-    /// How many times it backed off the line because it was not straight on it.
+    /// How many times it backed off the line to this place because it was not straight on it.
     /// </summary>
     public int Passes;
     /// <summary>

@@ -878,3 +878,21 @@ msgstr "차량 상태"
 
 msgid "{1}%"
 msgstr "{1}%"
+
+msgid "Extend braces"
+msgstr "지지대 펼치기"
+
+msgid "Retract braces"
+msgstr "지지대 접기"
+
+msgid "The braces do not reach the ground here."
+msgstr "여기서는 지지대가 땅에 닿지 않는다."
+
+msgid "The braces can only be moved with the ramp raised."
+msgstr "지지대는 경사판을 올린 상태에서만 움직일 수 있다."
+
+msgid "The braces can only be extended when the vehicle stands still."
+msgstr "지지대는 차량이 멈춰 있을 때만 펼칠 수 있다."
+
+msgid "The ramp can only be lowered once the braces are set."
+msgstr "경사판은 지지대가 고정된 뒤에만 내릴 수 있다."
