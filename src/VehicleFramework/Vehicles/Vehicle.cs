@@ -225,6 +225,10 @@ internal sealed class Vehicle(VehicleId id, VehicleDefinition definition, BodyHa
     /// </summary>
     public float Damage { get; set; }
     /// <summary>
+    /// The damage each of its armour plates has taken, up to the plate's health, in the definition's order (<see cref="VehicleArmour"/>).
+    /// </summary>
+    public float[] PlateDamage { get; internal set; } = new float[definition.Plates.Count];
+    /// <summary>
     /// Whether it is broken: it stops, its ramp is down and it neither drives nor raises the ramp until it is repaired past
     /// <see cref="VehicleDefinition.BrokenAt"/>; one that burns loses health on by itself (<see cref="BurnShare"/>).
     /// </summary>

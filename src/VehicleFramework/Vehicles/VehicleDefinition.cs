@@ -166,6 +166,46 @@ public sealed record VehiclePart(string Mesh)
 }
 
 /// <summary>
+/// An armour plate on a vehicle's outside (<see cref="VehicleDefinition.Plates"/>): cover for those behind it with a health of its own. While it
+/// stands, bolts and blows from outside do not reach whoever it lies in front of, and it takes their damage; once that has used up its
+/// <paramref name="Health"/> it is broken and lets them through, until it is repaired with the vehicle. An endless health
+/// (<see cref="float.PositiveInfinity"/>) never breaks. It stops hits only: what a body runs into are the vehicle's boxes.
+/// </summary>
+/// <param name="Min">The least corner of the box it covers, in the vehicle's space (units). Plates side by side leave no gap where theirs meet.</param>
+/// <param name="Max">The box's greatest corner.</param>
+/// <param name="Health">The damage it takes before it breaks: a hit's cut, blunt and pierce together, before anybody's armour.</param>
+public sealed record ArmourPlate(Vector3 Min, Vector3 Max, float Health)
+{
+    /// <summary>
+    /// What is drawn for it while whole, from <see cref="DamagedAt"/> of its health gone (null: as whole), and once broken (null: nothing).
+    /// </summary>
+    public VehiclePart? Part { get; init; }
+    public VehiclePart? Damaged { get; init; }
+    public VehiclePart? Broken { get; init; }
+    /// <summary>
+    /// The share of its health gone from which it looks damaged.
+    /// </summary>
+    public float DamagedAt { get; init; } = 0.5f;
+    /// <summary>
+    /// The ramp (its index) it stands for: it covers only while that is all the way up. Null: it always does.
+    /// </summary>
+    public int? Ramp { get; init; }
+
+    /// <summary>
+    /// The part drawn with <paramref name="left"/> of its health left (0 to 1).
+    /// </summary>
+    internal VehiclePart? Shown(float left) => left <= 0 ? Broken : 1 - left >= DamagedAt ? Damaged ?? Part : Part;
+
+    /// <summary>
+    /// What is wrong with it, or null.
+    /// </summary>
+    internal string? Problem(int ramps) =>
+        !(Max.X > Min.X && Max.Y > Min.Y && Max.Z > Min.Z) ? "An armour plate needs a positive size."
+        : !(Health > 0) ? "An armour plate's health must be positive."
+        : Ramp is { } r && (r < 0 || r >= ramps) ? "An armour plate stands for a ramp the vehicle has not." : null;
+}
+
+/// <summary>
 /// What moves a <see cref="VehiclePart"/>.
 /// </summary>
 public enum PartInput : byte
@@ -2660,6 +2700,11 @@ public sealed record VehicleDefinition(string Id)
     /// </summary>
     public IReadOnlyList<BodyBox> Boxes { get; init; } = [];
     /// <summary>
+    /// Its armour plates, each cover with a health of its own until it is broken (<see cref="ArmourPlate"/>). Empty: riders and passengers are hit as
+    /// anyone is.
+    /// </summary>
+    public IReadOnlyList<ArmourPlate> Plates { get; init; } = [];
+    /// <summary>
     /// The snap nodes on its deck (none without a deck).
     /// </summary>
     public IReadOnlyList<VehicleMount> Mounts { get; init; } = [];
@@ -3243,6 +3288,7 @@ public sealed record VehicleDefinition(string Id)
         if (DeckProblem() is { } deckProblem) return deckProblem;
         if (EquipmentProblem() is { } equipmentProblem) return equipmentProblem;
         if (Boxes.Any(b => !(b.Size.X > 0 && b.Size.Y > 0 && b.Size.Z > 0))) return "Every body box needs a positive size.";
+        if (Plates.Select(p => p.Problem(Ramps.Count)).FirstOrDefault(p => p is not null) is { } plateProblem) return plateProblem;
         if (Wheels.Any(w => w.MeshSize is { } m && !(m.X > 0 && m.Y > 0 && float.IsFinite(m.X) && float.IsFinite(m.Y))))
             return "A wheel's mesh size must be positive.";
         if (Wheels.Select(w => w.Track?.Problem()).FirstOrDefault(p => p is not null) is { } trackProblem) return trackProblem;

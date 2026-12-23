@@ -174,6 +174,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         _synchronousPaths = synchronousPaths;
         Orders = new VehicleOrders(this);
         Sieges = new VehicleSieges(this);
+        Armour = new VehicleArmour(this);
         Repairs = new VehicleRepairs(this);
         Refuels = new VehicleRefuels(this);
         SeatJobs = new VehicleSeatJobs(this);
@@ -232,6 +233,14 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     internal VehicleListeners Listeners { get; }
     internal VehicleExits Exits { get; } = new();
     internal VehicleSieges Sieges { get; }
+    /// <summary>
+    /// The vehicles' armour plates.
+    /// </summary>
+    internal VehicleArmour Armour { get; }
+    /// <summary>
+    /// Whether the cheat is on that keeps every vehicle from damage.
+    /// </summary>
+    internal bool Unharmed => _cheats.Contains(VehicleCheat.NoDamage);
     internal VehicleRepairs Repairs { get; }
     internal VehicleRefuels Refuels { get; }
     /// <summary>
@@ -737,6 +746,8 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             else if (command is FlightSteerOrder steer && Find(steer.Vehicle) is { Flight: { } steerFlight, Destroyed: false } steered)
                 SteerFlight(world, steered, steerFlight, steer);
             else if (command is DamageVehicle hit && Find(hit.Vehicle) is { } hurt && hit.Damage > 0) Hurt(world, hurt, hit.Damage, DamageCause.Command);
+            else if (command is DamagePlate struck && Find(struck.Vehicle) is { Destroyed: false } plated && struck.Plate >= 0 && struck.Plate < plated.PlateDamage.Length)
+                Armour.Hurt(world, plated, struck.Plate, struck.Damage, plated.Position);
             else if (command is SetVehicleFuel fill && Find(fill.Vehicle) is { Destroyed: false } filled && float.IsFinite(fill.Litres))
                 FuelTanks.Fill(filled, fill.Litres, fill.Slot, world.Tick);
             else if (command is SetWeaponSwitch weapon && Find(weapon.Vehicle) is { Destroyed: false } switched) VehicleWeapons.Set(switched, weapon);
@@ -1276,7 +1287,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     /// </summary>
     internal void Hurt(World world, Vehicle v, float damage, DamageCause cause = DamageCause.Other, CharacterId? by = null, int other = 0)
     {
-        if (_cheats.Contains(VehicleCheat.NoDamage) || v.Destroyed) return;
+        if (Unharmed || v.Destroyed) return;
 
         float health = v.Definition.Health, before = v.Damage;
         v.Damage = MathF.Min(v.Damage + damage, health);
@@ -1608,6 +1619,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     {
         VehicleSieges.Shut(world, ref hit);
         if (!hit.Cancelled) VehicleRiders.Crossfire(world, ref hit);
+        if (!hit.Cancelled) Armour.Stop(world, ref hit);
     }
 
     /// <summary>
@@ -2166,6 +2178,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             LightsOff = v.LightsOff,
             Aboard = [.. v.Aboard],
             Health = Math.Clamp(1 - v.Damage / v.Definition.Health, 0, 1),
+            Plates = [.. v.PlateDamage.Select((damage, i) => float.IsInfinity(v.Definition.Plates[i].Health) ? 1 : 1 - damage / v.Definition.Plates[i].Health)],
             Broken = v.Broken,
             Destroyed = v.Destroyed,
             Stranded = world is { } sea && Stranded(sea, v),
@@ -2304,6 +2317,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
 
             yield return new SavedVehicle(v.Definition.Id, v.Position, v.Rotation, riders, v.RampDown, v.Damage)
             {
+                Plates = v.PlateDamage.Any(damage => damage > 0) ? [.. v.PlateDamage] : null,
                 RampsDown = v.Ramps.Length > 1 ? [.. v.Ramps.Select(r => r.Down)] : null,
                 Components = v.Components.Items.GroupBy(i => i.Section).ToDictionary(g => g.Key, g => g.First().Record),
                 ComponentItems = Locks.ContainerSave.Write(v.Components),
@@ -2449,6 +2463,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         }
         (v.Damage, v.Broken) = (Math.Clamp(saved.Damage, 0, d.Health), saved.Damage >= d.BrokenAt * d.Health);
         v.Destroyed = saved.Damage >= d.Health;
+        v.PlateDamage = VehicleArmour.Read(d, saved.Plates);
         if (v.Destroyed) (v.Inventories, v.AmmoStore) = ([], null);
         v.LightsOff = saved.LightsOff;
         (v.SpeedLimit, v.CombatStance) = (saved.SpeedLimit, saved.CombatStance);
@@ -2591,6 +2606,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             foreach (var r in v.Riders) hasher.Add(r);
             foreach (var a in v.Aboard) hasher.Add(a);
             hasher.Add(v.Damage);
+            foreach (float damage in v.PlateDamage) hasher.Add(damage);
             hasher.Add(v.Load);
             hasher.Add(v.Cargo.Count);
             hasher.Add(v.Inventories.Length);

@@ -201,6 +201,7 @@ sealed class VehicleDrawing(ModContext mod, PlayerSettings settings, EngineRevs 
             _pieces.Add(new Piece(part.Mesh, part.Scale, rotation * turn, position + Vector3.Transform(origin, rotation)));
         }
 
+        Plates(now, position, rotation);
         int bare = _pieces.Count;
         Rotors(now, before, alpha, position, rotation);
         var drivetrain = definition.Drivetrain;
@@ -594,6 +595,30 @@ sealed class VehicleDrawing(ModContext mod, PlayerSettings settings, EngineRevs 
         var anchor = EffectAnchor.Tracked(string.Create(CultureInfo.InvariantCulture, $"lamp glow {v.Id.Value} {lamp}"),
             shines ? glass : glass - Vector3.UnitY * GlowHide);
         mod.KeepEffect(GlowSystem, anchor.Sized(GlowSize), GlowRenewal, l.Colour);
+    }
+
+    /// <summary>
+    /// The armour plates' pieces: every look of each is in the list, all but the one it has now shrunk to nothing, as a wreck's parts are.
+    /// </summary>
+    void Plates(VehicleSnapshot now, Vector3 position, Quaternion rotation)
+    {
+        var plates = now.Definition.Plates;
+        for (int i = 0; i < plates.Count; i++)
+        {
+            var plate = plates[i];
+            var shown = plate.Shown(now.Destroyed ? 0 : i < now.Plates.Length ? now.Plates[i] : 1);
+            Look(plate.Part, shown, position, rotation);
+            if (plate.Damaged != plate.Part) Look(plate.Damaged, shown, position, rotation);
+            if (plate.Broken != plate.Part && plate.Broken != plate.Damaged) Look(plate.Broken, shown, position, rotation);
+        }
+    }
+
+    void Look(VehiclePart? part, VehiclePart? shown, Vector3 position, Quaternion rotation)
+    {
+        if (part is null) return;
+
+        _pieces.Add(part == shown ? new Piece(part.Mesh, part.Scale, rotation * part.Rotation, position + Vector3.Transform(part.Offset, rotation))
+            : new Piece(part.Mesh, Gone, rotation, position));
     }
 
     internal static readonly Vector3 BurntTint = new(0.22f, 0.2f, 0.19f);

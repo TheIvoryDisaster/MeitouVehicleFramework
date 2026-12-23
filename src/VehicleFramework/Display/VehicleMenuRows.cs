@@ -209,7 +209,7 @@ static class VehicleMenuRows
     /// </summary>
     static void Work(List<UiMenuVerb> rows, VehicleSnapshot vehicle, MenuAsk ask)
     {
-        if (vehicle.Health < 1 && !vehicle.Destroyed)
+        if ((vehicle.Health < 1 || vehicle.Plates.Any(p => p < 1)) && !vehicle.Destroyed)
         {
             rows.Add(new(Texts.Tr("Repair"), () => ask.Enqueue(ask.Shift()
                 ? new EngineerJobOrder([.. ask.Selected]) { Tick = ask.Tick }

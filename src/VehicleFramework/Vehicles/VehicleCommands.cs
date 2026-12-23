@@ -163,6 +163,11 @@ public sealed record RefuelJobOrder(IReadOnlyList<CharacterId> Characters) : Ord
 public sealed record DamageVehicle(VehicleId Vehicle, float Damage) : SimCommand;
 
 /// <summary>
+/// Damage dealt to one armour plate of a vehicle (its index in <see cref="VehicleDefinition.Plates"/>), as by a hit it stops.
+/// </summary>
+public sealed record DamagePlate(VehicleId Vehicle, int Plate, float Damage) : SimCommand;
+
+/// <summary>
 /// Recover on a flipped vehicle without a deck: it is put down upright on the nearest level spot round it. With
 /// <see cref="At"/> any vehicle is moved there instead, flipped or not, deck or not (a mod's recovery of a stuck or lost vehicle).
 /// </summary>

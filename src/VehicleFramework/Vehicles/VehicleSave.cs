@@ -79,6 +79,10 @@ static class VehicleSave
         /// </summary>
         public int? Tilted { get; init; }
         /// <summary>
+        /// The damage each armour plate has taken (<see cref="Vehicle.PlateDamage"/>; absent: none).
+        /// </summary>
+        public float[]? Plates { get; init; }
+        /// <summary>
         /// A hull's screw as it turns (<see cref="Vehicle.ScrewShare"/>; absent: idle).
         /// </summary>
         public float? Screw { get; init; }
@@ -209,6 +213,7 @@ static class VehicleSave
             Down = v.Down,
             Walk = v.Walk,
             Tilted = v.Tilted,
+            Plates = v.Plates,
             Screw = v.Screw,
             Screws = v.Screws,
             Anchors = v.Anchors,
@@ -290,6 +295,7 @@ static class VehicleSave
                 Down = e.Down,
                 Walk = e.Walk,
                 Tilted = e.Tilted,
+                Plates = e.Plates,
                 Screw = e.Screw,
                 Screws = e.Screws is { } screws && screws.All(float.IsFinite) ? screws : null,
                 Anchors = e.Anchors,

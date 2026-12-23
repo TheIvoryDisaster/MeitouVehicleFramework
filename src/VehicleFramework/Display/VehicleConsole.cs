@@ -26,7 +26,7 @@ static class VehicleConsole
     const float TipLift = 10, UnitsPerMetre = 10;
 
     const string Usage = "vehicle board <vehicle> [seat] | vehicle put <vehicle> <seat> | vehicle job <vehicle> <seat> | vehicle engineer | vehicle leave | vehicle ramp <vehicle> up|down [ramp id|all] | vehicle dock <vehicle> <x> <z> | vehicle anchor <vehicle> drop|weigh | vehicle repair <vehicle> | vehicle refuel <vehicle> | vehicle refuelling | vehicle tap <vehicle> <slot> use|gives|takes on|off | vehicle fuel <vehicle> <litres> [slot] | vehicle stow <vehicle> <item record> [count] | vehicle "
-        + "damage <vehicle> <amount> | vehicle break <vehicle> | vehicle slots <vehicle> | vehicle install <vehicle> <slot> <component> [ground] | vehicle remove <vehicle> <slot> | vehicle lights <vehicle> auto|off | vehicle mode <vehicle> land|hover | vehicle speed <vehicle> max|half|quarter | vehicle height <vehicle> <metres> | vehicle stance <vehicle> auto|evade|off | vehicle stop <vehicle> | vehicle settings <vehicle> | vehicle speeds vehicles|characters | vehicle weapons <vehicle> | vehicle fire <vehicle> <station>[:<weapon>] armed|at-will on|off | vehicle recover <vehicle> | vehicle tip <vehicle> [degrees] | vehicle "
+        + "damage <vehicle> <amount> | vehicle plate <vehicle> <plate> <damage> | vehicle break <vehicle> | vehicle slots <vehicle> | vehicle install <vehicle> <slot> <component> [ground] | vehicle remove <vehicle> <slot> | vehicle lights <vehicle> auto|off | vehicle mode <vehicle> land|hover | vehicle speed <vehicle> max|half|quarter | vehicle height <vehicle> <metres> | vehicle stance <vehicle> auto|evade|off | vehicle stop <vehicle> | vehicle settings <vehicle> | vehicle speeds vehicles|characters | vehicle weapons <vehicle> | vehicle fire <vehicle> <station>[:<weapon>] armed|at-will on|off | vehicle recover <vehicle> | vehicle tip <vehicle> [degrees] | vehicle "
         + "launch <vehicle> <degrees> <m/s> [seconds] [--yaw <degrees>] | vehicle shove <vehicle> <m/s> [degrees] | vehicle combat <vehicle> auto|off|ground_assault|ground_range|ground_avoid|mech_armed|mech_avoid|air_assault|air_range|air_avoid | vehicle wheels <vehicle> | vehicle ground <vehicle> [cells] | vehicle far <vehicle> [cells] | vehicle sea <vehicle> [cells] | vehicle info <vehicle>";
 
     internal static void Register(ModContext mod, VehicleWindow info)
@@ -175,6 +175,8 @@ static class VehicleConsole
                 (new StowVehicleItems(v, a[2], (int)count) { Tick = c.Tick }, "stow issued"),
             "damage" when VehicleDebug.Allowed() && a.Count == 3 && Id(a, 1) is { } v && Num(a[2]) is > 0 and var amount =>
                 (new DamageVehicle(v, amount) { Tick = c.Tick }, "damage issued"),
+            "plate" when VehicleDebug.Allowed() && a.Count == 4 && Id(a, 1) is { } v && Num(a[2]) is >= 0 and var plate && Num(a[3]) is > 0 and var struck =>
+                (new DamagePlate(v, (int)plate, struck) { Tick = c.Tick }, "plate damage issued"),
             "break" when VehicleDebug.Allowed() && a.Count == 2 && Find(c, a) is { } v && VehicleDisplay.Hit(v, destroy: false, c.Tick) is { } hit =>
                 (hit, "break issued"),
             "lights" when a.Count == 3 && Id(a, 1) is { } v && a[2] is "auto" or "off" =>

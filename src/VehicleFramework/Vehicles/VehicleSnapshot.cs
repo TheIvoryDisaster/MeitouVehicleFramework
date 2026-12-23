@@ -231,6 +231,10 @@ public sealed record VehicleSnapshot(VehicleId Id, VehicleDefinition Definition,
     /// </summary>
     public float Health { get; init; } = 1;
     /// <summary>
+    /// Each armour plate's health left, 0 (broken) to 1, in the definition's order (<see cref="VehicleDefinition.Plates"/>).
+    /// </summary>
+    public float[] Plates { get; init; } = [];
+    /// <summary>
     /// Whether it is broken (it needs repair before it drives).
     /// </summary>
     public bool Broken { get; init; }
@@ -647,6 +651,10 @@ internal readonly record struct SavedVehicle(string Definition, Vector3 Position
     /// The ticks a hull has lain tilted past the recovery tilt (<see cref="Vehicle.TiltedTicks"/>; null: none).
     /// </summary>
     public int? Tilted { get; init; }
+    /// <summary>
+    /// The damage each armour plate has taken (<see cref="Vehicle.PlateDamage"/>; null: none).
+    /// </summary>
+    public float[]? Plates { get; init; }
     /// <summary>
     /// A hull's screw as it turns (<see cref="Vehicle.ScrewShare"/>; null: idle).
     /// </summary>

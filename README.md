@@ -27,6 +27,7 @@ Originally developed for [the MadBeep mod](https://github.com/deseven/MeitouMadB
 - Seats for drivers, passengers and gunners, which can also be given as jobs
 - Animals and the injured can be carried to a seat and driven away
 - Open seats leave their riders to the weather, attackers, hard bumps and deep water; closed ones protect them
+- Armour plates that keep hits from those behind them until they are broken
 - Storage that weighs the vehicle down
 - Decks and ramps: characters, other vehicles and buildings carried on a vehicle, and usable on the way. A deck may have storeys with stairs, and a ramp hung high reaches a wall's top, with an order to dock at a wall
 
