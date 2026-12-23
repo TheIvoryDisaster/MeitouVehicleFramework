@@ -18,7 +18,7 @@ sealed class VehicleToolbar(ModContext mod, DrivenVehicles driven, HudSettings s
     /// An icon's side, the gap between two and how far over the screen's bottom edge the row stands, just above the HUD's bottom docks (logical
     /// units).
     /// </summary>
-    const float Side = 36, Gap = 6, Raised = 280;
+    const float Side = 27, Gap = 4.5f, Raised = 280;
 
     const string Folder = "ui/toolbar/", MixedMark = Folder + "mark_mixed.png";
 
@@ -58,12 +58,11 @@ sealed class VehicleToolbar(ModContext mod, DrivenVehicles driven, HudSettings s
     }
 
     /// <summary>
-    /// The size of <paramref name="icons"/> of them. The stop's place at the end is mostly empty: one more at the start keeps the others in the
-    /// middle.
+    /// The size of <paramref name="icons"/> of them.
     /// </summary>
     Vector2 Size(int icons)
     {
-        float along = (icons + 1) * Side + icons * Gap;
+        float along = icons * Side + (icons - 1) * Gap;
         return settings.ToolbarVertical ? new(Side, along) : new(along, Side);
     }
 
@@ -80,9 +79,7 @@ sealed class VehicleToolbar(ModContext mod, DrivenVehicles driven, HudSettings s
         for (int i = 0; i < _buttons.Count; i++)
         {
             var button = _buttons[i];
-            if (!button.Shown) continue;
-
-            var place = new UiRect(rect.X + (i + 1) * across, rect.Y + (i + 1) * down, side, side);
+            var place = new UiRect(rect.X + i * across, rect.Y + i * down, side, side);
             var click = ui.ImageButton(button.Id, place, Folder + button.Icon + ".png", button.Disabled, tooltip: button.Tooltip);
             if (button.Mixed) ui.Image(MixedMark, place);
             if (click == MeitouClick.None) continue;

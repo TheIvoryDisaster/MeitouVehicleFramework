@@ -168,6 +168,32 @@ public class FuelTests
     }
 
     [Fact]
+    public void WithFreeFuelItDrivesOnEmptyTanksAndBurnsNothingUntilThatIsSwitchedOff()
+    {
+        var (sim, car, driver) = Driven(fuel: 0);
+        using var _ = sim;
+        sim.Cheat(VehicleCheat.FreeFuel, true);
+        Assert.False(car.Dry);
+
+        var start = car.Position;
+        sim.Send(tick => new MoveOrder([driver], car.Position + car.Forward * 800) { Tick = tick });
+        sim.RunSeconds(4);
+        Assert.True(car.EngineOn);
+        Assert.True(Vector3.Distance(start, car.Position) > 10);
+
+        SetFuel(sim, car.Id, Full);
+        sim.RunSeconds(2);
+        Assert.NotNull(car.Route.Goal);
+        Assert.Equal((Full, 0f), (car.Fuel, car.FuelBurn));
+
+        SetFuel(sim, car.Id, 0);
+        sim.Cheat(VehicleCheat.FreeFuel, false);
+        sim.Run(2);
+        Assert.True(car.Dry);
+        Assert.False(car.EngineOn);
+    }
+
+    [Fact]
     public void RunningDryUnderWayItsEngineStopsAndItsGoalIsDropped()
     {
         var (sim, car, driver) = Driven();

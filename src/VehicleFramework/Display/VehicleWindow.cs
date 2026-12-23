@@ -30,7 +30,7 @@ sealed class VehicleWindow(ModContext mod, VehicleDisplay display, EngineRevs re
     /// What the game's tab control template (Kenshi_TabControl) takes round its pages: the tabs' row over them and its inset at either end, and
     /// the frame's sides left and right and its top and bottom under the row (template pixels).
     /// </summary>
-    const float TabsHeader = 35, TabsInset = 10, TabsSide = 5, TabsTop = 5, TabsBottom = 7;
+    internal const float TabsHeader = 35, TabsInset = 10, TabsSide = 5, TabsTop = 5, TabsBottom = 7;
 
     /// <summary>
     /// The height of a row of figures and of the warning, and the space round the window's inside and a page's (layout pixels).
@@ -69,7 +69,7 @@ sealed class VehicleWindow(ModContext mod, VehicleDisplay display, EngineRevs re
     /// <summary>
     /// How strongly the picture shows.
     /// </summary>
-    const string PictureAlpha = "0.9";
+    internal const string PictureAlpha = "0.9";
 
     /// <summary>
     /// A missing slot's frame and the tint over its cells, and a leader line's colour, its width and the side of the mark at
@@ -636,7 +636,7 @@ sealed class VehicleWindow(ModContext mod, VehicleDisplay display, EngineRevs re
     /// <summary>
     /// The proportion the vehicle's picture is drawn in, the image file's own (null: it has none that can be read).
     /// </summary>
-    static Vector2? Shape(VehicleDefinition d)
+    internal static Vector2? Shape(VehicleDefinition d)
     {
         if (d.Picture is not { Length: > 0 } file) return null;
         if (!s_pictures.TryGetValue(file, out var size)) s_pictures[file] = size = PngSize(file);

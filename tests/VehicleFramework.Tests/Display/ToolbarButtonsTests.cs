@@ -51,8 +51,8 @@ public class ToolbarButtonsTests
     public void AnIconIsThereWhileOneVehicleHasWhatItSets()
     {
         Assert.Empty(Ids());
-        Assert.Equal(["speed", "combat", "stop"], Ids(Car(1)));
-        Assert.Equal(["speed", "height", "mode", "combat", "anchor", "ramp", "lights", "stop"],
+        Assert.Equal(["speed", "combat"], Ids(Car(1)));
+        Assert.Equal(["speed", "height", "mode", "combat", "anchor", "ramp", "lights"],
             Ids(Car(1), Ferry(2, Up), Ship(3, AnchorPhase.Stowed), Heli(4), Lamped(5)));
     }
 
@@ -168,18 +168,6 @@ public class ToolbarButtonsTests
         var anchor = Button("anchor", Ship(1, AnchorPhase.Stowed) with { AnchorRefusal = "Too deep." }, Ship(2, AnchorPhase.Down));
         Assert.True(anchor.Disabled);
         Assert.Contains("Too deep.", anchor.Tooltip);
-    }
-
-    [Fact]
-    public void StopIsThereWhileAnOrderIsUnderWayAndKeepsItsPlace()
-    {
-        VehicleSnapshot standing = Car(1), driven = Car(2) with { Ordered = true };
-
-        Assert.False(Button("stop", standing).Shown);
-        Assert.Equal(Ids(standing), Ids(driven));
-        var stop = Button("stop", standing, driven);
-        Assert.True(stop.Shown);
-        Assert.Equal(2, Clicked<StopVehicle>(stop).Single().Vehicle.Value);
     }
 
     [Fact]

@@ -354,9 +354,21 @@ public enum VehicleCheat
     /// Every tyre grips as the firmest ground's best (<see cref="VehicleDynamics.MaxGrip"/>) on any ground.
     /// </summary>
     MaxGrip,
+    /// <summary>
+    /// Engines burn nothing and run on empty tanks (<see cref="Vehicle.Dry"/>).
+    /// </summary>
+    FreeFuel,
+    /// <summary>
+    /// Everything aboard that draws electricity has it, from nothing (<see cref="VehicleElectrics"/>).
+    /// </summary>
+    FreePower,
+    /// <summary>
+    /// The vehicles' weapons use no ammunition and need none; they load as long as ever.
+    /// </summary>
+    FreeAmmo,
 }
 
 /// <summary>
-/// Switches a cheat on or off (the console's <c>vehicle-nodamage</c> and <c>vehicle-maxgrip</c>, the debug menu). Taken while paused too.
+/// Switches a cheat on or off (the console's <c>vehicle-nodamage</c> and the others, the debug menu). Taken while paused too.
 /// </summary>
 public sealed record SetVehicleCheat(VehicleCheat Cheat, bool On) : SimCommand, IPausedCommand;

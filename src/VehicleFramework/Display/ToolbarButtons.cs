@@ -16,15 +16,11 @@ sealed record ToolbarButton(string Id, string Icon, string Tooltip, Func<bool, l
     /// Whether every vehicle a click is for would refuse it.
     /// </summary>
     public bool Disabled { get; init; }
-    /// <summary>
-    /// Whether it is there now; its place in the row stays either way.
-    /// </summary>
-    public bool Shown { get; init; } = true;
 }
 
 /// <summary>
 /// The toolbar's icons for the vehicles the player's selected characters drive, in this order: speed limit, flying height, flight mode, combat
-/// stance, anchors, ramps, lights and stop, each only while one of the vehicles has what it sets. One rule for all: an icon shows the first
+/// stance, anchors, ramps and lights, each only while one of the vehicles has what it sets. One rule for all: an icon shows the first
 /// vehicle that has it (marked where the others differ), and a click sets the state after that one's (a right click: before it) on every one
 /// that has it (decided by the user).
 /// </summary>
@@ -33,7 +29,7 @@ static class ToolbarButtons
     /// <summary>
     /// The most icons there can be.
     /// </summary>
-    internal const int Most = 8;
+    internal const int Most = 7;
 
     internal static List<ToolbarButton> Of(IReadOnlyList<VehicleSnapshot> vehicles)
     {
@@ -49,7 +45,6 @@ static class ToolbarButtons
         if (moored.Count > 0) buttons.Add(Anchor(moored));
         if (ramped.Count > 0) buttons.Add(Ramp(ramped));
         if (lit.Count > 0) buttons.Add(Lights(lit));
-        buttons.Add(Stop(vehicles));
         return buttons;
     }
 
@@ -205,15 +200,6 @@ static class ToolbarButtons
     }
 
     #endregion
-
-    static ToolbarButton Stop(IReadOnlyList<VehicleSnapshot> vehicles)
-    {
-        var ordered = vehicles.Where(v => v.Ordered).ToList();
-        return new("stop", "stop", Texts.Tr("Stop: end the move order."), (_, tick) => [.. ordered.Select(v => new StopVehicle(v.Id) { Tick = tick })])
-        {
-            Shown = ordered.Count > 0,
-        };
-    }
 
     static string Cycles() => Texts.Tr("Click: next. Right click: previous.");
 

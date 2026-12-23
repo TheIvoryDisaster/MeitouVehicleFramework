@@ -424,7 +424,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     {
         var rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw);
         _physics ??= new VehiclePhysics();
-        var v = new Vehicle(id, d, _physics.AddBody(d, origin, rotation, id.Value)) { Position = origin, Rotation = rotation };
+        var v = new Vehicle(id, d, _physics.AddBody(d, origin, rotation, id.Value)) { Position = origin, Rotation = rotation, Cheats = _cheats };
         VehicleFitting.Stock(this, v, world.Tick);
         _vehicles.Add(v);
         Listeners.Spawned(world, v.Id);
@@ -2312,7 +2312,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         var d = bare.WithInstalled(Installed(bare, saved));
         _physics ??= new VehiclePhysics();
         var id = new VehicleId(++_lastId);
-        var v = new Vehicle(id, d, _physics.AddBody(d, saved.Position, saved.Rotation, id.Value)) { Position = saved.Position, Rotation = saved.Rotation };
+        var v = new Vehicle(id, d, _physics.AddBody(d, saved.Position, saved.Rotation, id.Value)) { Position = saved.Position, Rotation = saved.Rotation, Cheats = _cheats };
         Restock(v, saved);
         v.Waiting = saved.Riders.Length == v.Riders.Length ? saved.Riders : null;
         // Several ramps' states when written, else the first's alone; one missing stays up, one more than the vehicle has is dropped.

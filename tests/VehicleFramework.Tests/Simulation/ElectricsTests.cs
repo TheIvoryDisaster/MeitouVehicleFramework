@@ -134,6 +134,35 @@ public class ElectricsTests
     }
 
     [Fact]
+    public void WithFreePowerEverythingIsSuppliedWithTheEngineOffAndNothingComesOffTheDrive()
+    {
+        var (sim, car) = Armed(TestVehicles.Harpoon, TestVehicles.Harpoon);
+        using var _ = sim;
+        sim.World.GameHours = 24;
+        Seated(sim, car, 0);
+        Seated(sim, car, TestVehicles.Gunner1);
+        Seated(sim, car, TestVehicles.Gunner2);
+        var v = sim.Get(car);
+        bool[] Without() => [v.LampsDead, .. v.Stations.Select(s => s.Unpowered)];
+        sim.Cheat(VehicleCheat.FreePower, true);
+        sim.RunSeconds(1);
+        Assert.True(v.EngineOn);
+        Assert.DoesNotContain(true, Without());
+        Assert.Equal((0f, v.Definition.Power.Watts), (v.ElectricLoad, v.Watts));
+
+        sim.RunSeconds(PastIdle);
+        Assert.False(v.EngineOn);
+        Assert.DoesNotContain(true, Without());
+        Assert.DoesNotContain(true, VehicleElectrics.Unpowered(sim.World, v, night: true));
+        Assert.True(v.Mans(TestVehicles.Gunner1) && v.Mans(TestVehicles.Gunner2));
+
+        sim.Cheat(VehicleCheat.FreePower, false);
+        sim.RunSeconds(3);
+        Assert.True(v.EngineOn);
+        Assert.Contains(true, Without());
+    }
+
+    [Fact]
     public void WithNobodyDrivingTheEngineStaysAsItWasLeft()
     {
         var (sim, car) = Armed(TestVehicles.Harpoon, TestVehicles.Crossbow);

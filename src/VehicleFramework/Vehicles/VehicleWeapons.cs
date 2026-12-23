@@ -405,10 +405,11 @@ internal sealed class VehicleWeapons(RngPurpose rolls, VehicleShells shells)
     }
 
     /// <summary>
-    /// Whether there is ammunition for the weapon to take, beside what it has loaded.
+    /// Whether there is ammunition for the weapon to take, beside what it has loaded (<see cref="VehicleCheat.FreeAmmo"/>: always).
     /// </summary>
     static bool HasMore(World? world, Vehicle v, int index, int weapon) =>
-        VehicleAmmo.Count(v.AmmoStore, v.Definition.Stations[index].Weapons[weapon].Weapon.Ammo) > 0 || Carried(world, v, index, weapon) > 0;
+        v.Cheats.Contains(VehicleCheat.FreeAmmo) || VehicleAmmo.Count(v.AmmoStore, v.Definition.Stations[index].Weapons[weapon].Weapon.Ammo) > 0
+        || Carried(world, v, index, weapon) > 0;
 
     /// <summary>
     /// Whether weapon <paramref name="weapon"/> of station <paramref name="index"/> could fire, else the first thing that keeps it from it
@@ -1246,7 +1247,7 @@ public sealed class WeaponTick
     /// <summary>
     /// How many shots of its own ammunition (<see cref="WeaponDefinition.Ammo"/>) there are for it, as the game counts a crossbow's bolts (an
     /// item's charges, a plain item one): in the vehicle's ammo store and, where its operator's seat has it load by hand
-    /// (<see cref="SeatDefinition.LoadsWeapons"/>), on its operator.
+    /// (<see cref="SeatDefinition.LoadsWeapons"/>), on its operator. With <see cref="VehicleCheat.FreeAmmo"/> always plenty.
     /// </summary>
     public int Ammo() => Ammo(Weapon.Weapon.Ammo);
 
@@ -1255,12 +1256,22 @@ public sealed class WeaponTick
     /// </summary>
     public int Ammo(string item) => Ammo([item]);
 
-    int Ammo(IReadOnlyList<string> kinds) => VehicleAmmo.Carried(_station.Loader, kinds) + VehicleAmmo.Count(_station.Vehicle.AmmoStore, kinds);
+    /// <summary>
+    /// The shots a weapon is told there are when it needs none: more than any salvo asks for.
+    /// </summary>
+    const int FreeShots = 10_000;
+
+    bool Free => _station.Vehicle.Cheats.Contains(VehicleCheat.FreeAmmo);
+
+    int Ammo(IReadOnlyList<string> kinds) => Free && kinds.Count > 0
+        ? FreeShots
+        : VehicleAmmo.Carried(_station.Loader, kinds) + VehicleAmmo.Count(_station.Vehicle.AmmoStore, kinds);
 
     /// <summary>
     /// Takes one shot of its own ammunition as the game takes a bolt (a charge, the item gone with its last): where its operator loads by hand,
     /// first from what that one carries, the first kind in its list it has; then from the vehicle's ammo store, a started item first, else a
     /// fresh one of the first kind it holds (<see cref="VehicleAmmo.Next"/>). False when there is none.
+    /// With <see cref="VehicleCheat.FreeAmmo"/> nothing is taken, and it is true.
     /// </summary>
     public bool TakeAmmo() => TakeAmmo(Weapon.Weapon.Ammo);
 
@@ -1269,7 +1280,8 @@ public sealed class WeaponTick
     /// </summary>
     public bool TakeAmmo(string item) => TakeAmmo([item]);
 
-    bool TakeAmmo(IReadOnlyList<string> kinds) => VehicleAmmo.Use(_station.Loader, kinds) || VehicleAmmo.Take(_station.Vehicle.AmmoStore, kinds);
+    bool TakeAmmo(IReadOnlyList<string> kinds) => Free && kinds.Count > 0
+        || VehicleAmmo.Use(_station.Loader, kinds) || VehicleAmmo.Take(_station.Vehicle.AmmoStore, kinds);
 }
 
 /// <summary>

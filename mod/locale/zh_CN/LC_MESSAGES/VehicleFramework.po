@@ -273,9 +273,6 @@ msgstr "放下所有坡道"
 msgid "Raise all ramps"
 msgstr "收起所有坡道"
 
-msgid "Stop: end the move order."
-msgstr "停止：结束移动命令。"
-
 msgid "Click: next. Right click: previous."
 msgstr "单击：下一个。右键单击：上一个。"
 
@@ -378,8 +375,11 @@ msgstr "欢迎体验 Meitou Vehicle Framework 的技术预览。"
 msgid "Limitations"
 msgstr "限制"
 
-msgid "- Vehicles are not part of the world yet: get them from the console (vehicle-spawn) or the debug menu (F10)."
-msgstr "- 载具尚未融入世界：请通过控制台（vehicle-spawn）或调试菜单（F10）获取。"
+msgid "- Vehicles are not part of the world yet: spawn them in the Vehicles window, opened with {1} or from Mods in the debug menu ({2})."
+msgstr "- 载具尚未融入世界：请在“Vehicles”窗口中生成，按 {1} 或从调试菜单（{2}）的“Mods”打开该窗口。"
+
+msgid "- Vehicles are not part of the world yet: spawn them in the Vehicles window, opened from Mods in the debug menu ({1})."
+msgstr "- 载具尚未融入世界：请在“Vehicles”窗口中生成，从调试菜单（{1}）的“Mods”打开该窗口。"
 
 msgid "- NPCs can't use vehicles and have no good weapons against them."
 msgstr "- NPC 不会使用载具，也没有对付载具的好武器。"

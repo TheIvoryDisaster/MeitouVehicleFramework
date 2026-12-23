@@ -211,6 +211,33 @@ public partial class WeaponTests
     }
 
     [Fact]
+    public void WithFreeAmmoItShootsFromAnEmptyStoreAndTakesNothingFromAFullOne()
+    {
+        using var range = new Scene([PassengerGun]);
+        var weapon = range.Station("gun").Weapons[0];
+        WeaponStatus Status() => VehicleWeapons.Status(range.Sim.World, range.V, Array.IndexOf(range.V.Stations, range.Station("gun")), 0, unpowered: false);
+        range.Sim.RunSeconds(2);
+        Assert.Equal((0, WeaponStatus.NoAmmo), (weapon.Shots, Status()));
+
+        range.Sim.Cheat(VehicleCheat.FreeAmmo, true);
+        range.Sim.RunSeconds(4);
+        int empty = weapon.Shots;
+        Assert.InRange(empty, 2, 4 / Gun.Interval + 1);
+        Assert.NotEqual(WeaponStatus.NoAmmo, Status());
+
+        range.Load(20);
+        range.Sim.RunSeconds(4);
+        Assert.True(weapon.Shots > empty);
+        Assert.Equal(20, VehicleAmmo.Count(range.V.AmmoStore, Gun.Ammo));
+
+        range.Sim.Cheat(VehicleCheat.FreeAmmo, false);
+        int before = weapon.Shots;
+        range.Sim.RunSeconds(4);
+        Assert.True(weapon.Shots > before);
+        Assert.Equal(20 - (weapon.Shots - before), VehicleAmmo.Count(range.V.AmmoStore, Gun.Ammo));
+    }
+
+    [Fact]
     public void ADriversStationShootsWithTheAmmoStoresRoundsOnly()
     {
         using var range = new Scene([Mount("front", Pintled(Gun), WeaponOperator.Driver)]);

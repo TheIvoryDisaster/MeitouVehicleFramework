@@ -29,7 +29,7 @@ Main types by area (in `Vehicles/` unless noted):
 - Crew and cargo: `VehicleRiders`, `VehicleSeatJobs`, `VehicleDecks`, `VehicleRamps`, `VehicleDeckRoutes`, `VehicleCargo`, `VehicleInventories`, `VehicleAmmo`; `VehicleAnchors`.
 - Damage: `VehicleCrashes`, `VehicleCollisions`, `VehicleSieges`, `VehicleBlasts`, `VehicleRepairs`.
 - State: `VehicleSave`, `VehicleSnapshot` (what the display gets), `VehicleOrders` and `VehicleCommands` (what comes in).
-- Interface, in `Display/`: `VehicleMenuRows`, `VehiclePicker`, `VehicleWindow`, `VehicleToolbar`, `VehicleHud`, `VehicleConsole`, `VehicleTools`.
+- Interface, in `Display/`: `VehicleMenuRows`, `VehiclePicker`, `VehicleWindow`, `VehicleToolbar`, `VehicleHud`, `VehicleConsole`, `VehicleTools` with its window `VehicleToolsWindow`.
 
 ## Invariants
 **Simulation and display**
@@ -108,7 +108,7 @@ Keep them general, and add a new one rather than a special case for one mod. `US
 - `./build.sh test` needs no game or save, only the engine's assemblies. `Simulation/` steps a real `VehicleSystem` on flat ground. Two worlds compared bit for bit must have built the same tiles.
 - Test what would hurt if it broke silently (a rule, an invariant, the save format), as properties and not as copies of formulas. A change to such behaviour comes with its test.
 - The tests don't run `VehicleFrameworkMod.Initialize`: after touching what it registers, load the mod once, in the game or with the engine's `meitou-tools mod-check`, and look for `not loaded` in the output. Drawing, sound output and real terrain are not covered either.
-- In the game, the console's `vehicles` lists every vehicle's state and `vehicle ...` gives orders and prints the planners' maps; the dev tools (`vehicle-spawn` and others) are on at every start, `vehicle-debug off|on` switches them. The help texts are in `VehicleConsole` and `VehicleTools`.
+- In the game, the console's `vehicles` lists every vehicle's state and `vehicle ...` gives orders and prints the planners' maps; the dev tools (`vehicle-spawn` and others, and the window `vehicle-tools` opens) are on at every start, `vehicle-debug off|on` switches them. The help texts are in `VehicleConsole` and `VehicleTools`.
 - `VEHICLE_ROUTE_TRACE=<file>` logs plans, drivers, hulls, flights and walkers (`RouteTrace`). Draw it with the plot tools in `tools/` and look at the pictures before reasoning from numbers.
 - `VEHICLE_COMBAT_TRACE=<file>` logs the combat AI (`CombatTrace`), `MEITOU_VF_CASUALTIES_REPORT=1` shows a casualty counter, and `HULL_TRACE_DIR=<folder>` has the tests of the hull's model write their runs, for `hullplot.py --model`.
 

@@ -124,6 +124,15 @@ sealed class SimWorld : IDisposable
     public void Send(Func<long, SimCommand> make) => World.Commands.Enqueue(make(World.Tick));
 
     /// <summary>
+    /// Switches <paramref name="cheat"/> at the next tick, run here.
+    /// </summary>
+    public void Cheat(VehicleCheat cheat, bool on)
+    {
+        Send(tick => new SetVehicleCheat(cheat, on) { Tick = tick });
+        Run(1);
+    }
+
+    /// <summary>
     /// <paramref name="damage"/> done to vehicle <paramref name="id"/> as a <see cref="DamageVehicle"/> command, over one tick.
     /// </summary>
     public void Hit(VehicleId id, float damage)

@@ -93,7 +93,8 @@ public sealed class MyCarsMod : IMod
 `AddVehicle` throws when a definition can't be built (no driver's seat, a mass of zero, an id that is taken) and says why: the game then refuses the mod with that message.
 
 ## Trying it
-There is no way yet to build or buy a vehicle in play: for now they come from the dev console.
+There is no way yet to build or buy a vehicle in play: for now they come from the dev tools.
+- Ctrl+Shift+D opens a window that lists every registered vehicle by the way it moves, with its templates, and has the cheats.
 - `vehicle-spawn buggy` puts one at the middle of the view; `vehicle-spawn` alone lists every registered vehicle.
 - Select a character and right-click the car to board it; a move order to the driver drives it.
 - `vehicles` lists every vehicle with its number and state, `vehicle-recover` moves the selected one upright to the middle of the view, `vehicle-clone` puts a copy of it there.

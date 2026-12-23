@@ -68,6 +68,18 @@ The framework patches the engine only where the engine has no mod API for what i
 
 **Engine integration (proposal).** A host-thread switch on the mod's context to hide the game's interface while a mod shows a full-screen view of its own, counted per mod so two mods do not fight over it.
 
+## Picked rows
+
+**Code:** `src/VehicleFramework/Display/ListPicks.cs`, installed from `VehicleToolsWindow.Register`.
+
+**Why.** The engine keeps the number of the row last clicked in a window's list and lights that row, whatever row the window binds as the picked one. The vehicles' tools show other rows in the same list (another category, another vehicle's templates), where that number is another row's: it looked picked and was not.
+
+**What.** A prefix on `MyGuiScreenHost.Open` (public) remembers the engine's windows when the tools' window opens in them. A row clicked there is then forgotten through the engine's own `ClearSelection` (public), so the row the window binds is lit. No other window is touched.
+
+**Safety.** The method is looked up and checked before patching; a mismatch or an exception logs `the lists of the vehicles' tools may light the wrong row: <reason>`. The game's own method always runs unchanged. Without the patch only the lit row may be wrong: what is picked is kept by its id, and its name and figures show beside the lists.
+
+**Engine integration (proposal).** `UiWindowBind.SelectItem(list, index)`, as `SelectTab` is for tabs. Inert without a mod using it.
+
 ## Routes on the Meitou map
 
 **Code:** `src/VehicleFramework/Display/MapPatch.cs`, installed from `VehicleDisplay.Register`; used by `Display/MapRoutes.cs`.

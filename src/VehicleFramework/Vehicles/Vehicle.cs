@@ -170,6 +170,10 @@ internal sealed class Vehicle(VehicleId id, VehicleDefinition definition, BodyHa
     public float Load { get; set; }
     public float Mass => Definition.Mass + Load;
     /// <summary>
+    /// The cheats switched on for every vehicle: the system's own set, which changes as they are switched. Not saved.
+    /// </summary>
+    internal IReadOnlySet<VehicleCheat> Cheats { get; init; } = System.Collections.Frozen.FrozenSet<VehicleCheat>.Empty;
+    /// <summary>
     /// The litres in the chassis' own regular tank (a new vehicle's is full; none where it has built-in tanks instead) and its own transport
     /// tank (empty), which have no item; saved and hashed. A fuel slot's tank keeps its litres in its item (<see cref="FuelTanks"/>).
     /// </summary>
@@ -204,9 +208,9 @@ internal sealed class Vehicle(VehicleId id, VehicleDefinition definition, BodyHa
     internal float RateSeconds { get; set; }
     /// <summary>
     /// Whether it needs fuel and has none in the tanks its engine burns (no tank at all included): its engine does not run and it takes no move
-    /// order.
+    /// order. Never with <see cref="VehicleCheat.FreeFuel"/>.
     /// </summary>
-    public bool Dry => Definition.Fuelled && !(Fuel > 0);
+    public bool Dry => Definition.Fuelled && !Cheats.Contains(VehicleCheat.FreeFuel) && !(Fuel > 0);
     /// <summary>
     /// Who was aboard at the last count (<see cref="VehicleWeights"/>): a change of rider or deck passenger counts the load again at once.
     /// </summary>

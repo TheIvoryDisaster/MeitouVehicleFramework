@@ -273,9 +273,6 @@ msgstr "Baixar todas as rampas"
 msgid "Raise all ramps"
 msgstr "Levantar todas as rampas"
 
-msgid "Stop: end the move order."
-msgstr "Parar: encerra a ordem de movimento."
-
 msgid "Click: next. Right click: previous."
 msgstr "Clique: próximo. Clique direito: anterior."
 
@@ -378,8 +375,11 @@ msgstr "Bem-vindo à prévia técnica do Meitou Vehicle Framework."
 msgid "Limitations"
 msgstr "Limitações"
 
-msgid "- Vehicles are not part of the world yet: get them from the console (vehicle-spawn) or the debug menu (F10)."
-msgstr "- Os veículos ainda não fazem parte do mundo: consiga-os pelo console (vehicle-spawn) ou pelo menu de depuração (F10)."
+msgid "- Vehicles are not part of the world yet: spawn them in the Vehicles window, opened with {1} or from Mods in the debug menu ({2})."
+msgstr "- Os veículos ainda não fazem parte do mundo: crie-os na janela “Vehicles”, aberta com {1} ou por “Mods” no menu de depuração ({2})."
+
+msgid "- Vehicles are not part of the world yet: spawn them in the Vehicles window, opened from Mods in the debug menu ({1})."
+msgstr "- Os veículos ainda não fazem parte do mundo: crie-os na janela “Vehicles”, aberta por “Mods” no menu de depuração ({1})."
 
 msgid "- NPCs can't use vehicles and have no good weapons against them."
 msgstr "- NPCs não sabem usar veículos e não têm boas armas contra eles."

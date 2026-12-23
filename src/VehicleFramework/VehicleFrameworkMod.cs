@@ -161,7 +161,9 @@ public sealed class VehicleFrameworkMod : IMod, IModDataPhase
         StoreReachPatch.Install(context);
         _display = new VehicleDisplay(context, _blastEffects, _waves);
         _display.Register();
-        new VehicleTools(this, _display).Register(context);
+        var tools = new VehicleTools(this, _display);
+        tools.Register(context);
+        VehicleIntro.Register(context, () => tools.Window.Keys);
         context.AddUi(new ComponentTexts(this));
         if (CasualtyWatch.On)
         {

@@ -6,24 +6,32 @@ using VehicleFramework.Vehicles;
 namespace VehicleFramework.Display;
 
 /// <summary>
-/// The framework's dev tools for every registered vehicle: the <c>vehicle-</c> console commands and their rows in the
-/// debug menu's Mods section. Spawn puts an empty vehicle at the camera's target, recover moves one there, despawn takes one out for good, and the cheats
+/// The framework's dev tools for every registered vehicle: the <c>vehicle-</c> console commands and what they do, which their window
+/// (<see cref="VehicleToolsWindow"/>) does by its buttons. Spawn puts an empty vehicle at the camera's target, recover moves one there, despawn takes one out for good, and the cheats
 /// (<see cref="VehicleCheat"/>) switch on and off.
 /// </summary>
 sealed class VehicleTools(VehicleFrameworkMod framework, VehicleDisplay display)
 {
     /// <summary>
-    /// The console's names and the debug rows' labels of the cheats.
+    /// The cheats: their console commands, their names in the window, and what each does.
     /// </summary>
-    static readonly (VehicleCheat Cheat, string Command, string Label, string Help)[] Cheats =
+    internal static readonly (VehicleCheat Cheat, string Command, string Label, string Help)[] Cheats =
     [
-        (VehicleCheat.NoDamage, "vehicle-nodamage", "Vehicles: no damage", "the vehicles take no damage"),
-        (VehicleCheat.MaxGrip, "vehicle-maxgrip", "Vehicles: max grip", "every tyre grips as well as any can, on any ground"),
+        (VehicleCheat.NoDamage, "vehicle-nodamage", "No damage", "the vehicles take no damage"),
+        (VehicleCheat.MaxGrip, "vehicle-maxgrip", "Max grip", "every tyre grips as well as any can, on any ground"),
+        (VehicleCheat.FreeFuel, "vehicle-freefuel", "Free fuel", "engines burn no fuel and run on empty tanks"),
+        (VehicleCheat.FreePower, "vehicle-freepower", "Free electricity", "everything aboard that draws electricity has it, from nothing"),
+        (VehicleCheat.FreeAmmo, "vehicle-freeammo", "Free ammo", "the vehicles' weapons use no ammunition and fire without any"),
     ];
+
+    /// <summary>
+    /// The tools' window.
+    /// </summary>
+    internal VehicleToolsWindow Window => field ??= new(framework, () => display.Shown, this);
 
     internal void Register(ModContext mod)
     {
-        mod.AddConsoleCommand("vehicle-debug", "vehicle-debug [on|off]", "the vehicles' test tools (the test keys, vehicle-spawn, "
+        mod.AddConsoleCommand("vehicle-debug", "vehicle-debug [on|off]", "the vehicles' test tools (the test keys, their window, vehicle-spawn, "
             + "vehicle-recover, vehicle-despawn, the cheats, the vehicle command's damage, fuel, tip and launch) allowed or refused (off also ends the cheats); on at every start; "
             + "without on or off it tells", c =>
             {
@@ -58,12 +66,7 @@ sealed class VehicleTools(VehicleFrameworkMod framework, VehicleDisplay display)
         mod.AddConsoleCommand("vehicle-waves", "vehicle-waves", "every hull's share of the waves, the height the simulation reads under its "
             + "middle (over the water's level) against the drawn water there, its bottom's height and its screw's immersion (a test, read-only)",
             c => VehicleDebug.Allowed() ? display.Waves.Report(c) : "");
-        mod.AddDebugCommand("Vehicles: spawn (id or name)", c => VehicleDebug.Allowed() ? Spawn(c.Field.Trim(), c.Target, c.Tick, c.Enqueue) : "", hasField: true);
-        mod.AddDebugCommand("Vehicles: clone selected (or number)", c => VehicleDebug.Allowed() ? Clone(c.Field.Trim(), c.Target, c.Tick, c.Enqueue) : "", hasField: true);
-        mod.AddDebugCommand("Vehicles: template for selected (name)", c => VehicleDebug.Allowed() ? Template([.. c.Field.Split(' ', StringSplitOptions.RemoveEmptyEntries)], c.Tick, c.Enqueue) : "", hasField: true);
-        mod.AddDebugCommand("Vehicles: recover selected (or number)", c => VehicleDebug.Allowed() ? Recover(c.Field.Trim(), c.Target, c.Tick, c.Enqueue) : "", hasField: true);
-        mod.AddDebugCommand("Vehicles: despawn selected (or number)", c => VehicleDebug.Allowed() ? Despawn(c.Field.Trim(), c.Tick, c.Enqueue) : "", hasField: true);
-        foreach (var (cheat, _, label, _) in Cheats) mod.AddDebugCommand(label, c => VehicleDebug.Allowed() ? Switch(cheat, c.Field.Trim(), c.Tick, c.Enqueue) : "");
+        Window.Register(mod);
     }
 
     /// <summary>
@@ -71,7 +74,7 @@ sealed class VehicleTools(VehicleFrameworkMod framework, VehicleDisplay display)
     /// put there), with its stock components or, after a colon, a template's; an empty or unknown name lists the vehicles, a colon with
     /// no template or an unknown one the vehicle's templates.
     /// </summary>
-    string Spawn(string asked, Vector3 target, long tick, Action<SimCommand> enqueue)
+    internal string Spawn(string asked, Vector3 target, long tick, Action<SimCommand> enqueue)
     {
         var all = framework.Definitions.Values.OrderBy(d => d.Id, StringComparer.Ordinal).ToList();
         if (all.Count == 0) return "no vehicles registered";
@@ -98,7 +101,7 @@ sealed class VehicleTools(VehicleFrameworkMod framework, VehicleDisplay display)
     /// Clone: an empty vehicle of the selected one's kind (or the one numbered <paramref name="number"/>) at <paramref name="target"/>, with
     /// new items of the components it has now; with none selected, no such vehicle or a wreck it throws.
     /// </summary>
-    string Clone(string number, Vector3 target, long tick, Action<SimCommand> enqueue)
+    internal string Clone(string number, Vector3 target, long tick, Action<SimCommand> enqueue)
     {
         var vehicle = Chosen(number);
         if (vehicle.Destroyed) throw new ArgumentException($"vehicle {vehicle.Id.Value} is a wreck");
@@ -112,7 +115,7 @@ sealed class VehicleTools(VehicleFrameworkMod framework, VehicleDisplay display)
     /// Template: <c>[template] [number]</c>, the selected vehicle (or the one numbered) fitted with the template's components; without a
     /// template (a number alone too) its templates listed.
     /// </summary>
-    string Template(IReadOnlyList<string> words, long tick, Action<SimCommand> enqueue)
+    internal string Template(IReadOnlyList<string> words, long tick, Action<SimCommand> enqueue)
     {
         if (words.Count > 2) throw new ArgumentException("usage: vehicle-template [template] [vehicle]");
 
@@ -140,7 +143,7 @@ sealed class VehicleTools(VehicleFrameworkMod framework, VehicleDisplay display)
     /// Recover: the selected vehicle (or the one numbered <paramref name="number"/>) moved upright to the nearest level spot round
     /// <paramref name="target"/>, a boat to the nearest water (<see cref="RecoverVehicle.At"/>); with none selected or no such vehicle it throws.
     /// </summary>
-    string Recover(string number, Vector3 target, long tick, Action<SimCommand> enqueue)
+    internal string Recover(string number, Vector3 target, long tick, Action<SimCommand> enqueue)
     {
         var vehicle = Chosen(number);
         enqueue(new RecoverVehicle(vehicle.Id) { At = target, Tick = tick });
@@ -151,7 +154,7 @@ sealed class VehicleTools(VehicleFrameworkMod framework, VehicleDisplay display)
     /// Despawn: the selected vehicle (or the one numbered <paramref name="number"/>) taken out of the world for good (<see cref="RemoveVehicle"/>:
     /// its components and storage go with it); with none selected or no such vehicle it throws.
     /// </summary>
-    string Despawn(string number, long tick, Action<SimCommand> enqueue)
+    internal string Despawn(string number, long tick, Action<SimCommand> enqueue)
     {
         var vehicle = Chosen(number);
         enqueue(new RemoveVehicle(vehicle.Id) { Tick = tick });
@@ -174,7 +177,7 @@ sealed class VehicleTools(VehicleFrameworkMod framework, VehicleDisplay display)
     /// <summary>
     /// A cheat switched on (<c>on</c>), off (<c>off</c>) or over (empty), as the last shown snapshot has it.
     /// </summary>
-    string Switch(VehicleCheat cheat, string word, long tick, Action<SimCommand> enqueue)
+    internal string Switch(VehicleCheat cheat, string word, long tick, Action<SimCommand> enqueue)
     {
         bool on = word.ToLowerInvariant() switch
         {

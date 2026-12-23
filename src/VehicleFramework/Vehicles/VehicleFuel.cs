@@ -31,7 +31,7 @@ internal static class VehicleFuel
     public static void Step(World world, Vehicle v)
     {
         var d = v.Definition;
-        if (!d.Fuelled || !v.EngineOn || v.Dry)
+        if (!d.Fuelled || !v.EngineOn || v.Dry || v.Cheats.Contains(VehicleCheat.FreeFuel))
         {
             v.FuelBurn = 0;
             (v.FuelRate, v.RateSum, v.RateSeconds) = (0, 0, 0);

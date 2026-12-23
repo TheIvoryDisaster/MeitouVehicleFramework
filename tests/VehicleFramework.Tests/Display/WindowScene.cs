@@ -117,15 +117,24 @@ static class WindowScene
     /// </summary>
     public static UiWindowBind Draw(VehicleSnapshot v, VehicleTab tab)
     {
-        var bindings = new UiBindings();
-        // The game disables every button a window's binding does not enable.
-        foreach (var button in VehicleWindowLayout.Build().Widgets.Where(w => w.Type == "Button")) bindings.Disabled.Add(button.Name);
-        var bind = new UiWindowBind(bindings, new Vector2(1920, 1080), 1, speed => speed.ToString("0"));
-        typeof(UiWindowBind).GetProperty("Measure", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .SetValue(bind, (Func<string, string, float, Vector2>)((_, text, scale) => new Vector2(text.Length * Letter, 2 * Letter) * scale));
+        var bind = Bind(VehicleWindowLayout.Build());
         var window = new VehicleWindow(null!, null!, new EngineRevs());
         window.Act("tab:" + tab);
         window.Draw(bind, v);
+        return bind;
+    }
+
+    /// <summary>
+    /// What the game gives the binding of a window of <paramref name="layout"/> at each drawing.
+    /// </summary>
+    public static UiWindowBind Bind(MyGuiLayout layout)
+    {
+        var bindings = new UiBindings();
+        // The game disables every button a window's binding does not enable.
+        foreach (var button in layout.Widgets.Where(w => w.Type == "Button")) bindings.Disabled.Add(button.Name);
+        var bind = new UiWindowBind(bindings, new Vector2(1920, 1080), 1, speed => speed.ToString("0"));
+        typeof(UiWindowBind).GetProperty("Measure", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(bind, (Func<string, string, float, Vector2>)((_, text, scale) => new Vector2(text.Length * Letter, 2 * Letter) * scale));
         return bind;
     }
 }

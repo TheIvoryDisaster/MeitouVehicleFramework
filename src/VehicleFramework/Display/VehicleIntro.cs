@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using Meitou.Data.Ui;
+using Meitou.Game.Host.Input;
 using Meitou.Game.Ui;
 using Meitou.Modding;
 using VehicleFramework.Vehicles;
@@ -77,13 +78,25 @@ static class VehicleIntro
         Texts.Tr("Feedback is welcome: on the Steam Workshop page, in the repository's issues or on the MeitouClient Discord.");
 
     /// <summary>
+    /// The keys the notice names, as the player reads them: the dev tools' window's own (empty: it is on none) and the debug menu's.
+    /// </summary>
+    readonly record struct Keys(string Window, string DebugMenu);
+
+    /// <summary>
+    /// Where vehicles come from: the window that spawns them, by its key and by its row in the debug menu.
+    /// </summary>
+    static string Source(Keys keys) => keys.Window.Length > 0
+        ? Texts.Tr("- Vehicles are not part of the world yet: spawn them in the Vehicles window, opened with {1} or from Mods in the debug menu ({2}).", keys.Window, keys.DebugMenu)
+        : Texts.Tr("- Vehicles are not part of the world yet: spawn them in the Vehicles window, opened from Mods in the debug menu ({1}).", keys.DebugMenu);
+
+    /// <summary>
     /// The sections, in the player's language.
     /// </summary>
-    static Section[] Sections() =>
+    static Section[] Sections(Keys keys) =>
     [
         new(Texts.Tr("Limitations"),
         [
-            (Texts.Tr("- Vehicles are not part of the world yet: get them from the console (vehicle-spawn) or the debug menu (F10)."), 2),
+            (Source(keys), 2),
             (Texts.Tr("- NPCs can't use vehicles and have no good weapons against them."), 1),
         ]),
         new(Texts.Tr("Basics"),
@@ -119,15 +132,19 @@ static class VehicleIntro
         Top + WelcomeLines * Line + Gap + sections.Sum(s => HeadingHeight + s.PanelHeight + Gap) + FeedbackLines * Line + Gap + ButtonHeight + Bottom;
 
     /// <summary>
-    /// Registers the window and shows it over a game that has not read the notice, once a session; its button closes it and has the game
-    /// keep the notice's number. It waits while the character editor is open, and one shown already goes and comes back after it. A game loaded later in the session that lacks the number is given it without the window again.
+    /// Registers the window and shows it over every game started or loaded that has not read the notice; its button closes it and has that
+    /// game keep the notice's number. Closed otherwise, it stays away until the next load. It waits while the character editor is open, and one
+    /// shown already goes and comes back after it.
+    /// <paramref name="windowKeys"/> gives the keys of the dev tools' window (<see cref="VehicleToolsWindow.Keys"/>).
     /// </summary>
-    internal static void Register(ModContext mod)
+    internal static void Register(ModContext mod, Func<string> windowKeys)
     {
+        string debugMenu = "";
         bool shown = false, read = false;
         long? told = null;
         double clear = 0;
-        mod.AddWindow(Screen, Layout(), Bind, e =>
+        int world = 0;
+        mod.AddWindow(Screen, Layout(), bind => Bind(bind, new(windowKeys(), debugMenu)), e =>
         {
             if (e.Widget != Button) return;
 
@@ -136,9 +153,16 @@ static class VehicleIntro
         });
         mod.AddFrame(frame =>
         {
+            if (frame.WorldNumber != world)
+            {
+                (world, shown, read, told, clear) = (frame.WorldNumber, false, false, null, 0);
+                if (mod.Interface.IsWindowOpen(Screen)) mod.Interface.CloseWindow(Screen);
+            }
+
             // A world just loaded has published nothing yet: its snapshot would read as a game that never saw the notice.
             if (!frame.Snapshot.VehiclesPublished || frame.Snapshot.VehicleNoticeRead >= Latest) return;
 
+            debugMenu = DebugMenuKeys(frame);
             if (!read)
             {
                 if (frame.IsOpen(Editor))
@@ -165,9 +189,19 @@ static class VehicleIntro
         });
     }
 
+    /// <summary>
+    /// The debug menu's keys, as the player reads them. The macOS host keeps F10 for its settings and has the menu on Ctrl+F10 instead.
+    /// </summary>
+    static string DebugMenuKeys(ModFrame frame) => string.Join(" / ", frame.Bindings(InputAction.ToggleDebugMenu)
+        .Select(k => OperatingSystem.IsMacOS() && k == Binding.Of(Key.F10) ? k.With(KeyModifiers.Ctrl) : k)
+        .Select(k => k.DisplayName()));
+
+    /// <summary>
+    /// The window's widgets; their texts come at each drawing, only the lines they take count here.
+    /// </summary>
     static MyGuiLayout Layout()
     {
-        var sections = Sections();
+        var sections = Sections(new("", ""));
         float height = Height(sections), inner = Width - 2 * Side, y = Top;
         var widgets = new List<string> { Text(Welcome, "Kenshi_TextboxStandardText_Large", Side, y, inner, WelcomeLines * Line, Width, height, "Center", LightInk) };
         y += WelcomeLines * Line + Gap;
@@ -217,9 +251,9 @@ static class VehicleIntro
         </Widget>
         """;
 
-    static void Bind(UiWindowBind bind)
+    static void Bind(UiWindowBind bind, Keys keys)
     {
-        var sections = Sections();
+        var sections = Sections(keys);
         var b = bind.Bindings;
         var size = new Vector2(Width, Height(sections)) * bind.UiScale;
         b.TemplateScale = bind.UiScale;

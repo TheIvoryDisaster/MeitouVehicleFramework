@@ -273,9 +273,6 @@ msgstr "すべてのランプを下ろす"
 msgid "Raise all ramps"
 msgstr "すべてのランプを上げる"
 
-msgid "Stop: end the move order."
-msgstr "停止：移動命令を終える。"
-
 msgid "Click: next. Right click: previous."
 msgstr "クリック：次へ。右クリック：前へ。"
 
@@ -378,8 +375,11 @@ msgstr "Meitou Vehicle Frameworkの技術プレビューへようこそ。"
 msgid "Limitations"
 msgstr "制限事項"
 
-msgid "- Vehicles are not part of the world yet: get them from the console (vehicle-spawn) or the debug menu (F10)."
-msgstr "- 乗り物はまだ世界に組み込まれていません。コンソール（vehicle-spawn）かデバッグメニュー（F10）で出してください。"
+msgid "- Vehicles are not part of the world yet: spawn them in the Vehicles window, opened with {1} or from Mods in the debug menu ({2})."
+msgstr "- 乗り物はまだ世界に組み込まれていません。{1} かデバッグメニュー（{2}）の「Mods」で開く「Vehicles」ウィンドウから出してください。"
+
+msgid "- Vehicles are not part of the world yet: spawn them in the Vehicles window, opened from Mods in the debug menu ({1})."
+msgstr "- 乗り物はまだ世界に組み込まれていません。デバッグメニュー（{1}）の「Mods」で開く「Vehicles」ウィンドウから出してください。"
 
 msgid "- NPCs can't use vehicles and have no good weapons against them."
 msgstr "- NPCは乗り物を使えず、乗り物に有効な武器も持っていません。"

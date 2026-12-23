@@ -273,9 +273,6 @@ msgstr "모든 경사판 내리기"
 msgid "Raise all ramps"
 msgstr "모든 경사판 올리기"
 
-msgid "Stop: end the move order."
-msgstr "정지: 이동 명령을 끝낸다."
-
 msgid "Click: next. Right click: previous."
 msgstr "클릭: 다음. 우클릭: 이전."
 
@@ -378,8 +375,11 @@ msgstr "Meitou Vehicle Framework의 기술 미리보기에 오신 것을 환영�
 msgid "Limitations"
 msgstr "제한 사항"
 
-msgid "- Vehicles are not part of the world yet: get them from the console (vehicle-spawn) or the debug menu (F10)."
-msgstr "- 차량은 아직 세계에 통합되지 않았습니다. 콘솔(vehicle-spawn)이나 디버그 메뉴(F10)로 얻으세요."
+msgid "- Vehicles are not part of the world yet: spawn them in the Vehicles window, opened with {1} or from Mods in the debug menu ({2})."
+msgstr "- 차량은 아직 세계에 통합되지 않았습니다. {1} 키나 디버그 메뉴({2})의 'Mods'로 여는 'Vehicles' 창에서 소환하세요."
+
+msgid "- Vehicles are not part of the world yet: spawn them in the Vehicles window, opened from Mods in the debug menu ({1})."
+msgstr "- 차량은 아직 세계에 통합되지 않았습니다. 디버그 메뉴({1})의 'Mods'로 여는 'Vehicles' 창에서 소환하세요."
 
 msgid "- NPCs can't use vehicles and have no good weapons against them."
 msgstr "- NPC는 차량을 쓸 수 없고 차량에 맞설 좋은 무기도 없습니다."

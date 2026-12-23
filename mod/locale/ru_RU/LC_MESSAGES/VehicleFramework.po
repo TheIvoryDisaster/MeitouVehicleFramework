@@ -273,9 +273,6 @@ msgstr "Опустить все трапы"
 msgid "Raise all ramps"
 msgstr "Поднять все трапы"
 
-msgid "Stop: end the move order."
-msgstr "Стоп: прервать приказ движения."
-
 msgid "Click: next. Right click: previous."
 msgstr "Щелчок: следующее. Правый щелчок: предыдущее."
 
@@ -378,8 +375,11 @@ msgstr "Добро пожаловать в техническое превью M
 msgid "Limitations"
 msgstr "Ограничения"
 
-msgid "- Vehicles are not part of the world yet: get them from the console (vehicle-spawn) or the debug menu (F10)."
-msgstr "- Транспорт пока не встроен в мир: получить его можно через консоль (vehicle-spawn) или меню отладки (F10)."
+msgid "- Vehicles are not part of the world yet: spawn them in the Vehicles window, opened with {1} or from Mods in the debug menu ({2})."
+msgstr "- Транспорт пока не встроен в мир: создать его можно в окне «Vehicles», которое открывается по {1} или из раздела «Mods» меню отладки ({2})."
+
+msgid "- Vehicles are not part of the world yet: spawn them in the Vehicles window, opened from Mods in the debug menu ({1})."
+msgstr "- Транспорт пока не встроен в мир: создать его можно в окне «Vehicles», которое открывается из раздела «Mods» меню отладки ({1})."
 
 msgid "- NPCs can't use vehicles and have no good weapons against them."
 msgstr "- NPC не умеют пользоваться транспортом, и у них нет хорошего оружия против него."

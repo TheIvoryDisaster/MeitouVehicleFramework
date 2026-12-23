@@ -23,7 +23,7 @@ The framework has no vehicles of its own: it is the base that vehicle mods are b
 - **Sound and effects**: synthesized engines and guns, lights, smoke, wakes, spray and tracks
 
 ## Limitations of the preview
-- Vehicles are not part of the world yet: they come from the console (`vehicle-spawn`) or the debug menu (F10)
+- Vehicles are not part of the world yet: spawn them in the Vehicles window, opened with Ctrl+Shift+D (rebindable) or from Mods in the debug menu
 - NPCs can't use vehicles and have no good weapons against them
 
 ## Feedback

@@ -71,7 +71,7 @@ Everything about a vehicle is in one window, opened with Vehicle info in its men
 ### The HUD
 In the Meitou interface the vehicles your selected characters drive get two panels:
 - **Status**: each vehicle's name and driver with bars for health, fuel and ammunition, and a button that opens its window.
-- **Toolbar**: speed limit, flying height, landing or hovering, combat AI, anchors, ramps, lights and stop. A click sets all the selected vehicles at once.
+- **Toolbar**: speed limit, flying height, landing or hovering, combat AI, anchors, ramps and lights. A click sets all the selected vehicles at once.
 
 Both can be moved, turned vertical or hidden in HUD Edit Mode, and the status also has a compact look. In the old interface, or with the toolbar hidden, the settings are in the vehicle's menu.
 
@@ -83,7 +83,7 @@ Both can be moved, turned vertical or hidden in HUD Edit Mode, and the status al
 ### For mod authors
 - One definition per vehicle, with workable defaults; parts that fit any mod's vehicles
 - Your own sounds, poses, moving parts, weapons and explosion effects, and events for what happens to a vehicle
-- Console commands and debug menu rows to spawn, refit and inspect vehicles, and tools that draw their traces
+- A window (Ctrl+Shift+D) and console commands to spawn, refit and inspect vehicles and switch cheats, and tools that draw their traces
 
 ## Building
 You'll need the [.NET 11 SDK](https://dotnet.microsoft.com/download), a checkout of [MeitouClient](https://github.com/VlcekM/MeitouClient) next to this folder built in Release (`dotnet build -c Release`) and a Kenshi install.
