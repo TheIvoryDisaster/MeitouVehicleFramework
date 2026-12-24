@@ -24,7 +24,7 @@ namespace VehicleFramework.Vehicles;
 /// The helmsman is a rate servo: it brings the turn rate toward the one asked (<see cref="HullDynamics.Described"/> times the steering; none
 /// asked: it holds the heading) with the rudders first, then the thrusters, then the screws apart. A slide (<see cref="DriveInput.Slide"/>)
 /// is the exception: its heading is held as an angle by its driver, who asks a turn only to bring back one that drifted, so its helmsman
-/// does nothing with none asked (holding the rate, its thrusters spent every step on the waves' yaw and had nothing left to slide with) and
+/// only stops a real turn with none asked (<see cref="SlideTurn"/>; holding the rate, its thrusters spent every step on the waves' yaw and had nothing left to slide with) and
 /// the turn leaves <see cref="SlideKept"/> of the side asked to the slide. The water's hold is taken implicitly (a 3 by 3 solve each step), so
 /// a small boat's stiff damping never throws it about.
 /// </summary>
@@ -66,6 +66,10 @@ internal static class HullPlane
     /// The share of the side asked a sliding hull's turn always leaves to the slide.
     /// </summary>
     const float SlideKept = 0.5f;
+    /// <summary>
+    /// The turn rate (radians a second, half a degree) from which the helmsman of a sliding hull asked for no turn stops it still.
+    /// </summary>
+    const float SlideTurn = 0.01f;
 
     /// <summary>
     /// What a hull is in the water's plane, in metres, kilograms and seconds: its waterline length, beam, draft and the middle of its length
@@ -188,7 +192,7 @@ internal static class HullPlane
             : MathF.Abs(u) > 0.1f ? MathF.Sign(u) : input.Throttle < 0 ? -1 : 1;
         float wanted = steer * way * HullDynamics.Described(d, hull, u * Metre, input.Throttle);
         bool apart = !moored && steer != 0 && slow && !input.Slide && HullDynamics.ScrewsApart(d);
-        bool free = input.Slide && steer == 0;
+        bool free = input.Slide && steer == 0 && MathF.Abs(r) < SlideTurn;
         float twist = apart ? Math.Clamp(2 * (wanted - r) / MathF.Max(MathF.Abs(wanted), 1e-3f), -1, 1) : 0;
         float asked = HullDynamics.Asked(v, d, input, u * Metre, moored);
 

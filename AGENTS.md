@@ -67,7 +67,8 @@ Made on purpose: don't tune them away or "fix" them. Those marked (user) are the
 - Vehicles sent by one order go together, and stop as a whole when any of them can't go on (user).
 - A move order is not acted on at once: the vehicle goes on with what it was doing until the button shows to be a click (then a planned move) or held (then direct control, with nothing planned). A stop, a refusal and the combat AI's letting go don't wait (user). `PlayerMoves` alone tells the two apart; everything after it is told which it is.
 - What the game gives a collision keeps it. Of the rest everything stops a vehicle but what is listed in `DriveThrough` (user), and of a plant only its trunk (user). The shapes are rough on purpose: few triangles matter more than a good fit (user). A vehicle found inside a rock or a tree after a load is moved beside it (user).
-- Direct control is simple: straight at the point, no path and no stuck handling. In flight it has no protection either: the player may fly into the ground (user).
+- Direct control is simple: straight at the point, no path and no stuck handling. In flight it has no protection either: the player may fly into the ground (user). It is for placing a vehicle by hand: let go, the vehicle stops with all it has and never goes on to the last point (user).
+- A point within two lengths behind a vehicle is backed to, and one within two beams beside a hull with thrusters is slid to (user).
 - A vehicle that lacks a required component, has too little power or is out of fuel is refused orders with the reason. Its seats, storage, damage and repair work as ever.
 
 **Combat**
@@ -76,7 +77,7 @@ Made on purpose: don't tune them away or "fix" them. Those marked (user) are the
 
 **Water and air**
 - Hulls float on the drawn water, waves included (user), though the engine calls that surface drawing only. `IHullWaves` is the only way to it. So a run at sea is not repeatable; without a renderer the water is flat and it is.
-- Nothing but its anchors holds a hull in place, with a captain aboard or not (user). In a fluid there is no braking first: a screw or an airship's propeller is turned against the way at once (user).
+- Nothing but its anchors holds a hull in place, with a captain aboard or not (user). One told to stop (an order, the button let go, its convoy stopping) is stopped by its screws first; from then on only the waves move it (user). In a fluid there is no braking first: a screw or an airship's propeller is turned against the way at once (user).
 - Helicopters are risky and a bit unstable (gusts, a fragile frame, a fall once the engine is gone): that is their price. Airships are the safe, slow counterpart.
 
 **Riders and damage**

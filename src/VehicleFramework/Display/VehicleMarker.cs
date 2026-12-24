@@ -8,20 +8,24 @@ using VehicleFramework.Vehicles;
 namespace VehicleFramework.Display;
 
 /// <summary>
-/// How the movement marker shows: the game's own, the game's own larger (an order to a vehicle), or the steering wheel (direct control).
+/// How the movement marker shows: the game's own, the game's own sized by the view (an order to a vehicle), or what a steered vehicle does (direct
+/// control).
 /// </summary>
 enum MarkerLook
 {
     Stock,
     Order,
-    Wheel,
+    Steered,
 }
 
 /// <summary>
-/// The game's movement marker where the selected characters drive vehicles (PATCHES.md "Vehicle marker"): sized to the vehicle, and a blue
-/// steering wheel in its place while one is under direct control (<see cref="VehicleSnapshot.Steered"/>), so the player sees whether the held
-/// button steers yet or the click was an order. The wheel faces the camera and is turned as far as the point lies off the vehicle's nose. Fails
-/// safe: without the patches the game's marker stays as it is.
+/// The game's movement marker where the selected characters drive vehicles (PATCHES.md "Vehicle marker"): as large on the screen from near as from
+/// far, whatever the vehicle (decided with the user), and a blue one of its own while one is under direct control
+/// (<see cref="VehicleSnapshot.Steered"/>), so the player sees whether the held button steers yet or the click was an order. An arrow shows the
+/// vehicle's course (<see cref="VehicleSnapshot.Course"/>, <see cref="CourseArrow"/>): its tail points the way it sets off (its nose's, its stern's
+/// when it backs, sideways when it slides), its head, at the point, the way it ends up going; it lies level in the world, so it reads against the
+/// vehicle beside it. A vehicle that stops, the point being at its body, has a stop sign turned to the eye (<see cref="StopSign"/>, decided with the
+/// user). Both are drawn over the scene. Fails safe: without the patches the game's marker stays as it is.
 /// </summary>
 static class VehicleMarker
 {
@@ -37,39 +41,45 @@ static class VehicleMarker
     /// </summary>
     const float OwnHeight = 12.5f;
     /// <summary>
-    /// The marker's size (units) by the root of the vehicle's length: by the length itself a ship's was a building; and the least of its
-    /// distance from the eye, so it is still seen from far.
+    /// The height of the game's marker and the length of a straight arrow (what the stop sign is sized by too), as shares of the distance from the eye (the view is 0.83 of it high).
     /// </summary>
-    const float BySize = 2.4f, ByDistance = 0.03f;
+    const float OrderShare = 0.07f, ArrowShare = 0.09f;
     /// <summary>
-    /// How far the wheel turns at most (radians, about 115 degrees).
+    /// The least angle the arrow and the stop sign are looked down at from (radians, 40 degrees): from a lower eye they are tilted up toward it, or
+    /// they were a line.
     /// </summary>
-    const float MostTurn = 2;
+    const float LeastPitch = 40 * MathF.PI / 180;
     /// <summary>
-    /// The share of the wheel's brightness the sun gives, less than the marker's own half: at night its broad face was dark.
+    /// The share of their brightness the sun gives, less than the marker's own half: at night a broad face was dark.
     /// </summary>
-    const float WheelContrast = 0.25f;
+    const float ArrowContrast = 0.25f;
 
     /// <summary>
-    /// What this frame's marker is drawn for: the first of the driven vehicles, one that is steered before the others.
+    /// What this frame's marker is drawn for: whether one of the driven vehicles is steered, and the course of the first that has one.
     /// </summary>
-    sealed record Driven(bool Steered, Vector3 Position, Vector3 Forward, float Length);
+    sealed record Driven(bool Steered, SteeredCourse? Course);
 
     static ModContext? _log;
     static volatile bool _on, _fresh;
     static bool _ran;
     static AccessTools.FieldRef<MarkerRenderer, (int First, int Count)>? _mesh;
     /// <summary>
-    /// The wheel's vertices in the renderer's buffer (none: it was made before the patch, and direct control shows by the colour alone).
+    /// The arrows' vertices in the renderer's buffer, from the one bent furthest to the right on, and the stop sign's (none: it was made before the
+    /// patch, and direct control shows by the colour alone).
     /// </summary>
-    static (int First, int Count) _wheel;
+    static (int First, int Count)[] _arrows = [];
+    static (int First, int Count) _stop;
     static volatile Driven? _driven;
     /// <summary>
-    /// The marker's look and strength as last drawn, and the vehicle it was put down for.
+    /// The way the camera looks.
+    /// </summary>
+    static Vector3 _view;
+    /// <summary>
+    /// The marker's look and strength as last drawn, and the course of the vehicle last steered (kept while the marker fades).
     /// </summary>
     static MarkerLook _look;
     static float _strength;
-    static Driven? _drawnFor;
+    static SteeredCourse? _course;
 
     /// <summary>
     /// Patches the marker's making and its draw (from the display's registration, before the interface is made); refused, it is logged with its
@@ -106,57 +116,48 @@ static class VehicleMarker
     }
 
     /// <summary>
-    /// Each frame (host thread): the vehicles the selected characters drive.
+    /// Each frame (host thread): the vehicles the selected characters drive, and the way the camera looks.
     /// </summary>
-    internal static void Update(IReadOnlyList<DrivenVehicle> driven)
+    internal static void Update(IReadOnlyList<DrivenVehicle> driven, Vector3 view)
     {
-        VehicleSnapshot? shown = null;
-        float length = 0;
-        foreach (var (v, _) in driven)
-        {
-            if (shown is null || v.Steered && !shown.Steered) shown = v;
-            length = MathF.Max(length, v.Definition.Size.Z);
-        }
-
-        _driven = shown is null ? null : new Driven(shown.Steered, shown.Position, Vector3.Transform(Vector3.UnitZ, shown.Rotation), length);
+        _view = view;
+        _driven = driven.Count == 0 ? null : new Driven(driven.Any(d => d.Vehicle.Steered), driven.Select(d => d.Vehicle.Course).FirstOrDefault(c => c is not null));
         _fresh = true;
     }
 
     /// <summary>
-    /// The marker's look in this frame: the wheel while a vehicle is <paramref name="steered"/>; one that fades (weaker than in the last frame)
+    /// The marker's look in this frame: the course while a vehicle is <paramref name="steered"/>; one that fades (weaker than in the last frame)
     /// goes as it was; one put down is an order's with a vehicle <paramref name="driven"/>, else the game's own.
     /// </summary>
     internal static MarkerLook Next(MarkerLook look, bool driven, bool steered, float strength, float before) =>
-        steered ? MarkerLook.Wheel : strength < before ? look : driven ? MarkerLook.Order : MarkerLook.Stock;
+        steered ? MarkerLook.Steered : strength < before ? look : driven ? MarkerLook.Order : MarkerLook.Stock;
 
     /// <summary>
-    /// The marker's size (units) for a vehicle of <paramref name="length"/>, <paramref name="distance"/> from the eye.
+    /// The arrow for <paramref name="course"/>: which bend it is (steps of <see cref="CourseArrow.Step"/>, to the left positive) and how far it is
+    /// turned about the vertical (radians), its head exactly the way the vehicle ends up going.
     /// </summary>
-    internal static float Size(float length, float distance) => MathF.Max(BySize * MathF.Sqrt(length), ByDistance * distance);
-
-    /// <summary>
-    /// How far the wheel is turned (radians, to the left positive): as far as a point <paramref name="to"/> away lies off <paramref name="forward"/>.
-    /// </summary>
-    internal static float Turn(Vector3 forward, Vector3 to)
+    internal static (int Bend, float Turn) Arrow(SteeredCourse course)
     {
-        float left = forward.Z * to.X - forward.X * to.Z, ahead = forward.X * to.X + forward.Z * to.Z;
-        return left == 0 && ahead == 0 ? 0 : Math.Clamp(MathF.Atan2(left, ahead), -MostTurn, MostTurn);
+        var (from, to) = course;
+        float bend = MathF.Atan2(from.Y * to.X - from.X * to.Y, Vector2.Dot(from, to));
+        int step = (int)MathF.Round(bend / CourseArrow.Step);
+        return (step, MathF.Atan2(to.X, to.Y) - step * CourseArrow.Step);
     }
 
     /// <summary>
-    /// Where the wheel is drawn whose foot stands <paramref name="foot"/> from the eye, <paramref name="size"/> across and turned by
-    /// <paramref name="turn"/>, facing the eye: its scale and turn, and its middle from the eye.
+    /// The turn of the stop sign about the vertical (radians) for a camera looking along <paramref name="view"/>: a side of it level on the screen.
     /// </summary>
-    internal static (Matrix4x4 Turn, Vector3 Middle) Stand(Vector3 foot, float size, float turn)
-    {
-        var facing = -Vector3.Normalize(foot);
-        var across = Vector3.Cross(Vector3.UnitY, facing);
-        across = across.LengthSquared() > 1e-6f ? Vector3.Normalize(across) : Vector3.UnitX;
-        var up = Vector3.Cross(facing, across);
-        var basis = new Matrix4x4(across.X, across.Y, across.Z, 0, up.X, up.Y, up.Z, 0, facing.X, facing.Y, facing.Z, 0, 0, 0, 0, 1);
+    internal static float Facing(Vector3 view) => MathF.Atan2(view.X, view.Z);
 
-        // A little toward the eye, so looked at from above it does not lie in the ground.
-        return (Matrix4x4.CreateScale(size) * Matrix4x4.CreateRotationZ(turn) * basis, foot + up * (size / 2) + facing * (size * 0.1f));
+    /// <summary>
+    /// The turn that tilts what lies level at <paramref name="at"/> from the eye up toward it, as far as it takes to be looked down at from
+    /// <see cref="LeastPitch"/>.
+    /// </summary>
+    internal static Matrix4x4 Tilt(Vector3 at)
+    {
+        float level = new Vector2(at.X, at.Z).Length(), pitch = MathF.Atan2(-at.Y, level);
+        return pitch >= LeastPitch || level == 0 ? Matrix4x4.Identity
+            : Matrix4x4.CreateFromAxisAngle(new Vector3(-at.Z, 0, at.X) / level, LeastPitch - pitch);
     }
 
     /// <summary>
@@ -166,15 +167,22 @@ static class VehicleMarker
         new(Blue * MathF.Min(1, MathF.Max(own.X, MathF.Max(own.Y, own.Z)) / OwnBrightness), own.W);
 
     /// <summary>
-    /// The postfix (as the renderer is made): the wheel goes into its vertices after the marker's own.
+    /// The postfix (as the renderer is made): the arrows and the stop sign go into its vertices after the marker's own.
     /// </summary>
     static void AfterAppend(List<float> data, string name)
     {
         if (name != MeshFile) return;
 
-        var wheel = SteeringWheel.Make();
-        _wheel = (data.Count / 6, wheel.Length / 6);
-        data.AddRange(wheel);
+        var arrows = new (int First, int Count)[2 * CourseArrow.Bends + 1];
+        for (int i = 0; i < arrows.Length; i++) arrows[i] = Add(CourseArrow.Make((i - CourseArrow.Bends) * CourseArrow.Step));
+        (_arrows, _stop) = (arrows, Add(StopSign.Make()));
+
+        (int First, int Count) Add(float[] mesh)
+        {
+            int first = data.Count / 6;
+            data.AddRange(mesh);
+            return (first, mesh.Length / 6);
+        }
     }
 
     /// <summary>
@@ -203,24 +211,28 @@ static class VehicleMarker
                 float strength = __instance.Strength;
                 _look = Next(_look, driven is not null, driven is { Steered: true }, strength, _strength);
                 _strength = strength;
-                _drawnFor = driven ?? _drawnFor;
+                if (driven is { Steered: true }) _course = driven.Course;
             }
 
-            if (_look == MarkerLook.Stock || _drawnFor is not { } v) return;
+            if (_look == MarkerLook.Stock) return;
 
-            float size = Size(v.Length, relative.Length());
-            if (_look == MarkerLook.Wheel && !__instance.Attack)
+            float distance = relative.Length();
+            if (_look == MarkerLook.Steered && !__instance.Attack)
             {
-                c = Tint(c);
-                if (_wheel.Count > 0)
+                if (_arrows.Length > 0)
                 {
-                    (mesh, contrast) = (_wheel, WheelContrast);
-                    (turn, relative) = Stand(relative, size, Turn(v.Forward, __instance.At - v.Position));
+                    var (bend, about) = _course is { } course ? Arrow(course) : (0, Facing(_view));
+                    (mesh, contrast) = (_course is null ? _stop : _arrows[bend + CourseArrow.Bends], ArrowContrast);
+                    turn = Matrix4x4.CreateScale(ArrowShare * distance) * Matrix4x4.CreateRotationY(about) * Tilt(relative);
+                    // As bright and as clear behind the scene as before it: level, half of it lay in any slope.
+                    c = new Vector4(Blue, __instance.Strength);
                     return;
                 }
+
+                c = Tint(c);
             }
 
-            turn = Matrix4x4.CreateScale(size / OwnHeight) * turn;
+            turn = Matrix4x4.CreateScale(OrderShare * distance / OwnHeight) * turn;
         }
         catch (Exception e)
         {

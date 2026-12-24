@@ -28,12 +28,11 @@ internal enum Helm : byte
 internal static class HelmZones
 {
     /// <summary>
-    /// How far out from the hull's side a strafe zone reaches (beams), and how deep the astern zone is (lengths).
+    /// How far out from the hull's side a strafe zone reaches (beams), and how deep the astern zone is (lengths): decided by the user.
     /// </summary>
-    internal const float StrafeBeams = 1.5f, AsternLengths = 0.9f;
+    internal const float StrafeBeams = 2, AsternLengths = 2;
     /// <summary>
-    /// The least depth of the astern zone (units, 10 m): what every vehicle backed within under direct control before, so a boat shorter
-    /// than that backs as far as it always did (<see cref="VehicleDriver.BackReach"/> is the same rule for every vehicle).
+    /// The least depth of the astern zone (units, 10 m; <see cref="VehicleDriver.BackReach"/> is the same rule for every vehicle).
     /// </summary>
     internal const float LeastAstern = 100;
     /// <summary>

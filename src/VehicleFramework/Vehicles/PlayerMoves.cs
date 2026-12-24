@@ -27,7 +27,7 @@ internal sealed class PlayerMove(IEnumerable<Vehicle> vehicles)
 /// some in a row too, and which it is shows only later (decided with the user): until then nothing is planned nor steered, and the vehicles go on
 /// with what they were doing. No more orders for <see cref="ClickSeconds"/>: a click, planned and driven as a whole
 /// (<see cref="VehicleConvoys.Send"/>). Still coming after <see cref="HoldSeconds"/>: direct control, nothing planned any more, for as long as
-/// they come; pressed again within <see cref="VehicleRoute.SteerGap"/> it goes on without a new wait. Only the combat AI lets go of its vehicle
+/// they come; none for <see cref="ClickSeconds"/> and the vehicles stop, but pressed again within <see cref="VehicleRoute.SteerGap"/> it goes on without a new wait. Only the combat AI lets go of its vehicle
 /// at the first order (<see cref="VehicleCombat.Sent"/>). Serial; not saved.
 /// </summary>
 internal sealed class PlayerMoves(VehicleSystem vehicles)

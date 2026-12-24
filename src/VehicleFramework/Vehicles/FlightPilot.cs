@@ -24,6 +24,10 @@ internal static partial class FlightPilot
     /// </summary>
     const float ArriveRadius = 30, ArriveSpeed = 40;
     /// <summary>
+    /// How far its goal must be for its nose to turn to it (units): nearer, a helicopter drifts there as it stands.
+    /// </summary>
+    const float NoseReach = 2 * ArriveRadius;
+    /// <summary>
     /// Holding over a point: the speed per unit off it (per second) and the most (units per second).
     /// </summary>
     const float HoldGain = 0.8f, HoldSpeed = 60;
@@ -110,6 +114,10 @@ internal static partial class FlightPilot
     /// </summary>
     const float OverSpot = 20, OverSpeed = 30, TouchHeight = 15;
     /// <summary>
+    /// Let go by the player's hand (<see cref="LetGo"/>), it counts as stopped below this (units per second).
+    /// </summary>
+    const float StoppedSpeed = 10;
+    /// <summary>
     /// Coming down: the seconds over which it comes to its pace, and the longest one waits before it starts (by its id).
     /// </summary>
     const float DescendEase = 3, DescendWait = 4;
@@ -185,6 +193,7 @@ internal static partial class FlightPilot
         var flight = v.Definition.Flight!;
         var route = v.Route;
         if (route.Tactic is null) f.Tactic = null;
+        if (f.Phase != FlightPhase.Hover || f.DirectLeft > 0) route.Stopping = false;
         (f.Velocity, f.Rise) = (Vector2.Zero, 0);
         f.Above = v.Position.Y + FlightSpots.Bottom(v.Definition) - FlightSpots.Surface(world, physics, v, v.Position.X, v.Position.Z);
 
@@ -385,20 +394,19 @@ internal static partial class FlightPilot
     }
 
     /// <summary>
-    /// Releases direct steering (<see cref="FlightSteerOrder"/>) and hands the aircraft back to the stock pilot (<see cref="Arrive"/>:
+    /// Releases direct steering (<see cref="FlightSteerOrder"/>) and hands the aircraft back to the stock pilot (<see cref="LetGo"/>:
     /// hover at cruise height in <see cref="FlightMode.Hover"/>, look for a landing spot in <see cref="FlightMode.Land"/>).
     /// </summary>
     internal static void ReleaseDirect(Vehicle v, FlightState f)
     {
         (f.DirectSteer, f.DirectYaw, f.DirectLeft) = (Vector3.Zero, null, 0);
-        if (f.Phase is FlightPhase.Hover or FlightPhase.Cruise or FlightPhase.Descend)
-            Arrive(v, f, Stops(v));
+        if (f.Phase is FlightPhase.Hover or FlightPhase.Cruise or FlightPhase.Descend) LetGo(v, f);
     }
 
     /// <summary>
     /// Direct 3D steering (<see cref="FlightSteerOrder"/>): no terrain-clearance floor while orders arrive (the player may fly into the
     /// ground; wheels standing for <see cref="DownTicks"/> park it as <see cref="Touch"/> does), keeping <see cref="Wander"/> gusts and
-    /// traffic separation, and handing back via <see cref="Arrive"/> once the hold expires.
+    /// traffic separation, and handing back via <see cref="LetGo"/> once the hold expires.
     /// </summary>
     static void Direct(World world, Vehicle v, FlightState f, float dt)
     {
@@ -497,7 +505,7 @@ internal static partial class FlightPilot
     /// <summary>
     /// On its way: straight at the goal, slowing to stop there and for ground it cannot climb over in time; there, it hovers, and in
     /// <see cref="FlightMode.Land"/> looks for its spot. Flown by hand (<see cref="VehicleRoute.Steering"/>) it never arrives: faster the
-    /// farther the point, and when the orders end it stays where it is.
+    /// farther the point, and when the orders end it stops where it is (<see cref="LetGo"/>).
     /// </summary>
     static void Cruise(World world, VehicleSystem system, VehiclePhysics physics, Vehicle v, FlightState f, float dt)
     {
@@ -510,10 +518,9 @@ internal static partial class FlightPilot
             return;
         }
 
-        if (route.Steering && route.SinceOrder > VehicleRoute.SteerGap)
+        if (route.Steering && route.SinceOrder > PlayerMoves.ClickSeconds)
         {
-            route.Steering = false;
-            Arrive(v, f, Stops(v));
+            LetGo(v, f);
             return;
         }
 
@@ -559,7 +566,7 @@ internal static partial class FlightPilot
         else
         {
             // Its nose leads: it sets off once it has turned most of the way.
-            if (far > 2 * ArriveRadius) f.Yaw = MathF.Atan2(way.X, way.Y);
+            if (far > NoseReach) f.Yaw = MathF.Atan2(way.X, way.Y);
             float facing = MathF.Cos(f.Yaw - v.Yaw);
             speed *= Math.Clamp((facing - FaceFrom) / FaceSpan, FaceLeast, 1);
 
@@ -648,6 +655,30 @@ internal static partial class FlightPilot
     }
 
     /// <summary>
+    /// The course <see cref="Cruise"/> flies it on by hand to <paramref name="goal"/> (<see cref="VehicleSnapshot.Course"/>): its nose turned to the
+    /// point, or drifting to a near one, which an airship can't.
+    /// </summary>
+    internal static SteeredCourse? Course(Vehicle v, FlightState f, Vector3 goal)
+    {
+        var to = Flat(goal - v.Position);
+        float far = to.Length();
+        if (f.Slot is not null || far < ManualNear) return null;
+
+        var way = to / far;
+        return new SteeredCourse(far > NoseReach || v.Definition.Flight!.Gas is not null ? Heading(v) : way, way);
+    }
+
+    /// <summary>
+    /// The player's hand lets go of it: it stops (<see cref="VehicleRoute.Stopping"/>), and only then hovers over its place or looks for a spot to
+    /// land on. Sent straight to where it was reckoned to stop, it braked hard at first and then crept on there.
+    /// </summary>
+    static void LetGo(Vehicle v, FlightState f)
+    {
+        Arrive(v, f, Stops(v));
+        v.Route.Stopping = true;
+    }
+
+    /// <summary>
     /// The leg ends at <paramref name="at"/>: it hovers there, and in <see cref="FlightMode.Land"/> looks for a spot to land on.
     /// </summary>
     static void Arrive(Vehicle v, FlightState f, Vector3 at)
@@ -670,7 +701,13 @@ internal static partial class FlightPilot
         if (f.LandAsked && !f.Landing)
             (f.Landing, f.LandAsked, f.Spot, f.SpotClock, f.SpotTries, f.Station) = (true, false, null, 0, 0, v.Position);
 
-        if (f.Landing && f.Spot is null && (f.SpotClock -= dt) <= 0) Look(world, system, physics, v, f, f.Station);
+        if (v.Route.Stopping)
+        {
+            f.Station = Stops(v);
+            v.Route.Stopping = v.GroundSpeed > StoppedSpeed;
+        }
+
+        if (f.Landing && !v.Route.Stopping && f.Spot is null && (f.SpotClock -= dt) <= 0) Look(world, system, physics, v, f, f.Station);
 
         var over = f.Station;
         var (off, _) = Wander(world, v, f, dt);
@@ -689,10 +726,11 @@ internal static partial class FlightPilot
         // On its way over to a spot it turns its nose there and looks at the ground that way; in its place it needs no height for the ground its
         // nose happens to point at.
         var to = Flat(over - v.Position);
-        bool moving = to.Length() > MoveFar;
+        bool moving = to.Length() > MoveFar && !v.Route.Stopping;
         if (moving) f.Yaw = MathF.Atan2(to.X, to.Y);
 
-        Hold(v, f, over, off);
+        if (v.Route.Stopping) f.Velocity = Vector2.Zero;
+        else Hold(v, f, over, off);
         var (floor, _, _) = Level(world, system, physics, v, moving ? Vector2.Normalize(to) : Heading(v), ClimbRate(v), means: moving ? HoldSpeed : 0);
         floor = MathF.Max(floor, f.TallFloor);
         f.Rise = Rise(v, floor + off.Y);

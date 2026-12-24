@@ -61,7 +61,7 @@ internal static class VehicleEngines
         if (!works) v.EngineOn = false;
         else if (!driver.IsNone)
         {
-            bool wanted = v.Route.Goal is not null || v.Route.Final is not null || v.Flight is { Phase: not FlightPhase.Parked }
+            bool wanted = v.Route.Goal is not null || v.Route.Final is not null || v.Route.Stopping || v.Flight is { Phase: not FlightPhase.Parked }
                 || v.Flight is { DirectLeft: > 0 }
                 || VehicleElectrics.Wanted(world, v) > 0;
             if (!v.EngineOn && (boarded || wanted)) (v.EngineOn, v.EngineStarted, v.EngineIdle) = (true, world.Tick, 0);

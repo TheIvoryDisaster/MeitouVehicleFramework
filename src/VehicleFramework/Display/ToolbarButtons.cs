@@ -160,13 +160,14 @@ static class ToolbarButtons
     }
 
     /// <summary>
-    /// All ramps of a vehicle move together: down unless every one of the first vehicle's is on its way down or there already.
+    /// All ramps of a vehicle move together: up with any of the first vehicle's down or on its way there (decided with the user: a second one is
+    /// lowered by its own menu row), else down. A vehicle whose ramps are so already is told nothing.
     /// </summary>
     static ToolbarButton Ramp(IReadOnlyList<VehicleSnapshot> having)
     {
         var first = having[0];
-        bool lower = first.Ramps.Any(r => !r.Down), several = first.Ramps.Count > 1;
-        var told = having.Where(v => v.Ramps.Any(r => r.Down != lower)).ToList();
+        bool lower = !first.Ramps.Any(r => r.Down), several = first.Ramps.Count > 1;
+        var told = having.Where(v => v.Ramps.Any(r => r.Down) != lower).ToList();
         string? refusal = lower && told.TrueForAll(v => v.RampRefusal is not null) ? told[0].RampRefusal : null;
         string act = several
             ? lower ? Texts.Tr("Lower all ramps") : Texts.Tr("Raise all ramps")

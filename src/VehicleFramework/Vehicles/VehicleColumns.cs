@@ -2180,7 +2180,7 @@ internal sealed class VehicleColumns
     {
         if (CombatTrace.On) CombatTrace.State(world, failed, "column-cancel", why);
         var others = column.Members.Where(v => v != failed && !Done(v) && !column.Arrived.Contains(v)).ToList();
-        foreach (var v in others) v.Route.Set(null);
+        foreach (var v in others) v.Route.Halt(v);
 
         _columns.Remove(key);
         return others.Count > 0;

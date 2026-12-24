@@ -68,7 +68,7 @@ public class AnchorTests(ITestOutputHelper output)
     /// Waves of two trains whose height can be changed, their lengths <paramref name="stretch"/> times 500 and 200 units (their periods the deep
     /// water's for them).
     /// </summary>
-    sealed class Swell(float scale, float stretch = 1) : IHullWaves
+    internal sealed class Swell(float scale, float stretch = 1) : IHullWaves
     {
         public float Scale { get; set; } = scale;
 
@@ -934,13 +934,8 @@ public class AnchorTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// A weighed anchor always ends stowed within the time its line takes to come in, never further from its hawse than the line out, whatever
-    /// the hull does meanwhile: lying still, riding waves, shoved about, driven off and turning as soon as it may; weighed on the bed, mid-fall
-    /// or coming down out of reach. While it is on the bed the hull stays at anchor (move orders refused); once it breaks out it is free.
-    /// </summary>
-    /// <summary>
-    /// Weighed lying off its anchor at its leash's end over a shallow bed, a hull is drawn over its anchor by its shortening line (still at
-    /// anchor meanwhile) before the anchor breaks out.
+    /// Weighed lying off its anchor at its leash's end over a shallow bed, a hull nothing drives is drawn over its anchor by its shortening line
+    /// before the anchor breaks out.
     /// </summary>
     [Fact]
     public void WeighedAtItsLeashsEndAHullIsDrawnOverItsAnchorBeforeItBreaksOut()
@@ -970,7 +965,6 @@ public class AnchorTests(ITestOutputHelper output)
         float heaving = 0;
         while (v.Anchors.Any(a => a.Phase == AnchorPhase.Heaving) || heaving == 0)
         {
-            Assert.True(VehicleAnchors.Holding(v) || heaving > 0);
             Pushed(1);
             heaving += sim.World.TickSeconds;
             Assert.True(heaving < 60, "it never broke out");
@@ -983,6 +977,66 @@ public class AnchorTests(ITestOutputHelper output)
         Assert.False(VehicleAnchors.Holding(v));
     }
 
+    /// <summary>
+    /// Weighed over a shallow bed, its line long out, a hull is steered off at once: it makes way while the anchor is still on the bed, never drawn
+    /// back to it, and has it home in the end. Let go again before it broke out, the anchor holds it and the player's hand is off it.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WeighedItMakesWayWhileItsAnchorComesUp(bool droppedAgain)
+    {
+        float bed = WorldWater.Height - 60;
+        using var sim = Sea(Ship with { Hull = Ship.Hull! with { Anchors = Ship.Hull.Anchors! with { Leash = 400 } } }, bed: () => bed);
+        var v = sim.Get(sim.Spawn(TestVehicles.Boat));
+        var who = sim.AddCharacter(0, 0, player: true);
+        Assert.True(sim.Seat(v.Id, who, 0));
+        sim.RunSeconds(3);
+        Order(sim, v, drop: true, seconds: 0);
+        UntilDown(sim, v);
+        var goal = v.Position + Vector3.Normalize(v.Forward with { Y = 0 }) * 50_000;
+        void Held(float seconds, Func<bool>? until = null)
+        {
+            for (float t = 0; t < seconds && until?.Invoke() != true; t += sim.World.TickSeconds)
+            {
+                sim.Send(tick => new MoveOrder([who], goal) { Tick = tick });
+                sim.Run(1);
+            }
+        }
+
+        Held(1);
+        Assert.False(v.Route.Steering);
+        Order(sim, v, drop: false);
+        sim.World.TakeMessages();
+        Held(8);
+        Assert.All(v.Anchors, a => Assert.Equal(AnchorPhase.Heaving, a.Phase));
+        Assert.True(v.Route.Steering && v.Speed > 1, $"goes at {v.Speed}");
+        Assert.Empty(sim.World.TakeMessages());
+        if (droppedAgain)
+        {
+            Order(sim, v, drop: true);
+            Assert.True(VehicleAnchors.Anchored(v));
+            Assert.True(v.Route is { Steering: false, Goal: null });
+            return;
+        }
+
+        var from = v.Position;
+        float line = VehicleAnchors.LeashOf(v.Definition, v.Definition.Hull!.Anchors!) + 60, took = line / v.Definition.Hull.Anchors!.HaulSpeed + 5, least = v.Speed;
+        Held(took, () =>
+        {
+            Assert.True(v.Speed >= least - 1, $"held back to {v.Speed} from {least}");
+            least = MathF.Max(least, v.Speed);
+            return !VehicleAnchors.Out(v);
+        });
+        Assert.False(VehicleAnchors.Out(v));
+        Assert.True(Vector3.Distance(from, v.Position) > 100, $"only {Vector3.Distance(from, v.Position) / 10:0} m on");
+    }
+
+    /// <summary>
+    /// A weighed anchor always ends stowed within the time its line takes to come in, never further from its hawse than the line out, whatever
+    /// the hull does meanwhile: lying still, riding waves, shoved about, driven off and turning at once; weighed on the bed, mid-fall or coming
+    /// down out of reach. As long as it is down the hull stays at anchor (move orders refused); weighed, it is free.
+    /// </summary>
     [Theory]
     [InlineData("still", "down")]
     [InlineData("waves", "down")]
@@ -1019,7 +1073,7 @@ public class AnchorTests(ITestOutputHelper output)
         bool refused = false;
         if (from == "down")
         {
-            // At anchor until it breaks out: an order given with the weigh is refused.
+            // At anchor until the weigh is carried out: an order given with it is refused.
             Assert.True(VehicleAnchors.Holding(v));
             sim.World.TakeMessages();
             sim.Send(tick => new MoveOrder([who], new Vector3(v.Position.X, WorldWater.Height, v.Position.Z + 5000)) { Tick = tick });

@@ -1,5 +1,6 @@
 using System.Numerics;
 using Meitou.Data.World;
+using Meitou.Simulation;
 using VehicleFramework.Vehicles;
 
 namespace VehicleFramework.Tests.Simulation;
@@ -466,21 +467,28 @@ public class HullSeaTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// A hull whose order is dropped under way runs on: no hold, screw or brake stops it, it slows by the water alone.
+    /// A hull whose captain goes down under way runs on: no hold, screw or brake stops it, it slows by the water alone.
     /// </summary>
     [Fact]
-    public void AHullLetGoUnderWayRunsOn()
+    public void AHullThatLosesItsCaptainRunsOn()
     {
         using var sim = Sea(null);
         var id = sim.Spawn(TestVehicles.Boat);
         var boat = sim.Get(id);
-        Assert.True(sim.Seat(id, sim.AddCharacter(boat.Position.X, boat.Position.Z)));
+        var captain = sim.AddCharacter(boat.Position.X, boat.Position.Z);
+        Assert.True(sim.Seat(id, captain));
         sim.Vehicles.DriveTo(id, boat.Position + Vector3.UnitZ * 3000);
         for (int second = 0; second < 60 && boat.GroundSpeed < 40; second++) sim.RunSeconds(1);
         float speed = boat.GroundSpeed;
         Assert.True(speed > 30, $"it only made {speed / 10:0.0} m/s");
         var let = new Vector2(boat.Position.X, boat.Position.Z);
-        sim.Vehicles.DriveTo(id, null);
+        sim.InTick(world =>
+        {
+            Assert.True(world.Characters.TryResolveNext(captain, out int slot));
+            (world.Characters.Cold(slot)!.Medical = new Meitou.Simulation.Bodies.MedicalState([])).KnockOut(600);
+        });
+        sim.Run(2);
+        Assert.True(boat.Driver.IsNone && boat.Route is { Goal: null, Stopping: false });
         float last = speed;
         for (int second = 1; second <= 9; second++)
         {
@@ -492,7 +500,7 @@ public class HullSeaTests(ITestOutputHelper output)
             last = now;
         }
 
-        Assert.True(Vector2.Distance(new Vector2(boat.Position.X, boat.Position.Z), let) > 5 * speed, "it was stopped where it was let go");
+        Assert.True(Vector2.Distance(new Vector2(boat.Position.X, boat.Position.Z), let) > 5 * speed, "it was stopped where it lost its captain");
     }
 
     /// <summary>
@@ -527,24 +535,78 @@ public class HullSeaTests(ITestOutputHelper output)
         Assert.True(Vector3.Distance(lone.Position, helmed.Position) < 10, $"they lie {Vector3.Distance(lone.Position, helmed.Position) / 10:0.0} m apart");
     }
 
+    public enum Told { Stop, StopVehicle, DriveTo, GetOut }
+
     /// <summary>
-    /// A stop order to a hull under way ends its order and leaves it to the water: it runs on, slowed by nothing else.
+    /// However a hull under way is told to stop, its captain takes its way off with its screws, and it stays where that leaves it (decided by the
+    /// user).
     /// </summary>
-    [Fact]
-    public void AStoppedHullRunsOn()
+    [Theory]
+    [InlineData(Told.Stop)]
+    [InlineData(Told.StopVehicle)]
+    [InlineData(Told.DriveTo)]
+    [InlineData(Told.GetOut)]
+    public void AHullToldToStopIsStoppedByItsScrews(Told how)
     {
         using var sim = Sea(null);
-        var id = sim.Spawn(TestVehicles.Boat);
-        var boat = sim.Get(id);
-        var captain = sim.AddCharacter(boat.Position.X, boat.Position.Z, player: true);
-        Assert.True(sim.Seat(id, captain));
-        sim.Vehicles.DriveTo(id, boat.Position + Vector3.UnitZ * 3000);
-        for (int second = 0; second < 60 && boat.GroundSpeed < 40; second++) sim.RunSeconds(1);
+        var (boat, captain) = UnderWay(sim);
         float speed = boat.GroundSpeed;
-        sim.Send(tick => new Meitou.Simulation.StopCommand([captain]) { Tick = tick });
-        sim.RunSeconds(3);
-        Assert.Null(boat.Route.Goal);
-        Assert.True(boat.GroundSpeed > 0.7f * speed, $"it slowed from {speed / 10:0.0} to {boat.GroundSpeed / 10:0.0} m/s in 3 s");
+        var from = boat.Position;
+        if (how == Told.DriveTo) sim.Vehicles.DriveTo(boat.Id, null);
+        else
+        {
+            sim.Send(tick => how switch
+            {
+                Told.Stop => new StopCommand([captain]) { Tick = tick },
+                Told.StopVehicle => new StopVehicle(boat.Id) { Tick = tick },
+                _ => new LeaveVehicleOrder([captain]) { Tick = tick },
+            });
+        }
+
+        sim.RunSeconds(1);
+        Assert.True(boat.Route is { Goal: null, Stopping: true } && boat.Input.Throttle < 0);
+        sim.RunSeconds(9);
+        var stood = boat.Position;
+        Assert.True(Vector3.Distance(from, stood) < 3 * speed, $"from {speed / 10:0.0} m/s it ran on {Vector3.Distance(from, stood) / 10:0} m");
+        sim.RunSeconds(20);
+        Assert.False(boat.Route.Stopping);
+        Assert.True(Vector3.Distance(boat.Position, stood) < 10, $"it did not stay: {Vector3.Distance(boat.Position, stood) / 10:0.0} m off");
+        Assert.Equal(how == Told.GetOut, boat.Driver.IsNone);
+    }
+
+    /// <summary>
+    /// Hulls sent together stop together, each with its own screws.
+    /// </summary>
+    [Fact]
+    public void AStoppedHullsConvoyIsStoppedByItsScrewsToo()
+    {
+        using var sim = Sea(null);
+        var hulls = new[] { sim.Get(sim.Spawn(TestVehicles.Boat)), sim.Get(sim.Spawn(TestVehicles.Boat, 200)) };
+        var captains = hulls.Select(v => sim.AddCharacter(v.Position.X, v.Position.Z, player: true)).ToArray();
+        for (int i = 0; i < 2; i++) Assert.True(sim.Seat(hulls[i].Id, captains[i]));
+        sim.Send(tick => new MoveOrder(captains, hulls[0].Position + Vector3.UnitZ * 6000) { Tick = tick });
+        for (int second = 0; second < 60 && hulls.Any(v => v.GroundSpeed < 30); second++) sim.RunSeconds(1);
+        Assert.All(hulls, v => Assert.True(v.Route.Goal is not null && v.GroundSpeed >= 30));
+
+        sim.Send(tick => new StopVehicle(hulls[0].Id) { Tick = tick });
+        sim.RunSeconds(0.5f);
+        Assert.All(hulls, v => Assert.True(v.Route is { Goal: null, Stopping: true } && v.Input.Throttle < 0));
+        sim.RunSeconds(15);
+        Assert.All(hulls, v => Assert.True(v.GroundSpeed < 2, $"it still goes at {v.GroundSpeed / 10:0.0} m/s"));
+    }
+
+    /// <summary>
+    /// A boat making way to a far goal, and its captain.
+    /// </summary>
+    static (Vehicle Boat, CharacterId Captain) UnderWay(SimWorld sim)
+    {
+        var boat = sim.Get(sim.Spawn(TestVehicles.Boat));
+        var captain = sim.AddCharacter(boat.Position.X, boat.Position.Z, player: true);
+        Assert.True(sim.Seat(boat.Id, captain));
+        sim.Send(tick => new MoveOrder([captain], boat.Position + Vector3.UnitZ * 6000) { Tick = tick });
+        for (int second = 0; second < 60 && boat.GroundSpeed < 40; second++) sim.RunSeconds(1);
+        Assert.True(boat.GroundSpeed >= 40, $"it only made {boat.GroundSpeed / 10:0.0} m/s");
+        return (boat, captain);
     }
 
     [Fact]

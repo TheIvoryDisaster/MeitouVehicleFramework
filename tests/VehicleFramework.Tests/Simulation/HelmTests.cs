@@ -308,7 +308,7 @@ public class HelmTests(ITestOutputHelper output)
         using var _ = sim;
         var size = v.Definition.Size;
         // Just inside the side zone's outer edge, then wandering a little past it: it keeps sliding.
-        var inside = new Vector3(size.X / 2 + 1.45f * size.X, 0, 0);
+        var inside = new Vector3(size.X / 2 + 1.95f * size.X, 0, 0);
         for (int k = 0; k < 5; k++) Steer(sim, v, v.Position + Vector3.Transform(inside, v.Rotation));
         Assert.Equal(Helm.Strafe, v.Route.Helm);
         for (int k = 0; k < 20; k++)
@@ -356,21 +356,21 @@ public class HelmTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void DirectControlBacksWithinTheBodysLengthNoLessThanTenMetres()
+    public void DirectControlBacksWithinTwoOfTheBodysLengthsNoLessThanTenMetres()
     {
         // A car 2.4 m long backs as it always did: within 10 m.
         var car = TestVehicles.CarDefinition;
         Assert.True(BacksTo(TestVehicles.Car, car, 90));
         Assert.False(BacksTo(TestVehicles.Car, car, 110));
-        // A 30 m truck backs within its length.
+        // A 30 m truck backs within two of its lengths.
         var truck = car with { Size = car.Size with { Z = 300 } };
-        Assert.True(BacksTo(TestVehicles.Car, truck, 250));
-        Assert.False(BacksTo(TestVehicles.Car, truck, 330));
-        Assert.Equal(300, VehicleDriver.BackReach(truck));
+        Assert.True(BacksTo(TestVehicles.Car, truck, 550));
+        Assert.False(BacksTo(TestVehicles.Car, truck, 630));
+        Assert.Equal(600, VehicleDriver.BackReach(truck));
         // A walker as well.
         var walker = TestVehicles.WalkerDefinition;
         Assert.True(BacksTo(TestVehicles.Walker, walker, 90));
         Assert.False(BacksTo(TestVehicles.Walker, walker, 110));
-        Assert.Equal(250, VehicleDriver.BackReach(walker with { Size = walker.Size with { Z = 250 } }));
+        Assert.Equal(500, VehicleDriver.BackReach(walker with { Size = walker.Size with { Z = 250 } }));
     }
 }

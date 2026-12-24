@@ -47,18 +47,17 @@ internal sealed class AnchorState
 /// go fast is snatched as hard as the forces make it (decided by the user: an accident with its real consequences, not a safe stop), its
 /// whole tension no more than the anchor holds (<see cref="Bound"/>); pulled past that,
 /// the anchor drags over the bed (<see cref="Tether.Yield"/>) and holds where it comes to rest. Weighed, its line is hauled in at
-/// <see cref="AnchorGear.HaulSpeed"/> while it still holds the hull, its reach shrinking with the line, so the hull is drawn over its anchor
-/// (<see cref="AnchorPhase.Heaving"/>), and once the line is nearly up and down it breaks out and comes up hanging under the hawse on the line
+/// <see cref="AnchorGear.HaulSpeed"/>, its reach shrinking with the line, so a hull nothing drives is drawn over its anchor and one that sets off
+/// drags it along (<see cref="AnchorPhase.Heaving"/>), and once the line is nearly up and down it breaks out and comes up hanging under the hawse on the line
 /// still out, trailing as a falling one does, and runs into its place: it never lies further from the hawse than the line out, and ends
 /// stowed within the time the line takes to come in, whatever the hull does meanwhile (hauled straight toward where the hawse was, it was
 /// left hanging in the air by a drifting hull for good). Not over a bed deeper than the chain reaches; never weighed while a ramp is down or moving. It may be let go at any speed (decided by
 /// the user: dropped under way it stops the ship hard, its deck rears, and that may throw people): until one is down on the bed the hull is an
 /// ordinary one under way in every respect (its order, its course and speed, new orders, the player's hand, the combat AI), and being at
-/// anchor starts the moment the first takes hold and ends as the last breaks out (decided by the user): its order ends silently and its screws idle
-/// while the chain arrests it (<see cref="Bite"/>). The jolt and the pitch reach the crash and deck rules as any other's; the hull itself takes no
-/// crash damage from a line, only from touching something. While any anchor is on the bed (down, or hauled in until it breaks out) the hull takes no
-/// move order (all of a group refused with it), its driver holds and the combat AI leaves it; while any is down it takes less of the waves
-/// (<see cref="HullSea"/>). A hull with anchors lowers a ramp only anchored (every anchor down) or touching the bottom, besides the sea's own rule
+/// anchor starts the moment the first takes hold and ends as it is weighed (decided by the user: nobody waits for a long line to come in): its
+/// order ends silently and its screws idle while the chain arrests it (<see cref="Bite"/>). The jolt and the pitch reach the crash and deck rules as any other's; the hull itself takes no
+/// crash damage from a line, only from touching something. While any anchor is down the hull takes no move order (all of a group refused with it),
+/// its driver holds, the combat AI leaves it and it takes less of the waves (<see cref="HullSea"/>). A hull with anchors lowers a ramp only anchored (every anchor down) or touching the bottom, besides the sea's own rule
 /// (<see cref="RampRefusal"/>). A hull without anchors is untouched. Serial phases.
 /// </summary>
 internal static class VehicleAnchors
@@ -129,19 +128,18 @@ internal static class VehicleAnchors
     }
 
     /// <summary>
-    /// Whether any anchor of <paramref name="v"/> is on the bed (down, or its line hauled in before it breaks out): its chain holds it, and the
-    /// hull is at anchor.
+    /// Whether any anchor of <paramref name="v"/> is down: the hull is at anchor. One being weighed holds nobody back, on the bed or not.
     /// </summary>
     public static bool Holding(Vehicle v)
     {
         foreach (var a in v.Anchors)
-            if (OnBed(a.Phase)) return true;
+            if (a.Phase == AnchorPhase.Down) return true;
 
         return false;
     }
 
     /// <summary>
-    /// Whether an anchor in <paramref name="phase"/> lies on the bed and holds its hull.
+    /// Whether an anchor in <paramref name="phase"/> lies on the bed.
     /// </summary>
     static bool OnBed(AnchorPhase phase) => phase is AnchorPhase.Down or AnchorPhase.Heaving;
 
@@ -264,7 +262,11 @@ internal static class VehicleAnchors
             }
             else if (a.Phase == AnchorPhase.Hauling) (a.Phase, a.Sink, a.Yaw) = (AnchorPhase.Falling, 0, a.Out < 1 ? v.Yaw : a.Yaw);
             // Still on the bed: its line is paid out again.
-            else if (a.Phase == AnchorPhase.Heaving) (a.Phase, a.Chain) = (AnchorPhase.Down, Paid(v, gear, gear.Places[i], a.Position.Y));
+            else if (a.Phase == AnchorPhase.Heaving)
+            {
+                Bite(v);
+                (a.Phase, a.Chain) = (AnchorPhase.Down, Paid(v, gear, gear.Places[i], a.Position.Y));
+            }
         }
 
         // The spread is between the anchors, not before the first: a single anchor waited for nothing.
@@ -274,8 +276,7 @@ internal static class VehicleAnchors
     }
 
     /// <summary>
-    /// Weighs every anchor of <paramref name="v"/>: the line of one down is hauled in, drawing the hull over it until it breaks out
-    /// (<see cref="AnchorPhase.Heaving"/>); one falling is hauled up from where it hangs; one waiting stays in its place.
+    /// Weighs every anchor of <paramref name="v"/>: the line of one down is hauled in until it breaks out (<see cref="AnchorPhase.Heaving"/>); one falling is hauled up from where it hangs; one waiting stays in its place.
     /// </summary>
     public static void Weigh(Vehicle v)
     {
@@ -358,7 +359,8 @@ internal static class VehicleAnchors
                     {
                         // Its line comes in as fast as the hull is drawn after it (no tauter than the leash's give), never slower than
                         // a share of its speed, dragging the anchor if the hull will not come; it breaks out once the line is nearly up and down.
-                        float taut = Vector3.Distance(at, a.Position) - GiveShare * LeashOf(v.Definition, gear);
+                        // A hull under way is not drawn to it: the line comes in at its full speed, the anchor dragged after the hull.
+                        float taut = HullDynamics.Idle(v) ? Vector3.Distance(at, a.Position) - GiveShare * LeashOf(v.Definition, gear) : 0;
                         a.Chain = MathF.Min(a.Chain - HeaveShare * gear.HaulSpeed * dt, MathF.Max(a.Chain - gear.HaulSpeed * dt, taut));
                         Within(world, a, at, a.Chain);
                         float deep = MathF.Max(0, at.Y - a.Position.Y);
@@ -491,15 +493,16 @@ internal static class VehicleAnchors
     static float Taut(float give) => give / 2 + CalmSpeed / (4 * new Tether(default, default, 0).Damping * 2 * MathF.PI / LeashPeriod);
 
     /// <summary>
-    /// The chain of anchor <paramref name="i"/> of <paramref name="v"/> as a leash (null: it is not down).
+    /// The chain of anchor <paramref name="i"/> of <paramref name="v"/> as a leash (null: it is not down, or it is weighed and the hull under way).
     /// </summary>
     public static Tether? TetherOf(Vehicle v, int i)
     {
         if (Gear(v.Definition) is not { } gear || i >= v.Anchors.Length || v.Anchors[i] is not { } a || !OnBed(a.Phase)) return null;
+        if (a.Phase == AnchorPhase.Heaving && !HullDynamics.Idle(v)) return null;
 
         float leash = LeashOf(v.Definition, gear);
         var hawse = World(v, gear.Places[i].Hawse);
-        // Hauled in, its reach shrinks with the line: the hull is drawn over its anchor.
+        // Hauled in, its reach shrinks with the line: a hull nothing drives is drawn over its anchor.
         float depth = MathF.Max(0, hawse.Y - a.Position.Y);
         float reach = a.Phase == AnchorPhase.Heaving ? MathF.Min(leash, MathF.Sqrt(MathF.Max(0, a.Chain * a.Chain - depth * depth))) : leash;
         float across = new Vector2(hawse.X - a.Position.X, hawse.Z - a.Position.Z).Length();
@@ -549,7 +552,7 @@ internal static class VehicleAnchors
         }
 
         float chain = a.Phase == AnchorPhase.Falling ? Vector3.Distance(hawse, a.Position) : a.Chain;
-        float tension = TetherOf(v, i) is { } line ? line.Tension(hawse) : a.Phase == AnchorPhase.Hauling ? 1 : 0;
+        float tension = TetherOf(v, i) is { } line ? line.Tension(hawse) : a.Phase is AnchorPhase.Hauling or AnchorPhase.Heaving ? 1 : 0;
         return new AnchorView(a.Phase, a.Position, OnBed(a.Phase) ? Lying(a.Yaw) : Hanging(a.Yaw), hawse, chain, tension, 1);
     }
 

@@ -280,9 +280,10 @@ internal sealed class VehicleOrders(VehicleSystem vehicles)
         bool steering = command is MoveOrder or StopCommand;
         bool led = steering && who.Any(v.DrivenBy);   // one who drives it is told the same: the others stay as they are
         if (drives && command is MoveOrder && Refusal(v) is { } why) Refuse(world, v, why);   // it goes nowhere, and its driver keeps the seat
-        else if (drives && command is MoveOrder onto && VehicleDeckRoutes.OwnDeck(v, onto.Target))
+        else if (drives && command is MoveOrder onto && VehicleDeckRoutes.OwnDeck(v, onto.Target) && v.PlayerMove is not { Direct: true })
         {
             // A point on its own deck is where the order sends the others (its riders and cars on their way aboard, one selection): it stays.
+            // Steered by a held button it is steered on: that point stops it.
         }
         else if (drives && command is MoveOrder)
         {
@@ -328,12 +329,13 @@ internal sealed class VehicleOrders(VehicleSystem vehicles)
     }
 
     /// <summary>
-    /// The player's stop: <paramref name="v"/>'s order ends where it is (<see cref="VehicleColumns"/> stops its column with it).
+    /// The player's stop: <paramref name="v"/>'s order ends where it is (<see cref="VehicleRoute.Halt"/>; <see cref="VehicleColumns"/> stops its
+    /// column with it).
     /// </summary>
     void Stop(World world, Vehicle v)
     {
         Moves.Withdraw(v);
-        v.Route.Set(null);
+        v.Route.Halt(v);
         vehicles.Combat.Ordered(world, v);
     }
 

@@ -100,7 +100,7 @@ internal static class VehicleConvoys
 
             (any, other.Bound) = (true, 0);
             if (other.Route is { Forced: not 0, Trip.Kind: DeckTripKind.Leave }) other.Route.Final = other.Route.Goal;
-            else if (other.Route.Forced == 0) other.Route.Set(null);
+            else if (other.Route.Forced == 0) other.Route.Halt(other);
         }
 
         return any;

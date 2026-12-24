@@ -171,18 +171,17 @@ internal static class VehicleDriver
     const float GroupSlack = 200;
     /// <summary>
     /// Direct control: how far from the body the point stops the vehicle and from where it asks for its full
-    /// speed (units: 1 and 10 m; in between, the share of the way from one to the other), which is also how near a point behind is
-    /// backed up to and how near the last point ends the move when the orders stop. Backing starts with the point past a right angle
+    /// speed (units: 1 and 10 m; in between, the share of the way from one to the other). Backing starts with the point past a right angle
     /// off the nose and ends once it is within <see cref="DirectAhead"/> (radians, about 80 degrees). A hull backs at
     /// <see cref="HelmAstern"/> of its top speed and gives its full turn from <see cref="HelmTurn"/> off its way.
     /// </summary>
     const float DirectStop = 10, DirectFull = 100, DirectAhead = 1.4f, HelmAstern = 0.5f, HelmTurn = 0.6f;
 
     /// <summary>
-    /// How far from its body a point behind a vehicle under direct control is backed up to (units): its body's length, no less than
-    /// <see cref="DirectFull"/> (a fixed 10 m was nothing for a 30 m truck and every vehicle up to 10 m long kept it).
+    /// How far from its body a point behind a vehicle under direct control is backed up to (units): as many of its lengths as a hull's
+    /// (<see cref="HelmZones.AsternLengths"/>), no less than <see cref="DirectFull"/> (a fixed 10 m was nothing for a 30 m truck).
     /// </summary>
-    internal static float BackReach(VehicleDefinition d) => MathF.Max(DirectFull, d.Size.Z);
+    internal static float BackReach(VehicleDefinition d) => MathF.Max(DirectFull, HelmZones.AsternLengths * d.Size.Z);
     /// <summary>
     /// A hull's turns: the angle off its bow from which it slows for the turn and the one from which it is down to its turning share of
     /// its top speed (radians: about 30 and 85 degrees).
@@ -267,23 +266,15 @@ internal static class VehicleDriver
         bool water = v.Definition.Medium == VehicleMedium.Water;
         // A column's follower is done when its column says so (it closes up behind the one ahead).
         bool following = route.Trailing || route.Chase is not null;
-        if (route.Steering && route.SinceOrder > VehicleRoute.SteerGap)
+        // The button let go: it stops, wherever its point is, and so do those that follow it.
+        if (route.Steering && route.SinceOrder > PlayerMoves.ClickSeconds)
         {
-            route.Steering = false;
-            if (route.Goal is { } last && !following && route.Forced == 0)
-            {
-                // The button let go: a point near the body is where it is; a farther one is driven to as any order's.
-                if (Outside(v, last) <= DirectFull)
-                {
-                    route.Arrive();
-                    return DriveInput.Hold;
-                }
-
-                (route.Path, route.Costs, route.Next, route.Stale, route.Request, route.SinceAsk) = ([], [], 0, false, 0, float.MaxValue);
-                (route.Backing, route.Stall, route.Stuck, route.Helm, route.Heading, route.Correcting) = (false, 0, 0, null, null, false);
-            }
+            route.Arrive();
+            route.Stopping = water;
         }
 
+        if (route.Stopping && Stilled(v)) route.Stopping = false;
+        if (route.Stopping) return Stop(v);
         if (route.Goal is not { } goal) return Coasts(v) ? default : DriveInput.Hold;
         if (route.Steering && !following && route.Forced == 0) return Direct(v, route, goal, dt);
         // A hull sent alone goes by its helm's zones: a point abeam it slides to on its thrusters, one close astern it backs to.
@@ -292,7 +283,7 @@ internal static class VehicleDriver
         if (route.Forced != 0 ? Passed(v, route, goal) : !following && (Touches(v, goal) || Near(v, route, goal, dt)))
         {
             // A hull's order ends once its helmsman has taken its way off there: nothing stops a hull nothing drives.
-            if (water && MathF.Abs(v.Speed) > (v.SeaShare > 0 ? ArrivedSea : ArrivedStill)) return Stop(v);
+            if (water && MathF.Abs(v.Speed) > Arrived(v)) return Stop(v);
             route.Arrive();
             return DriveInput.Hold;
         }
@@ -360,32 +351,26 @@ internal static class VehicleDriver
     /// is by how far the point is from the body: none (the brakes) within <see cref="DirectStop"/>, the full speed from
     /// <see cref="DirectFull"/> on, a share of it in between. A point behind (past a right angle off the nose) within
     /// <see cref="BackReach"/> is backed up to, the rear turned toward it; a farther one is turned round to going ahead. A hull goes by its
-    /// helm's zones instead (<see cref="HelmZones"/>, the point taken again every tick): it slides to a point in a strafe zone
-    /// (<see cref="Strafe"/>), backs to one in its astern zone and turns to any other. No path, no arrival, no stuck handling: the player drives.
+    /// helm's zones instead (<see cref="Steered"/>). No path, no arrival, no stuck handling: the player drives.
     /// </summary>
     static DriveInput Direct(Vehicle v, VehicleRoute route, Vector3 goal, float dt)
     {
         var d = v.Definition;
-        bool hull = d.Medium == VehicleMedium.Water;
         (route.Reversing, route.Swing, route.Stuck) = (0, 0, 0);
 
         float far = Outside(v, goal);
         var at = Flat(v.Position);
         var to = Flat(goal) - at;
-        float off = MathF.Abs(Pursuit(v, at, at + to).Angle);
-        // A hull goes by its helm's zones, taken again every tick (HelmZones); anything else backs to a point behind within its reach.
-        if (hull) route.Helm = HelmZones.Of(goal, v.Position, v.Rotation, d.Size, HullDynamics.Strafes(d), route.Helm ?? Helm.Navigate);
-        if (route.Helm != Helm.Strafe) (route.Heading, route.Correcting) = (null, false);
-        route.Backing = hull ? route.Helm == Helm.Astern : far <= BackReach(d) && off > (route.Backing ? DirectAhead : MathF.PI / 2);
+        (route.Helm, route.Backing) = Takes(v, goal, far);
+        if (d.Medium == VehicleMedium.Water) return Steered(v, route, goal, far, dt);
+
         float way = route.Backing ? -1 : 1, speed = v.Speed * way;
         float share = Math.Clamp((far - DirectStop) / (DirectFull - DirectStop), 0, 1);
         if (share <= 0)
         {
             route.Stall = 0;
-            return new DriveInput(0, hull && MathF.Abs(v.Speed) <= StuckSpeed ? 0 : 1, 0);
+            return DriveInput.Hold;
         }
-
-        if (hull && route.Helm == Helm.Strafe) return Strafe(v, goal, share);
 
         // The turn is that of a point no farther than the driver looks along a path: toward a far point the pursuit's arc hardly turned.
         float reach = MathF.Max(d.Size.Z, MathF.Abs(v.Speed) * LookAheadSeconds), length = to.Length();
@@ -394,14 +379,7 @@ internal static class VehicleDriver
         var (angle, turn) = Pursuit(v, at, aim);
         float rear = angle - MathF.PI * MathF.Sign(angle);
         float full, steer;
-        if (hull)
-        {
-            // The nose's turn: toward the point ahead, away from it astern (the stern swings to it); the rudder works the other way
-            // round going astern, whichever way it wants to go.
-            full = route.Backing ? d.TopSpeed * HelmAstern : d.TopSpeed;
-            steer = Math.Clamp((route.Backing ? rear : angle) / HelmTurn, -1, 1) * (MathF.Abs(v.Speed) > 1 ? MathF.Sign(v.Speed) : way);
-        }
-        else if (d.Turning is { } skid)
+        if (d.Turning is { } skid)
         {
             full = route.Backing ? BackingSpeed : SkidSpeed(d, skid, angle);
             steer = SkidSteer(skid, route.Backing ? rear : angle);
@@ -419,22 +397,134 @@ internal static class VehicleDriver
             steer = behind ? MathF.Sign(angle) : Math.Clamp(turn / d.MaxSteer, -1, 1);
         }
 
-        float top = hull ? d.TopSpeed : Full(v);
-        float asked = hull ? d.TopSpeed * share : share < 1 ? v.Makes * share : top;
+        float top = Full(v), asked = share < 1 ? v.Makes * share : top;
         float wanted = MathF.Min(MathF.Min(asked, full), Cap(v));
 
-        // Rolling the other way than it wants: the brakes stop it first. A hull's screw pushes the way it wants at once (HullDynamics).
-        if (speed < -StuckSpeed && !hull) return new DriveInput(0, 1, steer);
+        // Rolling the other way than it wants: the brakes stop it first.
+        if (speed < -StuckSpeed) return new DriveInput(0, 1, steer);
 
         // Full throttle only with room to stop for the point from what it makes: nearer, it eases off as it does for any other speed.
         float hold = wanted > StuckSpeed ? Holding(v, speed, wanted, way) : 0;
-        float throttle = !hull && wanted >= top && StopSpeed(v, far, way) >= v.Makes ? 1 : Math.Clamp(hold + (wanted - speed) * Gain(hull), 0, 1);
-        float brake = hull ? Math.Clamp((speed - wanted - SlopeBand) * BrakeGain, 0, 1) : Brake(v, speed, wanted, way);
-        // A hull asked for its top speed gives full throttle: its figure is what it makes as designed, and lighter it makes more.
-        if (hull && wanted >= d.TopSpeed) (throttle, brake) = (1, 0);
+        float throttle = wanted >= top && StopSpeed(v, far, way) >= v.Makes ? 1 : Math.Clamp(hold + (wanted - speed) * Gain(false), 0, 1);
+        float brake = Brake(v, speed, wanted, way);
         route.Stall = MathF.Abs(v.Speed) < StuckSpeed && wanted > StuckSpeed && brake <= 0 ? route.Stall + dt : 0;
         throttle = MathF.Max(throttle, MathF.Min(1, route.Stall * StallGain));
         return new DriveInput(brake > 0 ? 0 : way * throttle, brake, steer);
+    }
+
+    /// <summary>
+    /// A hull under direct control, by the zone its point lies in now (<see cref="HelmZones"/>): slid to it (<see cref="Strafe"/>), backed to it
+    /// (<see cref="Astern"/>) or gone to bow first, slowing for its turn (<see cref="HullTurnSpeed"/>) and always slow enough to stop at the point
+    /// (<see cref="StopSpeed"/>): on full throttle to the last metres it ran far past, came round and missed again. There, or with the point on
+    /// the hull itself, it stops. A point it could only circle (<see cref="Circled"/>) it turns to on the spot, or, unable to, backs off from with
+    /// its bow swung toward it until it can reach it.
+    /// </summary>
+    static DriveInput Steered(Vehicle v, VehicleRoute route, Vector3 goal, float far, float dt)
+    {
+        var d = v.Definition;
+        route.Aim = Flat(goal);
+        if (route.Helm != Helm.Strafe) (route.Heading, route.Correcting) = (null, false);
+        if (far <= DirectStop || route.Helm == Helm.Aboard)
+        {
+            route.Stall = 0;
+            return Stilled(v) ? default : Stop(v);
+        }
+
+        float left = far - DirectStop;
+        if (route.Helm == Helm.Strafe) return Strafe(v, goal, MathF.Min(1, left / (DirectFull - DirectStop)));
+        if (route.Helm == Helm.Astern) return Astern(v, route, goal, left, dt);
+
+        float angle = Pursuit(v, Flat(v.Position), route.Aim).Angle;
+        if (route.Backing)
+        {
+            // Backing off a point it could only circle, its bow swung toward it.
+            float back = -v.Speed, most = MathF.Min(d.TopSpeed * HelmAstern, Cap(v));
+            return new DriveInput(-Math.Clamp((most - back) * Gain(true), 0, 1), 0, Math.Clamp(angle / HelmTurn, -1, 1) * (v.Speed > 1 ? 1 : -1));
+        }
+
+        bool pivots = HullDynamics.TurnsOnSpot(d) && Circled(v, goal, 1);
+        float stop = StopSpeed(v, left, 1), wanted = pivots ? 0 : MathF.Min(MathF.Min(HullTurnSpeed(v, angle), stop), Cap(v));
+        // Its rudder works the other way round as long as it still goes astern.
+        float steer = Math.Clamp(angle / HelmTurn, -1, 1) * (v.Speed < -1 ? -1 : 1);
+        if (pivots) return Stilled(v) ? new DriveInput(0, 0, steer) : Stop(v) with { Steer = steer, Slide = false };
+
+        float hold = wanted > StuckSpeed ? Holding(v, v.Speed, wanted, 1) : 0;
+        float throttle = Math.Clamp(hold + (wanted - v.Speed) * Gain(true), 0, 1);
+        float brake = MathF.Max(Math.Clamp((v.Speed - wanted - SlopeBand) * BrakeGain, 0, 1), v.Speed > stop - SlopeBand ? StopBrake(v, left) : 0);
+        // Asked for its top speed it gives full throttle: its figure is what it makes as designed, and lighter it makes more.
+        if (wanted >= d.TopSpeed) (throttle, brake) = (1, 0);
+        route.Stall = MathF.Abs(v.Speed) < StuckSpeed && wanted > StuckSpeed && brake <= 0 ? route.Stall + dt : 0;
+        throttle = MathF.Max(throttle, MathF.Min(1, route.Stall * StallGain));
+        return new DriveInput(brake > 0 ? 0 : throttle, brake, steer);
+    }
+
+    /// <summary>
+    /// How much wider than a hull's turning circle (<see cref="Circled"/>) the one is that it backs out of, so it does not go back and forth; and
+    /// how far off the bow (radians, 70 degrees) of one with way on a point must lie to be circled.
+    /// </summary>
+    const float CircledWider = 1.1f, CircledUnderWay = 1.2f;
+
+    /// <summary>
+    /// Whether a hull going ahead can only circle <paramref name="goal"/>: the point lies off its bow and inside its turning circle (at the speed it
+    /// turns round at, <see cref="TurningAt"/>; <paramref name="wider"/> times as wide) on the side it is on, further in than its hull reaches, for one
+    /// going astern from where it can stop. One with way on goes on toward a point ahead of its beam: the player turns it so, and stopping it for
+    /// every turn took its way off.
+    /// </summary>
+    static bool Circled(Vehicle v, Vector3 goal, float wider)
+    {
+        var d = v.Definition;
+        var local = Vector3.Transform(goal - v.Position, Quaternion.Conjugate(v.Rotation));
+        float off = MathF.Abs(MathF.Atan2(local.X, local.Z));
+        if (off < (v.Speed > d.TopSpeed * HullTurnShare ? CircledUnderWay : HullTurnFrom)) return false;
+
+        float radius = HullDynamics.TurnRadius(d, v.Mass, TurningAt(v)) * wider;
+        if (v.Speed < 0) local.Z += HullDynamics.StopDistance(d, v.Mass, v.Watts, -v.Speed);
+        return new Vector2(MathF.Abs(local.X) - radius, local.Z).Length() < radius - d.Size.X / 2;
+    }
+
+    /// <summary>
+    /// How direct control takes <paramref name="goal"/>, <paramref name="far"/> from the body: a hull by its helm's zones, taken again every tick
+    /// (<see cref="HelmZones"/>), one that can't turn on the spot backing off a point it could only circle too (<see cref="Circled"/>); anything
+    /// else backs to a point behind within its reach.
+    /// </summary>
+    static (Helm? Helm, bool Backs) Takes(Vehicle v, Vector3 goal, float far)
+    {
+        var d = v.Definition;
+        var route = v.Route;
+        if (d.Medium == VehicleMedium.Water)
+        {
+            var helm = HelmZones.Of(goal, v.Position, v.Rotation, d.Size, HullDynamics.Strafes(d), route.Helm ?? Helm.Navigate);
+            return (helm, helm == Helm.Astern || helm == Helm.Navigate && !HullDynamics.TurnsOnSpot(d) && Circled(v, goal, route.Backing ? CircledWider : 1));
+        }
+
+        float off = MathF.Abs(Pursuit(v, Flat(v.Position), Flat(goal)).Angle);
+        return (route.Helm, far <= BackReach(d) && off > (route.Backing ? DirectAhead : MathF.PI / 2));
+    }
+
+    /// <summary>
+    /// The course <see cref="Direct"/> (in flight <see cref="FlightPilot"/>) steers <paramref name="v"/> on now, for the display
+    /// (<see cref="VehicleSnapshot.Course"/>).
+    /// </summary>
+    internal static SteeredCourse? Course(Vehicle v)
+    {
+        var route = v.Route;
+        if (!route.Steering || route.Goal is not { } goal) return null;
+        if (v.Flight is { } flight) return FlightPilot.Course(v, flight, goal);
+        if (route.Trailing || route.Chase is not null || route.Forced != 0) return null;
+
+        float far = Outside(v, goal);
+        if (far <= DirectStop) return null;
+
+        var (helm, backs) = Takes(v, goal, far);
+        if (helm == Helm.Strafe)
+        {
+            var left = SlideLeft(v, goal);
+            var way = Vector2.Normalize(Flat(Vector3.Transform(new Vector3(left.X, 0, left.Y), v.Rotation)));
+            return new SteeredCourse(way, way);
+        }
+
+        var nose = Vector2.Normalize(Flat(v.Forward) + new Vector2(0, 1e-6f));
+        return new SteeredCourse(backs ? -nose : nose, Vector2.Normalize(Flat(goal - v.Position)));
     }
 
     /// <summary>
@@ -500,16 +590,19 @@ internal static class VehicleDriver
     /// A hull brought to a stop by its screws, turned against its way only as far as they come back to idle by the time it stops (they follow
     /// at their response's rate: from <c>s</c> of full, the way they still take off is half <c>s</c> times what they push it at that share
     /// over their response; held hard astern to the last, a ship's screw pushed it off again as it wound down, and a gentler loop let it
-    /// coast through its place), its slide stopped by its thrusters where it has them.
+    /// coast through its place), its slide stopped by its thrusters where it has them: they are the slide's (<see cref="DriveInput.Slide"/>), or
+    /// they went to holding the heading and a barge slid on.
     /// </summary>
     internal static DriveInput Stop(Vehicle v)
     {
         var d = v.Definition;
         float push = StopShare * HullDynamics.Stopping(d, v.Mass, v.Watts, MathF.Sign(v.Speed)) * HullDynamics.ResponseOf(d);
         float against = push > 0 ? MathF.Min(1, MathF.Sqrt(2 * MathF.Abs(v.Speed) / push)) : 1;
-        float strafe = HullDynamics.StrafeSpeed(d, v.Mass);
+        float throttle = -MathF.Sign(v.Speed) * against, strafe = HullDynamics.StrafeSpeed(d, v.Mass);
+        if (strafe <= 0) return new DriveInput(throttle, 0, 0);
+
         float slide = Vector3.Transform(v.Velocity, Quaternion.Conjugate(v.Rotation)).X;
-        return new DriveInput(-MathF.Sign(v.Speed) * against, 0, 0, strafe > 0 ? Math.Clamp(-slide / strafe * SideGain, -1, 1) : 0);
+        return new DriveInput(throttle, 0, 0, Math.Clamp(-slide / strafe * StopGain, -1, 1), Slide: true);
     }
 
     /// <summary>
@@ -518,10 +611,32 @@ internal static class VehicleDriver
     /// </summary>
     const float ArrivedStill = 1, ArrivedSea = 5;
 
+    static float Arrived(Vehicle v) => v.SeaShare > 0 ? ArrivedSea : ArrivedStill;
+
     /// <summary>
-    /// The share of its screws' push <see cref="Stop"/> counts on (the rest is its margin).
+    /// Whether a hull has no way left that <see cref="Stop"/> could take off, for what it makes along and across (<see cref="StilledShare"/>,
+    /// <see cref="StilledSlide"/>; no slide without thrusters), nor will have once its screws have wound down (a ship was off astern again on what
+    /// they still pushed): at the speed an order ends at, a barge let go of slid on at half its best.
     /// </summary>
-    const float StopShare = 0.8f;
+    static bool Stilled(Vehicle v)
+    {
+        var d = v.Definition;
+        float most = Arrived(v), strafe = HullDynamics.StrafeSpeed(d, v.Mass), still = Math.Clamp(d.TopSpeed * StilledShare, StilledLeast, most);
+        float screw = HullDynamics.Screw(v), pushes = screw * MathF.Abs(screw) / 2 * HullDynamics.Stopping(d, v.Mass, v.Watts, -MathF.Sign(screw)) * HullDynamics.ResponseOf(d);
+        return MathF.Abs(v.Speed) <= still && MathF.Abs(v.Speed + pushes) <= still
+            && (strafe <= 0 || MathF.Abs(Vector3.Transform(v.Velocity, Quaternion.Conjugate(v.Rotation)).X) <= Math.Clamp(strafe * StilledSlide, StilledLeast, most));
+    }
+
+    /// <summary>
+    /// The shares of its top speed and of its strafe speed at which a hull counts as stopped, and the least of either (units a second).
+    /// </summary>
+    const float StilledShare = 0.01f, StilledSlide = 0.05f, StilledLeast = 0.2f;
+
+    /// <summary>
+    /// The share of its screws' push <see cref="Stop"/> counts on (the rest is its margin), and how hard its thrusters answer the slide (per its
+    /// strafe speed: all they have down to a tenth of it).
+    /// </summary>
+    const float StopShare = 0.8f, StopGain = 10;
 
     /// <summary>
     /// How much nearer a hull's manoeuvre must get to count as getting nearer (beams).
@@ -556,21 +671,33 @@ internal static class VehicleDriver
     {
         var d = v.Definition;
         var turn = Quaternion.Conjugate(v.Rotation);
-        var local = Vector3.Transform(goal - v.Position, turn);
         var moving = Vector3.Transform(v.Velocity, turn);
-        float across = MathF.Max(0, MathF.Abs(local.X) - d.Size.X / 2), reach = AbeamShare * d.Size.Z / 2;
-        float along = MathF.Abs(local.Z) > reach ? local.Z - MathF.Sign(local.Z) * reach : 0;
+        var left = SlideLeft(v, goal);
+        float across = MathF.Abs(left.X), along = left.Y;
 
         float strafe = MathF.Max(HullDynamics.StrafeSpeed(d, v.Mass), 1);
         float room = MathF.Max(0, v.HelmRoom - RoomMargin(d));
         float sideways = across <= 0 ? 0
-            : MathF.Sign(local.X) * MathF.Min(share * strafe, MathF.Min(Eased(d, strafe, across, EaseFloor), Eased(d, strafe, room, 0)));
+            : MathF.Sign(left.X) * MathF.Min(share * strafe, MathF.Min(Eased(d, strafe, across, EaseFloor), Eased(d, strafe, room, 0)));
         float side = Math.Clamp(sideways / strafe + (sideways - moving.X) / strafe * SideGain, -1, 1);
 
         float ahead = along == 0 ? 0 : MathF.Sign(along) * MathF.Min(d.TopSpeed * HelmAstern, StopSpeed(v, MathF.Abs(along), MathF.Sign(along)));
         float throttle = Math.Clamp((ahead - v.Speed) * Gain(true), -1, 1);
         float steer = SlideSteer(v, v.Route, throttle, out float kept);
         return new DriveInput(throttle, 0, steer, kept * side, Slide: true);
+    }
+
+    /// <summary>
+    /// How far a hull has still to slide to <paramref name="goal"/>, in its own frame: across (X) until its side reaches it, and along (Y) until it
+    /// lies within <see cref="AbeamShare"/> of the hull's half length off its middle.
+    /// </summary>
+    static Vector2 SlideLeft(Vehicle v, Vector3 goal)
+    {
+        var size = v.Definition.Size;
+        var local = Vector3.Transform(goal - v.Position, Quaternion.Conjugate(v.Rotation));
+        float reach = AbeamShare * size.Z / 2;
+        return new Vector2(MathF.Sign(local.X) * MathF.Max(0, MathF.Abs(local.X) - size.X / 2),
+            MathF.Abs(local.Z) > reach ? local.Z - MathF.Sign(local.Z) * reach : 0);
     }
 
     /// <summary>
@@ -626,7 +753,8 @@ internal static class VehicleDriver
         var d = v.Definition;
         var at = Flat(v.Position);
         float angle = Pursuit(v, at, Flat(goal)).Angle, rear = angle - MathF.PI * MathF.Sign(angle);
-        float steer = -Math.Clamp(rear / HelmTurn, -1, 1);
+        // Its rudder works the other way round as long as it still goes ahead.
+        float steer = Math.Clamp(rear / HelmTurn, -1, 1) * (v.Speed > 1 ? 1 : -1);
         float room = MathF.Max(0, v.HelmRoom - RoomMargin(d));
         float wanted = MathF.Min(MathF.Min(d.TopSpeed * HelmAstern, StopSpeed(v, far, -1)), room < float.MaxValue / 2 ? StopSpeed(v, room, -1) - StopLead : float.MaxValue);
         wanted = MathF.Max(0, MathF.Min(wanted, Cap(v)));
@@ -1144,9 +1272,7 @@ internal static class VehicleDriver
         if (hull && wanted >= definition.TopSpeed) (throttle, brake) = (1, 0);
         // A hull on its stop takes from the first what the stop needs of its screw astern: on the excess alone it fell behind its stop and
         // came to the end at speed, its way slow to lose.
-        if (hull && v.Speed > stop - SlopeBand && stop <= braked)
-            brake = MathF.Max(brake, Math.Clamp((v.Speed * v.Speed - StopLead * StopLead)
-                / (2 * MathF.Max(ending - v.Speed * HullDynamics.StopLag(definition), 1)) / HullDynamics.Stopping(definition, v.Mass, v.Watts, 1), 0, 1));
+        if (hull && v.Speed > stop - SlopeBand && stop <= braked) brake = MathF.Max(brake, StopBrake(v, ending));
         if (map is not null && !hull && Tippy(v))
         {
             brake = MathF.Min(brake, TipBrake(v, Downhill(v, 1) / MathF.Max(definition.Braking, 1)));
@@ -1162,6 +1288,17 @@ internal static class VehicleDriver
         throttle = MathF.Max(throttle, MathF.Min(1, route.Stall * StallGain));
         WatchStuck(v, route, throttle, v.Speed, 1, dt);
         return new DriveInput(brake > 0 ? 0 : throttle, brake, steer);
+    }
+
+    /// <summary>
+    /// The share of its screws astern a hull going ahead stops with in <paramref name="left"/> units, after they have come round
+    /// (<see cref="HullDynamics.StopLag"/>).
+    /// </summary>
+    static float StopBrake(Vehicle v, float left)
+    {
+        var d = v.Definition;
+        return Math.Clamp((v.Speed * v.Speed - StopLead * StopLead)
+            / (2 * MathF.Max(left - v.Speed * HullDynamics.StopLag(d), 1)) / HullDynamics.Stopping(d, v.Mass, v.Watts, 1), 0, 1);
     }
 
     /// <summary>

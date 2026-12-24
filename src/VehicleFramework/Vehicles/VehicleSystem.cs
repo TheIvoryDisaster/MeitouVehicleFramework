@@ -667,7 +667,13 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     /// <summary>
     /// Sends vehicle <paramref name="id"/> to <paramref name="goal"/> (null: stops it there); its driver drives it (serial phases).
     /// </summary>
-    public void DriveTo(VehicleId id, Vector3? goal) => Find(id)?.Route.Set(goal);
+    public void DriveTo(VehicleId id, Vector3? goal)
+    {
+        if (Find(id) is not { } v) return;
+
+        if (goal is null) v.Route.Halt(v);
+        else v.Route.Set(goal);
+    }
 
     #endregion
 
@@ -1077,13 +1083,11 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         v.Attainable = v.Definition.Medium == VehicleMedium.Water ? HullDynamics.Attainable(v.Definition, v.Watts, v.Mass) : TopSpeeds.Attainable(v.Definition, v.Mass, v.Watts);
         VehicleDeckRoutes.Follow(world, this, v);
         v.Route.SinceOrder += PlayerSeconds(world);
-        bool steered = v.Route.Steering;
         v.Input = v.Flight is not null ? FlightPilot.Fly(world, this, _physics, v, world.TickSeconds)
             : v.Driver.IsNone || v.Broken || !v.Definition.Operable || !runs || !VehicleRamps.Up(v) || VehicleAnchors.Holding(v) ? DriveInput.Hold
             : HullAground.Refloat(world, v, Grounded) ?? v.Manual ?? VehicleDriver.Drive(v, world.TickSeconds, map, v.Definition.Medium == VehicleMedium.Water ? _bed ??= _paths!.TerrainAt : null);
         VehicleFuel.Step(world, v);
         VehicleExits.Stamp(world, v);
-        if (steered && !v.Route.Steering) VehicleDeckRoutes.LetGo(this, v);
         if (v.Route.Goal is null && v.Route.Final is not null) VehicleDeckRoutes.Plan(world, this, v);   // a stage ended (or waits for its turn): the next one
         _paths!.Ask(v, _vehicles, world.Tick);
         if (v.Route.Failure != RouteFailure.None) GiveUp(world, v);
@@ -1187,6 +1191,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         var why = v.Route.Failure;
         if (CombatTrace.On) CombatTrace.State(world, v, "give-up", why.ToString());
         v.Route.Failure = RouteFailure.None;
+        if (v.Route is { Goal: null, Final: null }) v.Route.Halt(v);
         bool convoy = Halt(world, v, why.ToString());
         // The combat AI's own near search (a walker's way to open ground) ends unheard: the AI asks again.
         if (why == RouteFailure.Cancelled || v.Combat is { Engaged: true, Seeking: true }) return;
@@ -1709,7 +1714,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             || table.TryResolveNext(v.Driver, out int driver) && table.Cold(driver) is { IsPlayer: true };
         string name = table.Cold(slot)?.Name ?? "";
         bool convoy = Halt(world, v, "rider thrown");
-        v.Route.Set(null);
+        v.Route.Halt(v);
         if (v.Flight is { Airborne: true, Phase: not FlightPhase.Falling } f)
             (f.Target, f.Landing, f.Spot, f.Phase, f.Station, f.Yaw) = (null, false, null, FlightPhase.Hover, v.Position, v.Yaw);
         if (!players) return;
@@ -2121,6 +2126,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             CombatStance = v.CombatStance,
             Ordered = VehicleOrders.Ordered(v),
             Steered = v.Route.Steering || v.Flight is { DirectLeft: > 0 },
+            Course = VehicleDriver.Course(v),
             Watts = v.Watts,
             FarAhead = v.Route.PlanFor is not null && v.Route.Path.Count > v.Route.Next ? [.. v.Route.Path.Skip(v.Route.Next)] : [],
             PathAhead = v.Route.Path.Count > v.Route.Next ? [.. v.Route.Path.Skip(v.Route.Next)] : [],
@@ -2592,6 +2598,8 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             }
             hasher.Add(v.Route.Goal ?? Vector3.Zero);
             hasher.Add(v.Route.Next);
+            // Only while one stops: a world without one keeps its hash.
+            if (v.Route.Stopping) hasher.Add(true);
             // The grace after a task only while it lasts: a world without one keeps its hash.
             if (_world is { } now && VehicleExits.Lingers(now, v)) hasher.Add(v.CommittedTick);
             VehicleCombat.Hash(ref hasher, v);

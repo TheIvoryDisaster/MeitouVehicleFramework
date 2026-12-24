@@ -116,19 +116,6 @@ internal static class VehicleDeckRoutes
     }
 
     /// <summary>
-    /// Direct control of <paramref name="v"/> ended with its point still far (<see cref="VehicleDriver"/>): from here on it is an order as any
-    /// other, in stages where it leads aboard, off or about a deck.
-    /// </summary>
-    public static void LetGo(VehicleSystem system, Vehicle v)
-    {
-        var route = v.Route;
-        if (route.Goal is not { } goal || route.Trailing || route.Chase is not null || !Staged(system, v, goal)) return;
-
-        route.Set(null);
-        route.Final = goal;
-    }
-
-    /// <summary>
     /// Whether an order takes <paramref name="v"/> to <paramref name="goal"/> in stages: a ground vehicle without a deck of its own that stands on a
     /// carrier's deck or is sent onto one.
     /// </summary>

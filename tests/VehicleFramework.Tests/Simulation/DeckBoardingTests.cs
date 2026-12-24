@@ -475,19 +475,19 @@ public class DeckBoardingTests
     }
 
     [Fact]
-    public void AHeldButtonLetGoFarFromItsPointOnTheDeckGoesOnAsAnOrderAboard()
+    public void AHeldButtonLetGoFarFromItsPointOnTheDeckStopsTheCarWhereItIs()
     {
         var (sim, c) = Carrier(Back, 0);
         using var _ = sim;
         var (car, driver) = Car(sim, 60, -600, 0.5f);
         sim.World.TakeMessages();
 
-        var goal = OnDeck(c, 0, 60);
-        Hold(sim, goal, 1, driver);
-        Assert.True(Done(sim, 120, car), $"still going at {Local(c, sim.Get(car).Position)}");
+        Hold(sim, OnDeck(c, 0, 60), 1.5f, driver);
+        var from = sim.Get(car).Position;
+        sim.RunSeconds(3);
         Assert.Empty(sim.World.TakeMessages());
-        Assert.True(VehicleLoads.OnDeck(sim.Get(car), c), $"not aboard: at {Local(c, sim.Get(car).Position)}");
-        Assert.True(Off(c, sim.Get(car), goal) < 40, $"parked at {Local(c, sim.Get(car).Position)}");
+        Assert.True(sim.Get(car).Route is { Goal: null, Final: null, Trip: null } && sim.Get(car).GroundSpeed < 1);
+        Assert.True(Vector3.Distance(from, sim.Get(car).Position) < 40, $"went on to {Local(c, sim.Get(car).Position)}");
     }
 
     #endregion

@@ -84,9 +84,9 @@ public class MoveOrderTests
         Press(sim, Far, 4, () => Assert.True(v.Route is { Steering: true, Request: 0, PlanRequest: 0, Asked: null, Path.Count: 0 }), driver);
         Assert.True(v.Speed > 20);
 
-        // Let go far from the point: on there as a planned move.
-        sim.RunSeconds(1);
-        Assert.True(v.Route is { Steering: false } && v.Route.Goal == Far);
+        // Let go far from the point: it stops, and goes nowhere.
+        sim.RunClick();
+        Assert.True(v.Route is { Steering: false, Goal: null, Final: null } && v.Input.Brake > 0);
     }
 
     [Fact]
@@ -96,11 +96,12 @@ public class MoveOrderTests
         var (v, driver) = Manned(sim);
         Press(sim, Far, 2, null, driver);
         sim.RunSeconds(0.3f);
+        Assert.False(v.Route.Steering);
         Press(sim, Aside, 0.04f, null, driver);
         Assert.True(v.Route.Steering && v.Route.Goal == Aside);
 
         sim.RunSeconds(1);
-        Press(sim, Far, 0.1f, () => Assert.True(v.Route is { Steering: false } && v.Route.Goal == Aside), driver);
+        Press(sim, Far, 0.1f, () => Assert.True(v.Route is { Steering: false, Goal: null }), driver);
         sim.RunClick();
         Assert.True(v.Route is { Steering: false } && v.Route.Goal == Far);
     }
@@ -123,9 +124,9 @@ public class MoveOrderTests
         Press(sim, Aside, 1.4f, () => Assert.True(v.Route is { Steering: false } && v.Route.Goal == Far), driver);
         Press(sim, Aside, 0.2f, null, driver);
         Assert.True(v.Route.Steering);
-        sim.RunSeconds(1.3f);
+        sim.RunSeconds(0.3f);
         Assert.True(v.Route.Steering);
-        sim.RunSeconds(0.4f);
+        sim.RunSeconds(0.3f);
         Assert.False(v.Route.Steering);
     }
 
@@ -195,6 +196,13 @@ public class MoveOrderTests
         Press(sim, Far, 0.6f, null, drivers);
         Press(sim, Far, 3, () => Assert.All(cars, c => Assert.True(c.V.Route.Steering)), drivers);
         Assert.Contains(cars, c => c.V.Speed > 20);
+
+        // Let go, they all stop where they are: none closes up.
+        sim.RunClick();
+        Assert.All(cars, c => Assert.True(c.V.Route is { Steering: false, Goal: null } && c.V.Input.Throttle == 0));
+        sim.RunSeconds(3);
+        Assert.All(cars, c => Assert.True(c.V.Route.Goal is null && c.V.GroundSpeed < 1 && sim.Vehicles.Columns.Of(c.V) is null));
+        Assert.Empty(sim.World.TakeMessages());
     }
 
     /// <summary>

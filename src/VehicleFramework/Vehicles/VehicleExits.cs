@@ -99,7 +99,7 @@ internal sealed class VehicleExits
         _held.Add(new Held(character, v.Id, order, drives, world.Tick));
         if (drives)
         {
-            v.Route.Set(null);
+            v.Route.Halt(v);
 
             // One in the air lands first.
             if (v.Flight is { Airborne: true } flight) flight.LandAsked = true;

@@ -1,16 +1,17 @@
 using System.Numerics;
 using VehicleFramework.Display;
+using VehicleFramework.Vehicles;
 
 namespace VehicleFramework.Tests.Display;
 
 /// <summary>
-/// The movement marker of a driven vehicle: when it is what, its size and colour, and the steering wheel's form and turn
-/// (<see cref="VehicleMarker"/>, <see cref="SteeringWheel"/>).
+/// The movement marker of a driven vehicle: when it is what, its colour, and the arrow's and the stop sign's form and turn
+/// (<see cref="VehicleMarker"/>, <see cref="CourseArrow"/>, <see cref="StopSign"/>).
 /// </summary>
 public class VehicleMarkerTests
 {
     [Fact]
-    public void ItIsAWheelWhileSteeredAndUntilItHasFadedButNotWhereItIsPutDownAnew()
+    public void ItShowsTheCourseWhileSteeredAndUntilItHasFadedButNotWhereItIsPutDownAnew()
     {
         var look = MarkerLook.Stock;
         float before = 0;
@@ -23,10 +24,10 @@ public class VehicleMarkerTests
         // The button down, not yet held; then held; then up: direct control lasts a little, the marker fades longer, whoever is selected then.
         Assert.Equal(MarkerLook.Order, Frame(true, false, 0.98f));
         Assert.Equal(MarkerLook.Order, Frame(true, false, 0.98f));
-        Assert.Equal(MarkerLook.Wheel, Frame(true, true, 0.98f));
-        Assert.Equal(MarkerLook.Wheel, Frame(true, true, 0.6f));
-        Assert.Equal(MarkerLook.Wheel, Frame(true, false, 0.5f));
-        Assert.Equal(MarkerLook.Wheel, Frame(false, false, 0.2f));
+        Assert.Equal(MarkerLook.Steered, Frame(true, true, 0.98f));
+        Assert.Equal(MarkerLook.Steered, Frame(true, true, 0.6f));
+        Assert.Equal(MarkerLook.Steered, Frame(true, false, 0.5f));
+        Assert.Equal(MarkerLook.Steered, Frame(false, false, 0.2f));
 
         // A click before it is gone, and one for somebody on foot.
         Assert.Equal(MarkerLook.Order, Frame(true, false, 0.98f));
@@ -44,39 +45,93 @@ public class VehicleMarkerTests
         Assert.Equal((1f, 0.3f), (open.W, hidden.W));
     }
 
+    static Vector2 Way(float degrees) => new(MathF.Sin(degrees * MathF.PI / 180), MathF.Cos(degrees * MathF.PI / 180));
+
     /// <summary>
-    /// Ahead it stands level; to the left (+x of a vehicle facing +z) it turns to the left, and no further than its stop.
+    /// The arrow as it lies in the world: which way its tail and its head point.
     /// </summary>
-    [Fact]
-    public void ItTurnsTowardThePoint()
+    static (Vector2 Tail, Vector2 Head) Lying(int bend, float turn)
     {
-        Assert.Equal(0, VehicleMarker.Turn(Vector3.UnitZ, new Vector3(0, 5, 100)), 0.001f);
-        Assert.Equal(MathF.PI / 4, VehicleMarker.Turn(Vector3.UnitZ, new Vector3(100, 0, 100)), 0.001f);
-        Assert.Equal(-MathF.PI / 4, VehicleMarker.Turn(Vector3.UnitX, new Vector3(100, 0, 100)), 0.001f);
-        Assert.Equal(2, MathF.Abs(VehicleMarker.Turn(Vector3.UnitZ, new Vector3(1, 0, -100))), 0.001f);
+        var data = CourseArrow.Make(bend * CourseArrow.Step);
+        var points = Enumerable.Range(0, data.Length / 6).Select(i => new Vector3(data[i * 6], data[i * 6 + 1], data[i * 6 + 2])).ToList();
+        // The tip is at the origin, the head's base the first two corners of the arrow. The tail's end comes last, its first two corners across it.
+        var head = -(points[0] + points[1]) / 2;
+        var across = points[^6] - points[^5];
+        return (Flat(new Vector3(-across.Z, 0, across.X)), Flat(head));
+
+        Vector2 Flat(Vector3 way)
+        {
+            var turned = Vector3.TransformNormal(way, Matrix4x4.CreateRotationY(turn));
+            return Vector2.Normalize(new Vector2(turned.X, turned.Z));
+        }
+    }
+
+    [Theory]
+    [InlineData(0, 0)]       // ahead
+    [InlineData(180, 180)]   // straight back
+    [InlineData(90, 90)]     // sideways
+    [InlineData(0, 62)]
+    [InlineData(200, 160)]
+    [InlineData(-30, 100)]
+    [InlineData(10, 188)]
+    public void ItsTailPointsTheWayItSetsOffAndItsHeadTheWayItEndsUp(float from, float to)
+    {
+        var (bend, turn) = VehicleMarker.Arrow(new SteeredCourse(Way(from), Way(to)));
+        Assert.InRange(bend, -CourseArrow.Bends, CourseArrow.Bends);
+        Assert.Equal(from == to, bend == 0);
+        var (tail, head) = Lying(bend, turn);
+        Assert.True(Vector2.Dot(head, Way(to)) > 0.9999f, $"head {head} for {Way(to)}");
+        Assert.True(Vector2.Dot(tail, Way(from)) > 0.998f, $"tail {tail} for {Way(from)}");
     }
 
     [Theory]
     [InlineData(0, -50, 100)]
     [InlineData(80, -80, -20)]
+    [InlineData(-300, -10, 40)]
     [InlineData(0, -100, 0)]
-    public void TheWheelStandsOnItsPointAndFacesTheEye(float x, float y, float z)
+    [InlineData(60, 20, 0)]
+    public void ItIsNeverLookedAtFromTheSide(float x, float y, float z)
     {
-        var foot = new Vector3(x, y, z);
-        var (turn, middle) = VehicleMarker.Stand(foot, 20, 0);
-        var face = Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitZ, turn));
-        Assert.True(Vector3.Dot(face, -Vector3.Normalize(foot)) > 0.999f, $"faces {face}");
-        Assert.True(turn.GetDeterminant() > 0, "mirrored");
-        Assert.InRange(Vector3.Distance(foot, middle), 9.9f, 11);
-        Assert.True(middle.Y >= foot.Y, $"middle {middle}");
+        var at = new Vector3(x, y, z);
+        var up = Vector3.TransformNormal(Vector3.UnitY, VehicleMarker.Tilt(at));
+        Assert.True(Vector3.Dot(up, -Vector3.Normalize(at)) > 0.64f, $"up {up}");
+        // Tilted only as far as it takes, straight toward the eye.
+        Assert.Equal(-Vector3.Normalize(at).Y > 0.65f, up == Vector3.UnitY);
+        Assert.Equal(0, Vector3.Dot(up, Vector3.Cross(Vector3.UnitY, at)) / at.Length(), 0.001f);
     }
 
     [Fact]
-    public void TheWheelIsOneAcrossAndItsFacesLookOutward()
+    public void EveryBendsFacesLookUpAndItsTipIsAtItsPoint()
     {
-        var data = SteeringWheel.Make();
+        for (int bend = -CourseArrow.Bends; bend <= CourseArrow.Bends; bend++)
+        {
+            var corners = Corners(CourseArrow.Make(bend * CourseArrow.Step));
+            Assert.All(corners, p => Assert.InRange(p.Length(), 0, 1.1f));
+            Assert.Contains(Vector3.Zero, corners);
+        }
+    }
+
+    [Fact]
+    public void TheStopSignsFacesLookUpAndItStandsRoundItsPointWithASideAcrossTheView()
+    {
+        var corners = Corners(StopSign.Make());
+        var middle = corners.Aggregate(Vector3.Zero, (sum, p) => sum + p) / corners.Count;
+        Assert.True(new Vector2(middle.X, middle.Z).Length() < 0.001f, $"{middle}");
+        Assert.Equal(StopSign.Outer, corners.Max(p => p.Z), 0.001f);
+        Assert.Equal(StopSign.Outer, corners.Max(p => p.X), 0.001f);
+
+        var at = new Vector3(30, -50, -80);
+        var side = Vector3.TransformNormal(Vector3.UnitZ, Matrix4x4.CreateRotationY(VehicleMarker.Facing(at)));
+        Assert.True(Vector3.Dot(side, Vector3.Normalize(at with { Y = 0 })) > 0.9999f, $"{side}");
+    }
+
+    /// <summary>
+    /// The corners of a mesh's triangles, each of which looks up and has the normal of its face.
+    /// </summary>
+    static List<Vector3> Corners(float[] data)
+    {
         Assert.Equal(0, data.Length % 18);
-        float most = 0;
+        var corners = new List<Vector3>();
         for (int t = 0; t < data.Length; t += 18)
         {
             Vector3 At(int k) => new(data[t + k * 6], data[t + k * 6 + 1], data[t + k * 6 + 2]);
@@ -84,12 +139,11 @@ public class VehicleMarkerTests
             var face = Vector3.Normalize(Vector3.Cross(At(1) - At(0), At(2) - At(0)));
             for (int k = 0; k < 3; k++)
             {
-                Assert.True(Vector3.Dot(face, Normal(k)) > 0.7f, $"triangle {t / 18}: {face} against {Normal(k)}");
-                Assert.Equal(1, Normal(k).Length(), 0.001f);
-                most = MathF.Max(most, new Vector2(At(k).X, At(k).Y).Length());
+                Assert.True(Vector3.Dot(face, Normal(k)) > 0.99f && face.Y > 0, $"triangle {t / 18}: {face} against {Normal(k)}");
+                corners.Add(At(k));
             }
         }
 
-        Assert.Equal(0.5f, most, 0.001f);
+        return corners;
     }
 }

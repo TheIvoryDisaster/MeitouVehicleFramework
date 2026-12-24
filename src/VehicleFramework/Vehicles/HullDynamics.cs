@@ -244,13 +244,15 @@ internal static class HullDynamics
     /// Whether nothing drives hull <paramref name="v"/>: nobody steers it, or no order, tactic or hand of the player's does (an anchor taking
     /// hold ends them, <see cref="VehicleAnchors.Holding"/>). Nothing but its anchors holds such a hull in place (decided by the user, a captain aboard or not): its screws
     /// idle, nothing brakes it (<see cref="HullPlane"/>) and the waves drift it where they will; on still water it settles (<see cref="Settle"/>).
-    /// One stopped under way runs on until the water has slowed it (decided by the user: held at once, a ship stopped within a second). A
-    /// captain's return to where it came to rest was tried and taken out: a big hull without thrusters made wide loops to get back.
+    /// One told to stop under way is driven until its screws have stopped it (<see cref="VehicleRoute.Stopping"/>, decided by the user; held at once,
+    /// a ship stopped within a second); one that loses its captain or its engine runs on until the water has slowed it. A captain's return to where
+    /// it came to rest was tried and taken out: a big hull without thrusters made wide loops to get back.
     /// </summary>
     internal static bool Idle(Vehicle v)
     {
         var route = v.Route;
-        bool driven = route.Goal is not null || route.Final is not null || route.Tactic is not null || route.Steering;
+        // With its screws dead nothing stops it: its driver's brake would hold it in place.
+        bool driven = route.Goal is not null || route.Final is not null || route.Tactic is not null || route.Steering || route.Stopping && v.EngineRuns;
         return v.Driver.IsNone || !driven;
     }
 

@@ -128,11 +128,11 @@ public class ToolbarButtonsTests
     }
 
     [Fact]
-    public void TheRampsAreAllLoweredUnlessEveryOneOfTheFirstVehiclesIsOnItsWay()
+    public void TheRampsAreAllRaisedWithAnyOfTheFirstVehiclesDownOrOnItsWay()
     {
         (RampView[] Ramps, string Icon, bool Lower)[] cases =
         [
-            ([Up, Up], "ramp_up", true), ([Lowering, Up], "ramp_moving", true), ([Lowered, Up], "ramp_down", true),
+            ([Up, Up], "ramp_up", true), ([Lowering, Up], "ramp_moving", false), ([Lowered, Up], "ramp_down", false),
             ([Lowering, Lowered], "ramp_moving", false), ([Lowered, Lowered], "ramp_down", false), ([Raising], "ramp_moving", true),
         ];
         Assert.All(cases, c =>
@@ -142,6 +142,9 @@ public class ToolbarButtonsTests
             var order = Clicked<RampOrder>(ramp).Single();
             Assert.Equal((c.Lower, RampOrder.All), (order.Lower, order.Ramp));
         });
+
+        // One that has a ramp down already is not told to lower its other.
+        Assert.Equal([1], Clicked<RampOrder>(Button("ramp", Ferry(1, Up), Ferry(2, Lowered, Up))).Select(o => o.Vehicle.Value));
     }
 
     [Fact]

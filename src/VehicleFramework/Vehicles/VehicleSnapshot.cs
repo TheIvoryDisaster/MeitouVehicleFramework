@@ -37,6 +37,13 @@ public readonly record struct WheelView(float Steer, float Spin, float Drop)
 public readonly record struct LegView(Vector3 Foot, float Yaw, Vector3 Normal, bool Planted, Vector3 Bend = default, GroundType Ground = default);
 
 /// <summary>
+/// The course of a vehicle under direct control, as its driver takes the point it is steered at (flat unit vectors in the world, X and Z): the way
+/// it <paramref name="SetsOff"/> (its nose's, its stern's when it backs, sideways when it slides) and the way it <paramref name="EndsUp"/> going,
+/// toward the point. The same where it does not turn.
+/// </summary>
+public readonly record struct SteeredCourse(Vector2 SetsOff, Vector2 EndsUp);
+
+/// <summary>
 /// A vehicle as a tick publishes it: its definition, where its origin is and how it is turned, its wheels in the
 /// definition's order and who sits in each seat (none for a free seat).
 /// </summary>
@@ -86,6 +93,10 @@ public sealed record VehicleSnapshot(VehicleId Id, VehicleDefinition Definition,
     /// Whether the player has it under direct control: a held button's orders, or a flight steered (<see cref="FlightSteerOrder"/>).
     /// </summary>
     public bool Steered { get; init; }
+    /// <summary>
+    /// Its course under direct control by a held button; null: none, or it stops, the point being at its body, or it follows another that is steered.
+    /// </summary>
+    public SteeredCourse? Course { get; init; }
     /// <summary>
     /// The drive's power now, in watts (an engine's; a manual one's the work of who drives, pushes and pulls it, 0 with nobody).
     /// </summary>
@@ -541,8 +552,8 @@ public enum AnchorPhase : byte
     /// </summary>
     Hauling,
     /// <summary>
-    /// Still on the bed while its line is hauled in: the line, shortening, holds the hull and draws it over the anchor until it breaks out
-    /// (and is <see cref="Hauling"/>).
+    /// Still on the bed while its line is hauled in, until it breaks out (and is <see cref="Hauling"/>): the hull is free to go, and one that lies
+    /// still is drawn over the anchor by the shortening line.
     /// </summary>
     Heaving,
 }

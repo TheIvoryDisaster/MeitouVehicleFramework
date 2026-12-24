@@ -703,7 +703,8 @@ internal enum RouteFailure
 internal sealed class VehicleRoute
 {
     /// <summary>
-    /// How long direct control lasts after the last of the held button's orders (seconds of the player's, <see cref="VehicleSystem.ClockSpeed"/>).
+    /// How long after the last of the held button's orders pressing it again goes on with direct control at once (seconds of the player's,
+    /// <see cref="VehicleSystem.ClockSpeed"/>).
     /// </summary>
     public const float SteerGap = 0.5f;
 
@@ -731,6 +732,12 @@ internal sealed class VehicleRoute
     /// Whether it is under direct control, by a held button's orders (<see cref="PlayerMoves"/>): the driver aims straight at the goal.
     /// </summary>
     public bool Steering;
+    /// <summary>
+    /// Whether a hull's driver (<see cref="VehicleDriver.Stop"/>) or an aircraft's pilot takes its way off now: direct control was let go or, of a
+    /// hull, its order ended before its goal (<see cref="Halt"/>); decided by the user: it stops then with all it has. One on the ground needs none:
+    /// without a goal its brakes are on.
+    /// </summary>
+    public bool Stopping;
     /// <summary>
     /// The index of the path point the vehicle drives toward.
     /// </summary>
@@ -972,7 +979,7 @@ internal sealed class VehicleRoute
     {
         Tactic = null;
         (Goal, Path, Next, Request, Stuck, Reversing, Retries, Backing, Escape) = (goal, [], 0, 0, 0, 0, 0, false, -1);
-        (Final, Forced, Trip, Stale, Asked, Steering) = (null, 0, null, false, null, false);
+        (Final, Forced, Trip, Stale, Asked, Steering, Stopping) = (null, 0, null, false, null, false, false);
         (Partial, Beyond, Costs, Fails, StuckAt, Blocked) = (false, 0, [], 0, null, null);
         (Trailing, Chase, Nearest, NoCloser, CameIn, Reached, Best, SinceBest) = (false, null, float.MaxValue, 0, false, false, float.MaxValue, 0);
         (Disagree, Swing, TurnSide, Lenient, Lying, Backed, Placed, Group, Helm) = (0, 0, 0, false, false, 0, false, false, null);
@@ -998,30 +1005,41 @@ internal sealed class VehicleRoute
 
     /// <summary>
     /// The path a move order keeps driving on (<see cref="Resume"/>): the path, the point it heads for, the search in flight and its goal, and
-    /// the helm's zone and the slide's heading.
+    /// the helm's zone, the slide's heading and whether it backs.
     /// </summary>
     public readonly record struct Kept(IReadOnlyList<Vector3> Path, int Next, long Request, Vector3? Asked, bool Partial,
-        float Beyond, IReadOnlyList<float> Costs, Helm? Helm, float? Heading, bool Correcting);
+        float Beyond, IReadOnlyList<float> Costs, Helm? Helm, float? Heading, bool Correcting, bool Backing);
 
     /// <summary>
     /// What <see cref="Resume"/> takes back after a move order set its goal.
     /// </summary>
-    public Kept Keep() => new(Path, Next, Request, Asked, Partial, Beyond, Costs, Helm, Heading, Correcting);
+    public Kept Keep() => new(Path, Next, Request, Asked, Partial, Beyond, Costs, Helm, Heading, Correcting, Backing);
 
     /// <summary>
     /// After a move order set a plain new goal: the old path is driven on as <see cref="Stale"/> and a search in flight goes on, so the driver does
     /// not brake for the new search. Under direct control (<paramref name="steer"/>) it steers, with the helm's zone and the slide's heading it
-    /// had.
+    /// had, and backs on if it did.
     /// </summary>
     public void Resume(Kept kept, bool steer)
     {
         (Path, Next, Request, Asked, Partial, Beyond, Costs) = (kept.Path, kept.Next, kept.Request, kept.Asked, kept.Partial, kept.Beyond, kept.Costs);
         Stale = Path.Count > 0;
         Steering = steer;
-        // A hull steered by hand keeps the zone it took (HelmZones holds it a little past its border).
+        // Steered by hand, a hull keeps the zone it took (HelmZones holds it a little past its border) and any other backs on past a right angle.
         Helm = Steering ? kept.Helm : null;
+        Backing = Steering && kept.Backing;
         (Heading, Correcting) = Steering ? (kept.Heading, kept.Correcting) : (null, false);
         if (steer) SinceOrder = 0;
+    }
+
+    /// <summary>
+    /// Ends the order of <paramref name="v"/> before its goal, to stop where it is: a hull that does not lie at anchor takes its way off
+    /// (<see cref="Stopping"/>), where <see cref="Set"/> leaves it to the water.
+    /// </summary>
+    public void Halt(Vehicle v)
+    {
+        Set(null);
+        Stopping = v.Definition.Medium == VehicleMedium.Water && !VehicleAnchors.Holding(v);
     }
 
     /// <summary>

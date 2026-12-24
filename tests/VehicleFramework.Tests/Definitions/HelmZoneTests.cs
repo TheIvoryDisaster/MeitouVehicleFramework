@@ -34,7 +34,7 @@ public class HelmZoneTests
     public void Abeam_is_strafed_to_with_thrusters_and_navigated_to_without(Vector3 size)
     {
         foreach (float side in (float[])[1, -1])
-        foreach (float beams in (float[])[0.05f, 0.5f, 1, 1.45f])
+        foreach (float beams in (float[])[0.05f, 0.5f, 1, 1.95f])
         foreach (float along in (float[])[-0.45f, 0, 0.45f])
         {
             Assert.Equal(Helm.Strafe, HelmZones.Of(Beside(size, beams, along, side), size, strafes: true));
@@ -61,8 +61,8 @@ public class HelmZoneTests
             Assert.Equal(Helm.Navigate, HelmZones.Of(Ahead(size, 3), size, strafes));
             Assert.Equal(Helm.Navigate, HelmZones.Of(Astern(size, 1, 0.05f), size, strafes));
             Assert.Equal(Helm.Navigate, HelmZones.Of(Astern(size, 3), size, strafes));
-            Assert.Equal(Helm.Navigate, HelmZones.Of(Beside(size, 1.6f, 0), size, strafes));
-            Assert.Equal(Helm.Navigate, HelmZones.Of(Beside(size, 1.6f, 0, -1), size, strafes));
+            Assert.Equal(Helm.Navigate, HelmZones.Of(Beside(size, 2.1f, 0), size, strafes));
+            Assert.Equal(Helm.Navigate, HelmZones.Of(Beside(size, 2.1f, 0, -1), size, strafes));
         }
     }
 
@@ -97,8 +97,8 @@ public class HelmZoneTests
         float depth = 0.95f * HelmZones.Depth(size);
         if (depth <= HelmZones.StrafeBeams * size.X) return;   // a short, wide hull: the wedge does not open that far
 
-        Assert.Equal(Helm.Astern, HelmZones.Of(new Vector2(size.X / 2 + 1.45f * size.X, -size.Z / 2 - depth), size, true));
-        Assert.Equal(Helm.Navigate, HelmZones.Of(new Vector2(size.X / 2 + 1.55f * size.X, -size.Z / 2 - depth), size, true));
+        Assert.Equal(Helm.Astern, HelmZones.Of(new Vector2(size.X / 2 + 1.95f * size.X, -size.Z / 2 - depth), size, true));
+        Assert.Equal(Helm.Navigate, HelmZones.Of(new Vector2(size.X / 2 + 2.05f * size.X, -size.Z / 2 - depth), size, true));
     }
 
     [Theory]
@@ -106,7 +106,7 @@ public class HelmZoneTests
     public void A_zone_taken_holds_a_point_just_past_its_border(Vector3 size)
     {
         // Just past the side zone's outer edge, and just ahead of its fore line.
-        foreach (var point in (Vector2[])[Beside(size, 1.6f, 0), new(size.X / 2 + size.X, size.Z / 2 + 1.15f * size.X)])
+        foreach (var point in (Vector2[])[Beside(size, 2.1f, 0), new(size.X / 2 + size.X, size.Z / 2 + 1.15f * size.X)])
         {
             Assert.Equal(Helm.Navigate, HelmZones.Of(point, size, true));
             Assert.Equal(Helm.Strafe, HelmZones.Of(point, size, true, Helm.Strafe));
@@ -123,16 +123,16 @@ public class HelmZoneTests
         Assert.Equal(Helm.Strafe, HelmZones.Of(new Vector2(size.X / 2 + 0.5f * size.X, -size.Z / 2 - 0.6f * size.X), size, true, Helm.Strafe));
 
         // Well past them it lets go.
-        Assert.Equal(Helm.Navigate, HelmZones.Of(Beside(size, 2.2f, 0), size, true, Helm.Strafe));
+        Assert.Equal(Helm.Navigate, HelmZones.Of(Beside(size, 2.7f, 0), size, true, Helm.Strafe));
         Assert.Equal(Helm.Navigate, HelmZones.Of(Astern(size, 1, 0.6f), size, true, Helm.Astern));
         Assert.Equal(Helm.Astern, HelmZones.Of(new Vector2(size.X / 2 + 0.5f * size.X, -size.Z / 2 - 1.2f * size.X), size, true, Helm.Strafe));
     }
 
     [Fact]
-    public void The_astern_zone_is_a_length_deep_and_no_less_than_ten_metres()
+    public void The_astern_zone_is_two_lengths_deep_and_no_less_than_ten_metres()
     {
-        Assert.Equal(0.9f * 906, HelmZones.Depth(new Vector3(280, 55, 906)), 0.01f);
-        Assert.Equal(0.9f * 220, HelmZones.Depth(new Vector3(60, 40, 220)), 0.01f);
+        Assert.Equal(2 * 906, HelmZones.Depth(new Vector3(280, 55, 906)), 0.01f);
+        Assert.Equal(2 * 220, HelmZones.Depth(new Vector3(60, 40, 220)), 0.01f);
         Assert.Equal(100, HelmZones.Depth(new Vector3(8, 4, 45)));
         // A skiff backs to a point 5 m astern, as it always did under direct control.
         var skiff = new Vector3(15, 8, 36);

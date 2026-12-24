@@ -185,7 +185,7 @@ sealed class VehicleDisplay(ModContext mod, IReadOnlyList<Func<BlastEffect, bool
         Picker.Sync(frame);
         Toolbar.Update(frame);
         if (_clock.Ask(frame.WorldNumber, frame.Snapshot, frame.Speed) is { } speed) mod.Enqueue(new SetClockSpeed(speed) { Tick = mod.Tick });
-        VehicleMarker.Update(_driven.Of(frame.Snapshot));
+        VehicleMarker.Update(_driven.Of(frame.Snapshot), frame.CameraTarget - frame.CameraEye);
     }
 
     internal void PanelAsked(VehicleId id) => (_panelVehicle, _panelFrame) = (id, _frames);
