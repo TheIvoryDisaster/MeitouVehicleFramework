@@ -651,6 +651,12 @@ internal readonly record struct SavedVehicle(string Definition, Vector3 Position
     public int Still { get; init; }
     public bool Held { get; init; }
     /// <summary>
+    /// Its load as last counted and the mass its body was last given (<see cref="VehicleWeights"/>; null: none, or an older save: counted anew),
+    /// so a load kept within the least change goes on as it was.
+    /// </summary>
+    public float? Load { get; init; }
+    public float? BodyMass { get; init; }
+    /// <summary>
     /// Whether a balanced vehicle lay fallen (<see cref="Vehicle.Down"/>).
     /// </summary>
     public bool Down { get; init; }

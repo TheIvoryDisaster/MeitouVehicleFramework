@@ -7,7 +7,7 @@ namespace VehicleFramework.Vehicles;
 /// <summary>
 /// The framework's part of the mod sidecar file (<see cref="VehicleSystem"/> is its <c>IModSaveData</c>): a JSON object with the number of the
 /// last notice read, whether the world's fuel items were given their charges (<see cref="FuelItems.TopUp"/>; absent in an older save) and the list of the vehicles (a save from before the notices' number is that list alone), each with its definition, pose, riders (by lasting id, seated again at the first step once they are in
-/// the world), ramps (the first's down or not, and all of them only for a vehicle with several), damage, the chassis' own tanks' litres and the tanks' switches, components (each slot's component id, and their items as one container in the engine's format, each in its slot's section; a tank's litres are its item's charges), how it stood or moved (wheel compressions, velocity, parked), its inventory's items (the engine's container format; a storage of several grids
+/// the world), ramps (the first's down or not, and all of them only for a vehicle with several), damage, the chassis' own tanks' litres and the tanks' switches, components (each slot's component id, and their items as one container in the engine's format, each in its slot's section; a tank's litres are its item's charges), how it stood or moved (wheel compressions, velocity, parked, its load and its body's mass), its inventory's items (the engine's container format; a storage of several grids
 /// the first's there and the others' in <c>MoreItems</c>, absent with one) and its ammo store's (<c>Ammo</c>, the same format; absent when empty). Those on its deck are not kept, and its cargo (the buildings there) only by id, for when
 /// its definition is gone: both are taken aboard again where they stand. Neither is a driver's route: a vehicle under way coasts to a stop after a load.
 /// </summary>
@@ -72,6 +72,11 @@ static class VehicleSave
         public float[]? Motion { get; init; }
         public int Still { get; init; }
         public bool Held { get; init; }
+        /// <summary>
+        /// Its load as last counted and the mass its body was last given (absent: none, or a save from before them: counted anew).
+        /// </summary>
+        public float? Load { get; init; }
+        public float? BodyMass { get; init; }
         public bool Down { get; init; }
         public float[]? Walk { get; init; }
         /// <summary>
@@ -214,6 +219,8 @@ static class VehicleSave
             Motion = v.Motion,
             Still = v.Still,
             Held = v.Held,
+            Load = v.Load,
+            BodyMass = v.BodyMass,
             Down = v.Down,
             Walk = v.Walk,
             Tilted = v.Tilted,
@@ -297,6 +304,8 @@ static class VehicleSave
                 Motion = e.Motion,
                 Still = e.Still,
                 Held = e.Held,
+                Load = e.Load,
+                BodyMass = e.BodyMass,
                 Down = e.Down,
                 Walk = e.Walk,
                 Tilted = e.Tilted,
