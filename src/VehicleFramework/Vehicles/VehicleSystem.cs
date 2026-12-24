@@ -1984,6 +1984,8 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
                 Motion = Motion(v),
                 Still = v.StillTicks,
                 Held = v.Held,
+                Load = v.Load > 0 ? v.Load : null,
+                BodyMass = v.BodyMass > 0 ? v.BodyMass : null,
                 Down = v.Down,
                 Walk = v.Walk is { } walk ? WalkerSave.Write(walk) : null,
                 Tilted = v.TiltedTicks > 0 ? v.TiltedTicks : null,
@@ -2131,6 +2133,14 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
                 if (float.IsFinite(wheels[w])) v.Wheels[w].Compression = wheels[w];
 
         v.StillTicks = Math.Max(0, saved.Still);
+        // Its load as counted (one kept within the least change stays so) and its body's mass as given: counted anew, they differed from the
+        // world it was saved from by up to that change, in the hash and, once it moved, in its body.
+        if (saved.Load is { } load && float.IsFinite(load)) v.Load = MathF.Max(0, load);
+        if (saved.BodyMass is { } mass && float.IsFinite(mass) && mass > 0)
+        {
+            v.BodyMass = mass;
+            if (!saved.Held) _physics!.Simulation.Bodies[v.Body].SetLocalInertia(VehiclePhysics.InertiaOf(v.Definition, mass));
+        }
         if (v.Definition.Walker is { } walker && saved.Walk is { } walk) v.Walk = WalkerSave.Read(walk, walker.Legs.Count);
         if (v.Definition.Medium == VehicleMedium.Water)
         {
