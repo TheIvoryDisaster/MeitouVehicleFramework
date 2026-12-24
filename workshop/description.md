@@ -26,7 +26,10 @@ The framework has no vehicles of its own: it is the base that vehicle mods are b
 - Vehicles are not part of the world yet: spawn them in the Vehicles window, opened with Ctrl+Shift+D (rebindable) or from Mods in the debug menu
 - NPCs can't use vehicles and have no good weapons against them
 
+## Make your own vehicles
+Want to make your own vehicle mod? [Start here](https://github.com/deseven/MeitouVehicleFramework/blob/main/USING_FRAMEWORK.md): the guide begins with the smallest mod that adds a car and leads to a page for each topic.
+
 ## Feedback
 Feedback is very welcome: in the comments here, in the repository's issues or on the MeitouClient Discord.
 
-Source and documentation for mod authors: https://github.com/deseven/MeitouVehicleFramework
+Source: https://github.com/deseven/MeitouVehicleFramework
