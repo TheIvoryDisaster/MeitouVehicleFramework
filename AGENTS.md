@@ -75,6 +75,7 @@ Made on purpose: don't tune them away or "fix" them. Those marked (user) are the
 **Combat**
 - The combat AI drives only a vehicle without a standing order of the player's, and any new order takes it back at once (user). It never flees: pulling out is the player's order.
 - An operator aims at one target with all the weapons it works (user).
+- An attack order to whoever drives is the vehicle's: its gunners take the target, and it never gets the driver out, armed or not (user).
 
 **Water and air**
 - Hulls float on the drawn water, waves included (user), though the engine calls that surface drawing only. `IHullWaves` is the only way to it. So a run at sea is not repeatable; without a renderer the water is flat and it is.

@@ -71,3 +71,30 @@ static class UiPatches
     /// </summary>
     static void BeforePoll(object __instance) => _channel ??= __instance;
 }
+
+/// <summary>
+/// The game's interface hidden for a while and put back as the player had it, through <paramref name="hide"/> (<see cref="UiPatches.Hide"/>).
+/// </summary>
+sealed class HiddenInterface(Func<bool, bool?> hide)
+{
+    /// <summary>
+    /// Whether the player had it hidden before the first <see cref="Hide"/> (null: not hidden by this).
+    /// </summary>
+    bool? _was;
+
+    /// <summary>
+    /// Hides it, also while it already is: one plan's map can go straight over into the next one's when no frame is drawn in between.
+    /// </summary>
+    public void Hide()
+    {
+        bool? was = hide(true);
+        _was ??= was;
+    }
+
+    public void PutBack()
+    {
+        if (_was is { } was) hide(was);
+
+        _was = null;
+    }
+}

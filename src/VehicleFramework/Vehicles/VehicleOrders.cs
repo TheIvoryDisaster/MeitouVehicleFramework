@@ -12,7 +12,8 @@ namespace VehicleFramework.Vehicles;
 /// an order to open a vehicle's storage or ammo store opens it for one of them wherever it is (<see cref="OpenStore"/>);
 /// a <see cref="BoardOrder"/> sends its characters walking to the vehicle, and each takes a free seat once it gets there; a
 /// <see cref="LeaveVehicleOrder"/> only gets its riders out; an attack (or shoot-at) order to one who works a weapon station is its stations'
-/// target and keeps it seated (<see cref="VehicleWeapons.Order"/>); a <see cref="SeatBodyOrder"/> sends one who carries somebody to put it in a seat. An order to a passenger of a closed deck walks it on the deck or is dropped
+/// target and keeps it seated, and one to whoever drives is the whole crew's and never gets the driver out (decided with the user:
+/// <see cref="Attack"/>); a <see cref="SeatBodyOrder"/> sends one who carries somebody to put it in a seat. An order to a passenger of a closed deck walks it on the deck or is dropped
 /// (<see cref="VehicleDecks.Order"/>); a board order seats it at once.
 /// </summary>
 internal sealed class VehicleOrders(VehicleSystem vehicles)
@@ -233,7 +234,8 @@ internal sealed class VehicleOrders(VehicleSystem vehicles)
     }
 
     /// <summary>
-    /// What an order means for one recipient: a walk to a seat and a held exit end; a driver's stop goes to its vehicle and its move adds the
+    /// What an order means for one recipient: a walk to a seat and a held exit end; an attack may be the weapons'
+    /// (<see cref="Attack"/>); a driver's stop goes to its vehicle and its move adds the
     /// vehicle to <paramref name="moved"/> (told together, <see cref="PlayerMoves.Take"/>), and a passenger
     /// whose driver the same order names stays seated (both added to <paramref name="driven"/>); a rider given anything else gets out, or, while
     /// its vehicle goes too fast, waits for it to slow down and then gets out and carries the order out (<see cref="VehicleExits"/>; also
@@ -267,16 +269,15 @@ internal sealed class VehicleOrders(VehicleSystem vehicles)
         // Its own vehicle's inventory or ammo store is opened from the seat: the order goes on, the rider stays.
         if (command is Items.OpenContainerOrder open && (VehicleInventories.Owner(open.Fixture) == v.Id || VehicleAmmo.Owner(open.Fixture) == v.Id)) return;
 
-        // The player's attack on somebody, to one who works a weapon station: its stations take that target, and it stays. A stop takes it back.
-        if (Attacked(command) is { } target && VehicleWeapons.Order(world, v, seat.Seat, target))
+        bool drives = v.Steers(seat.Seat);
+        if (Attacked(command) is { } target && Attack(world, v, seat.Seat, target, who))
         {
             driven.Add(id);
             return;
         }
 
-        if (command is StopCommand) VehicleWeapons.Order(world, v, seat.Seat, CharacterId.None);
+        if (command is StopCommand) TakeBack(world, v, seat.Seat);
 
-        bool drives = v.Steers(seat.Seat);
         bool steering = command is MoveOrder or StopCommand;
         bool led = steering && who.Any(v.DrivenBy);   // one who drives it is told the same: the others stay as they are
         if (drives && command is MoveOrder && Refusal(v) is { } why) Refuse(world, v, why);   // it goes nowhere, and its driver keeps the seat
@@ -302,6 +303,29 @@ internal sealed class VehicleOrders(VehicleSystem vehicles)
         }
 
         driven.Add(id);
+    }
+
+    /// <summary>
+    /// The player's attack on <paramref name="target"/>, to the rider of <paramref name="seat"/>. To whoever drives it is the vehicle's: all its
+    /// gunners take the target, and the driver stays with the vehicle as it was, also when nobody aboard can shoot (the player is told, once for
+    /// all of <paramref name="who"/> that drive it). To a gunner it is that one's stations'. False: it is neither's, and goes on as any other order.
+    /// </summary>
+    static bool Attack(World world, Vehicle v, int seat, CharacterId target, IReadOnlyList<CharacterId> who)
+    {
+        if (!v.Steers(seat)) return VehicleWeapons.Order(world, v, seat, target);
+
+        if (!VehicleWeapons.Order(world, v, target) && who.First(v.DrivenBy) == v.Riders[seat])
+            world.Post(Texts.Tr("{1} can't attack: nobody aboard works an armed weapon.", v.Definition.Text(v.Definition.Name)));
+        return true;
+    }
+
+    /// <summary>
+    /// A stop takes back what an attack order to the same rider set (<see cref="Attack"/>).
+    /// </summary>
+    static void TakeBack(World world, Vehicle v, int seat)
+    {
+        if (v.Steers(seat)) VehicleWeapons.Order(world, v, CharacterId.None);
+        else VehicleWeapons.Order(world, v, seat, CharacterId.None);
     }
 
     /// <summary>
@@ -346,12 +370,12 @@ internal sealed class VehicleOrders(VehicleSystem vehicles)
     public static bool Ordered(Vehicle v) => VehicleConvoys.UnderWay(v) && !v.Route.Steering && !VehicleCombat.Drives(v);
 
     /// <summary>
-    /// The character the player's order attacks or shoots at (null: it is no such order). An attack the player did not pick (a fight its
-    /// character's own rules start) is left to the rules for any order.
+    /// The character the player's order attacks or shoots at (null: it is no such order). A fight the game starts for its character is left to
+    /// the rules for any order: it always names its source or its cause, which the player's Attack All, not marked as picked either, does not.
     /// </summary>
     static CharacterId? Attacked(SimCommand command) => command switch
     {
-        Combat.AttackOrder { Picked: true } attack => attack.Target,
+        Combat.AttackOrder attack when attack.Picked || attack is { Source: null, Cause: null } => attack.Target,
         Combat.ShootAtOrder shoot => shoot.Target,
         _ => null,
     };

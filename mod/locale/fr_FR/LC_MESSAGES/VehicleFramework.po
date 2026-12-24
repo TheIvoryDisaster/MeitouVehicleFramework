@@ -735,6 +735,9 @@ msgstr "La rampe ne peut être abaissée qu'au mouillage ou échoué."
 msgid "{1} lies at anchor: weigh the anchor first."
 msgstr "{1} est au mouillage : levez d'abord l'ancre."
 
+msgid "{1} can't attack: nobody aboard works an armed weapon."
+msgstr "{1} ne peut pas attaquer : personne à bord ne sert une arme armée."
+
 msgid "Drop anchor"
 msgstr "Jeter l'ancre"
 

@@ -29,6 +29,7 @@ Where the framework is and where it is going. The phases are an order of work, n
 - Integration with the game world: vehicles as a part of it, not only something spawned from the console
 - Ways to get a vehicle and to refit it: building or buying, and parts for upgrades as things to find, make or pay for
 - Vehicles of the world's factions: NPC crews, patrols and convoys
+- Drivers who bring the vehicle within reach of what they are ordered to attack
 - Crews that do more by themselves: restock ammunition as a job, right a tipped vehicle, fight as a group of walkers
 - General polishing
 

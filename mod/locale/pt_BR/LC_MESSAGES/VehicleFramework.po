@@ -735,6 +735,9 @@ msgstr "A rampa só pode ser baixada ancorado ou encalhado."
 msgid "{1} lies at anchor: weigh the anchor first."
 msgstr "{1} está ancorado: suspenda a âncora primeiro."
 
+msgid "{1} can't attack: nobody aboard works an armed weapon."
+msgstr "{1} não pode atacar: ninguém a bordo opera uma arma armada."
+
 msgid "Drop anchor"
 msgstr "Lançar a âncora"
 

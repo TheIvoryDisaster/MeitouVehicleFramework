@@ -735,6 +735,9 @@ msgstr "Трап можно опустить, только стоя на яко�
 msgid "{1} lies at anchor: weigh the anchor first."
 msgstr "{1} стоит на якоре: сначала поднимите якорь."
 
+msgid "{1} can't attack: nobody aboard works an armed weapon."
+msgstr "{1} не может атаковать: на борту никто не управляет включённым оружием."
+
 msgid "Drop anchor"
 msgstr "Отдать якорь"
 

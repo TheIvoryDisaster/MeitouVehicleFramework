@@ -78,6 +78,28 @@ public partial class WeaponTests
         Assert.Equal(shots, range.Station("gun").Weapons[0].Shots);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AGunLooksLikeFiringFromItsFirstShotToItsLastAndNotWhenJustInstalled(bool spins)
+    {
+        var weapon = Pintled(spins ? Gatling : Gun);
+        using var range = new Scene([Mount("gun", weapon, WeaponOperator.Seat(Passenger))]);
+        bool Firing() => weapon.Behaviour.Look(range.Station("gun").Weapons[0].Memory).Firing;
+
+        Assert.False(weapon.Behaviour.Look(new float[weapon.Memory]).Firing);
+        range.Sim.RunSeconds(1);
+        Assert.False(Firing(), "it has no rounds");
+
+        range.Load(1000);
+        UntilFirst(range);
+        for (int tick = 0; tick < 90; tick++, range.Sim.Run(1)) Assert.True(Firing(), $"{tick} ticks after its first shot");
+
+        range.Move(range.Target, 0, 5000);
+        range.Sim.RunSeconds(Gun.Interval + 0.5f);
+        Assert.False(Firing(), "it has nothing to shoot at");
+    }
+
     [Fact]
     public void AnUnpoweredSpinningGunNeitherSpinsNorFires()
     {

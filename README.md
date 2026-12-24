@@ -48,7 +48,7 @@ Originally developed for [the MadBeep mod](https://github.com/deseven/MeitouMadB
 ### Weapons
 - Mounts take the game's turrets or a mod's own guns, Gatling guns and launchers, and are worked by a gunner or by the driver. Aim goes by the shooter's Turrets skill.
 - Ammunition comes from the vehicle's ammo store, an inventory that takes nothing else. A gunner at the gun uses what they carry first.
-- Each weapon can be disarmed, or told to fire only at what you order its gunner to attack.
+- Each weapon can be disarmed, or told to fire only at what you order its gunner to attack. An attack order to the driver goes to every gunner aboard.
 
 ### Fighting and damage
 - A combat AI: a crew without orders defends itself, together with the vehicles it was sent with; your orders always come first

@@ -50,7 +50,7 @@ sealed class RouteMap(ModContext mod) : IUiExtension
     string _frame = "", _mark = "", _reading = "";
     Vector2 _low, _high;
     PlanProgress? _shown;
-    bool? _interfaceWas;
+    readonly HiddenInterface _interface = new(UiPatches.Hide);
     /// <summary>
     /// The game held paused while the map shows a plan in the works: the world does not go on round the waiting vehicle.
     /// </summary>
@@ -95,13 +95,17 @@ sealed class RouteMap(ModContext mod) : IUiExtension
 
         if (!show || plan is null)
         {
-            if (_shown is not null && _interfaceWas is { } was) UiPatches.Hide(was);
-
-            (_shown, _interfaceWas) = (null, null);
+            _interface.PutBack();
+            _shown = null;
             return new UiNode("vehicle-routes") { Visible = false, Pickable = false };
         }
 
-        if (!ReferenceEquals(plan, _shown)) (_shown, _interfaceWas, _low, _high) = (plan, UiPatches.Hide(true), plan.From, plan.From);
+        if (!ReferenceEquals(plan, _shown))
+        {
+            _interface.Hide();
+            (_shown, _low, _high) = (plan, plan.From, plan.From);
+        }
+
         if (!plan.Done) _pause ??= mod.Interface.HoldPause();
 
         float side = context.Viewport.Height * MapShare;

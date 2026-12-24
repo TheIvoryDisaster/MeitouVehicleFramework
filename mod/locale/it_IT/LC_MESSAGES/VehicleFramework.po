@@ -735,6 +735,9 @@ msgstr "La rampa si può abbassare solo all'ancora o in secca."
 msgid "{1} lies at anchor: weigh the anchor first."
 msgstr "{1} è all'ancora: salpa prima l'ancora."
 
+msgid "{1} can't attack: nobody aboard works an armed weapon."
+msgstr "{1} non può attaccare: nessuno a bordo manovra un'arma armata."
+
 msgid "Drop anchor"
 msgstr "Getta l'ancora"
 

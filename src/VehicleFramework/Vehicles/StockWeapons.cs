@@ -208,7 +208,8 @@ public sealed class GunWeapon(GunDefinition gun) : IVehicleWeapon
 {
     /// <summary>
     /// Its numbers: the seconds to its next shot (below 0 while it fires faster than ticks: owed shots), whether its station's guns have
-    /// fallen in step, its spin (0 to 1), and the seconds since its last shot.
+    /// fallen in step, its spin (0 to 1), and the seconds since it last counted as firing (below 0 while it does, so one just installed, all 0,
+    /// does not).
     /// </summary>
     const int Wait = 0, InStep = 1, Spin = 2, Quiet = 3, Numbers = 4;
 
@@ -261,7 +262,7 @@ public sealed class GunWeapon(GunDefinition gun) : IVehicleWeapon
     }
 
     public WeaponLook Look(ReadOnlySpan<float> memory) =>
-        memory.Length < Numbers ? default : new WeaponLook(Gun.Spins ? memory[Spin] : 0, memory[Quiet] <= Gun.Interval + FiringSlack ? 1 / Gun.Interval : 0);
+        memory.Length < Numbers ? default : new WeaponLook(Gun.Spins ? memory[Spin] : 0, memory[Quiet] < 0 ? 1 / Gun.Interval : 0);
 
     /// <summary>
     /// Whether it has ammunition, or needs none.
@@ -296,7 +297,7 @@ public sealed class GunWeapon(GunDefinition gun) : IVehicleWeapon
             fired++;
         }
 
-        if (fired > 0) m[Quiet] = 0;
+        if (fired > 0) m[Quiet] = -(Gun.Interval + FiringSlack);
         return fired;
     }
 

@@ -735,6 +735,9 @@ msgstr "只有抛锚或搁浅时才能放下坡道。"
 msgid "{1} lies at anchor: weigh the anchor first."
 msgstr "{1}正在锚泊：请先起锚。"
 
+msgid "{1} can't attack: nobody aboard works an armed weapon."
+msgstr "{1}无法攻击：车上无人操作已启用的武器。"
+
 msgid "Drop anchor"
 msgstr "抛锚"
 

@@ -735,6 +735,9 @@ msgstr "Die Rampe kann nur vor Anker oder auf Grund gesenkt werden."
 msgid "{1} lies at anchor: weigh the anchor first."
 msgstr "{1} liegt vor Anker: Lichte zuerst den Anker."
 
+msgid "{1} can't attack: nobody aboard works an armed weapon."
+msgstr "{1} kann nicht angreifen: Niemand an Bord bedient eine scharfe Waffe."
+
 msgid "Drop anchor"
 msgstr "Anker werfen"
 

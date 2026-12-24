@@ -735,6 +735,9 @@ msgstr "La rampa solo se puede bajar fondeado o varado."
 msgid "{1} lies at anchor: weigh the anchor first."
 msgstr "{1} está fondeado: leva el ancla primero."
 
+msgid "{1} can't attack: nobody aboard works an armed weapon."
+msgstr "{1} no puede atacar: nadie a bordo maneja un arma armada."
+
 msgid "Drop anchor"
 msgstr "Echar el ancla"
 

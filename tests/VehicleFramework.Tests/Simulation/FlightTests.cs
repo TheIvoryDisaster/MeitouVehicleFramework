@@ -36,6 +36,24 @@ public class FlightTests
     }
 
     [Fact]
+    public void APilotToldToAttackFliesOn()
+    {
+        var (sim, heli) = SentOff(TestVehicles.Heli);
+        using var _ = sim;
+        var (pilot, foe) = (heli.Driver, sim.AddCharacter(100, 0));
+        sim.RunSeconds(7);
+        float up = heli.Position.Y;
+
+        sim.Send(tick => new Meitou.Simulation.Combat.AttackOrder([pilot], foe) { Tick = tick, Picked = true });
+        sim.RunSeconds(5);
+
+        Assert.Equal(pilot, heli.Driver);
+        Assert.NotNull(heli.Route.Goal);
+        Assert.False(heli.Flight!.LandAsked || heli.Flight.Landing);
+        Assert.True(heli.Position.Y >= up, $"it came down from {up} to {heli.Position.Y}");
+    }
+
+    [Fact]
     public void AHelicopterTooHeavyForItsEngineStaysOnTheGroundAndItsOrderEnds()
     {
         var (sim, heli) = SentOff(TestVehicles.WeakHeli);

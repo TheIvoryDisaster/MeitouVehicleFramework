@@ -735,6 +735,9 @@ msgstr "ランプは錨泊中か着底しているときにしか下ろせない
 msgid "{1} lies at anchor: weigh the anchor first."
 msgstr "{1}は錨泊中だ。先に錨を上げろ。"
 
+msgid "{1} can't attack: nobody aboard works an armed weapon."
+msgstr "{1}は攻撃できない。武装状態の武器を扱う者が乗っていない。"
+
 msgid "Drop anchor"
 msgstr "錨を下ろす"
 

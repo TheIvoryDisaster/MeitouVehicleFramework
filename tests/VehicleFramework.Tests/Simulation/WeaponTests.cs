@@ -443,6 +443,81 @@ public partial class WeaponTests
         Assert.True(range.Station("front").Ordered.IsNone, $"ordered onto {range.Station("front").Ordered} by {range.Station("front").Operator}");
     }
 
+    /// <summary>
+    /// The player's Attack Target, Attack All (which the engine marks neither as picked nor with a source or a cause) and Shoot At.
+    /// </summary>
+    static Meitou.Simulation.Player.OrderCommand AttackBy(string kind, CharacterId who, CharacterId target, long tick) => kind switch
+    {
+        "target" => new Meitou.Simulation.Combat.AttackOrder([who], target) { Tick = tick, Picked = true },
+        "all" => new Meitou.Simulation.Combat.AttackOrder([who], target) { Tick = tick },
+        _ => new Meitou.Simulation.Combat.ShootAtOrder([who], target) { Tick = tick },
+    };
+
+    [Theory]
+    [InlineData("target")]
+    [InlineData("all")]
+    [InlineData("shoot")]
+    public void AnAttackOrderToTheDriverIsAllItsGunnersAndNobodyGetsOut(string kind)
+    {
+        using var range = new Scene([PassengerGun with { Targeting = null }, Mount("front", Pintled(Gun), WeaponOperator.Driver) with { Targeting = null }]);
+        foreach (string station in new[] { "gun", "front" }) range.Switch(station, 0, WeaponSwitch.AtWill, on: false);
+        range.Load(40);
+        range.Sim.RunSeconds(1);
+        range.Sim.World.TakeMessages();
+
+        range.Sim.Send(tick => AttackBy(kind, range.Driver, range.Target, tick));
+        range.Sim.RunSeconds(3);
+
+        Assert.Equal((range.Driver, range.Gunner), (range.V.Riders[Driver], range.V.Riders[Passenger]));
+        foreach (string station in new[] { "gun", "front" })
+        {
+            Assert.Equal(range.Target, range.Station(station).Ordered);
+            Assert.True(range.Station(station).Weapons[0].Shots >= 2, station);
+        }
+        Assert.Empty(range.Sim.World.TakeMessages());
+
+        range.Sim.Send(tick => new StopCommand([range.Driver]) { Tick = tick });
+        range.Sim.Run(2);
+        Assert.All(range.V.Stations, s => Assert.True(s.Ordered.IsNone));
+    }
+
+    [Theory]
+    [InlineData("target")]
+    [InlineData("all")]
+    public void ADriverWithNobodyToShootKeepsDrivingAndThePlayerIsTold(string kind)
+    {
+        using var range = new Scene([PassengerGun]);
+        range.Switch("gun", 0, WeaponSwitch.Armed, on: false);
+        var goal = new Vector3(0, 0, 3000);
+        range.Sim.Send(tick => new MoveOrder([range.Driver], goal) { Tick = tick });
+        range.Sim.RunSeconds(3);
+        Assert.True(VehicleOrders.Ordered(range.V));
+        float before = range.V.Position.Z;
+        range.Sim.World.TakeMessages();
+
+        range.Sim.Send(tick => AttackBy(kind, range.Driver, range.Target, tick));
+        range.Sim.RunSeconds(3);
+
+        Assert.Single(range.Sim.World.TakeMessages());
+        Assert.Equal(range.Driver, range.V.Riders[Driver]);
+        Assert.True(VehicleOrders.Ordered(range.V), "it lost its way");
+        Assert.True(range.V.Position.Z > before + 50, $"it went from {before} to {range.V.Position.Z}");
+    }
+
+    [Fact]
+    public void AttackAllKeepsAGunnerAtItsGun()
+    {
+        using var range = new Scene([PassengerGun with { Targeting = null }]);
+        range.Load(20);
+        range.Sim.RunSeconds(1);
+
+        range.Sim.Send(tick => AttackBy("all", range.Gunner, range.Target, tick));
+        range.Sim.RunSeconds(2);
+
+        Assert.Equal(range.Gunner, range.V.Riders[Passenger]);
+        Assert.Equal(range.Target, range.Station("gun").Ordered);
+    }
+
     [Fact]
     public void TwoRunsWithAStationShootingStayInStep()
     {

@@ -313,6 +313,18 @@ internal sealed class VehicleWeapons(RngPurpose rolls, VehicleShells shells)
     }
 
     /// <summary>
+    /// The player's attack order to whoever drives <paramref name="v"/>: every one of its operators is ordered onto <paramref name="target"/>
+    /// (none: their orders are taken back). Whether any of them has an armed weapon to follow it with (serial phases).
+    /// </summary>
+    public static bool Order(World world, Vehicle v, CharacterId target)
+    {
+        bool any = false;
+        for (int seat = 0; seat < v.Riders.Length; seat++) any |= Order(world, v, seat, target);
+
+        return any;
+    }
+
+    /// <summary>
     /// Sets a player's switch of a weapon (<see cref="SetWeaponSwitch"/>); false when there is no such weapon.
     /// </summary>
     public static bool Set(Vehicle v, SetWeaponSwitch order)
