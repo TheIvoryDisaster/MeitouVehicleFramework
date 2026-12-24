@@ -72,6 +72,32 @@ public class SaveTests
         Assert.True(Vector3.Distance(saved.Position, loaded.Position) < near, $"moved from {saved.Position} to {loaded.Position}");
     }
 
+    /// <summary>
+    /// A car saved coasting (shoved, nobody driving) coasts on as far in the world loaded from the save, where the ground round it is not
+    /// built yet at the first step: read as standing, it was held dead there.
+    /// </summary>
+    [Fact]
+    public void ACarSavedCoastingCoastsOnInTheLoadedWorld()
+    {
+        const float shove = 60, share = 0.9f;
+        using var before = new SimWorld();
+        var id = before.Spawn(TestVehicles.Car, x: 10, z: 5, yaw: 0.3f);
+        before.RunSeconds(3);
+        before.Send(tick => new ShoveVehicle(id, new Vector3(0, 0, shove)) { Tick = tick });
+        before.Run(10);
+        var car = before.Get(id);
+        var start = car.Position;
+
+        using var after = new SimWorld(save: before.Save());
+        var loaded = Assert.Single(after.Vehicles.All);
+        before.RunSeconds(3);
+        after.RunSeconds(3);
+
+        float went = Vector3.Distance(start, car.Position), loadedWent = Vector3.Distance(start, loaded.Position);
+        Assert.True(went > shove / 10, $"the car coasted only {went}");
+        Assert.True(loadedWent > share * went, $"the loaded car went {loadedWent}, the one it was saved from {went}");
+    }
+
     [Fact]
     public void TwoWorldsLoadedFromOneSaveStayInStep()
     {
