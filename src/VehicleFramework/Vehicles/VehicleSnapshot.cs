@@ -727,6 +727,13 @@ internal readonly record struct SavedVehicle(string Definition, Vector3 Position
     /// </summary>
     public int[]? Engine { get; init; }
     /// <summary>
+    /// An air vehicle that fell (<see cref="FlightPhase.Falling"/>), its rotor's speed then, and the share of its engine's power it had
+    /// (<see cref="FlightState.Power"/>; null: full, or an older save).
+    /// </summary>
+    public bool Falling { get; init; }
+    public float? Rotor { get; init; }
+    public float? Power { get; init; }
+    /// <summary>
     /// Its lights are switched off.
     /// </summary>
     public bool LightsOff { get; init; }
