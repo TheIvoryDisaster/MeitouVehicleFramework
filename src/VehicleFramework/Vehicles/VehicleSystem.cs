@@ -2141,7 +2141,13 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         }
         if (saved.Held) Hold(v, true);
         else if (saved.Motion is { Length: 6 } m && m.All(float.IsFinite) && !v.Destroyed)
-            _physics!.Simulation.Bodies[v.Body].Velocity = new BepuPhysics.BodyVelocity(new Vector3(m[0], m[1], m[2]), new Vector3(m[3], m[4], m[5]));
+        {
+            var linear = new Vector3(m[0], m[1], m[2]);
+            _physics!.Simulation.Bodies[v.Body].Velocity = new BepuPhysics.BodyVelocity(linear, new Vector3(m[3], m[4], m[5]));
+            // Its speeds as the step after the body's would have taken them: read as standing still at its first step, a vehicle
+            // coasting where the ground was not built yet was held dead instead of paused with its motion kept.
+            (v.Speed, v.GroundSpeed, v.Velocity) = (Vector3.Dot(linear, v.Forward), new Vector2(linear.X, linear.Z).Length(), linear);
+        }
     }
 
     void SeatWaiting(World world, Vehicle v)
