@@ -56,6 +56,12 @@ static class VehicleSave
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         public float? CruiseHeight { get; init; }
         /// <summary>
+        /// Whether an air vehicle fell, its rotor's speed then and its engine's share of power (absent: not falling, and full power).
+        /// </summary>
+        public bool Falling { get; init; }
+        public float? Rotor { get; init; }
+        public float? Power { get; init; }
+        /// <summary>
         /// Who holds each seat as a job, by seat, as <see cref="Riders"/> are written (null: nobody).
         /// </summary>
         public string[]? SeatJobs { get; init; }
@@ -206,6 +212,9 @@ static class VehicleSave
             CombatStance = (int)v.CombatStance,
             CruiseHeight = v.CruiseHeight,
             Cargo = v.Cargo,
+            Falling = v.Falling,
+            Rotor = v.Rotor,
+            Power = v.Power,
             SeatJobs = v.SeatJobs is { } jobs && jobs.Any(j => !j.IsNone) ? [.. jobs.Select(j => j.ToString())] : null,
             Wheels = v.Wheels,
             Motion = v.Motion,
@@ -288,6 +297,9 @@ static class VehicleSave
                 SpeedLimit = Known((SpeedLimit)Math.Clamp(e.SpeedLimit, byte.MinValue, byte.MaxValue)),
                 CombatStance = Known((CombatStance)Math.Clamp(e.CombatStance, byte.MinValue, byte.MaxValue)),
                 CruiseHeight = e.CruiseHeight,
+                Falling = e.Falling,
+                Rotor = e.Rotor,
+                Power = e.Power,
                 SeatJobs = e.SeatJobs?.Select(Rider).ToArray(),
                 Cargo = e.Cargo,
                 Wheels = e.Wheels,

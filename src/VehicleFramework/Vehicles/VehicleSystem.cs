@@ -2306,6 +2306,9 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
                 SpeedLimit = v.SpeedLimit,
                 CombatStance = v.CombatStance,
                 CruiseHeight = HeightSet(v) ? v.CruiseHeight : null,
+                Falling = v.Flight is { Phase: FlightPhase.Falling },
+                Rotor = v.Flight is { Phase: FlightPhase.Falling } falling ? falling.Rotor : null,
+                Power = v.Flight is { Power: < 1 } failing ? failing.Power : null,
                 SeatJobs = v.JobsWaiting ?? (_world is { } w ? SeatJobs.Holders(w, v) : null),
                 Cargo = v.Cargo.Count > 0 ? [.. v.Cargo] : null,
                 Wheels = [.. v.Wheels.Select(wheel => wheel.Compression)],
@@ -2481,9 +2484,13 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         v.JobsWaiting = saved.SeatJobs;
         if (v.Flight is { } flight)
         {
-            // Saved in the air: it hovers where it was (its pilot is seated at its first step).
+            // Saved in the air: it hovers where it was (its pilot is seated at its first step). Saved falling, it falls on with its rotor
+            // as it turned: read as parked with its rotor stopped, it dropped like a stone. Its engine keeps the power it had left.
             flight.Mode = saved.FlightMode;
             if (saved.Flying) (flight.Phase, flight.Rotor, flight.Station, flight.Yaw) = (FlightPhase.Hover, 1, saved.Position, v.Yaw);
+            else if (saved.Falling)
+                (flight.Phase, flight.Rotor) = (FlightPhase.Falling, saved.Rotor is { } rotor && float.IsFinite(rotor) ? Math.Clamp(rotor, 0, 1) : 0);
+            if (saved.Power is { } power && float.IsFinite(power)) flight.Power = Math.Clamp(power, 0, 1);
         }
 
         Resume(v, saved);
