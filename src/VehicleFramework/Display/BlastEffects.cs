@@ -39,7 +39,7 @@ public readonly record struct BlastEffect(
 /// by the vehicle (mod/vehicle_blast.pu); and when a shell bursts (<see cref="VehicleSnapshots"/>' <c>Bursts</c>), the same at its point, sized
 /// by its definition (<see cref="ShellDefinition.FireSize"/>, <see cref="ShellDefinition.SoundSize"/>). Display only, by the frame.
 /// </summary>
-sealed class BlastEffects(ModContext mod, IReadOnlyList<Func<BlastEffect, bool>> handlers)
+sealed class BlastEffects(ModContext mod, SoundGroup explosions, SoundGroup others, IReadOnlyList<Func<BlastEffect, bool>> handlers)
 {
     /// <summary>
     /// How far over the water's level a blast's water is read (units).
@@ -115,7 +115,7 @@ sealed class BlastEffects(ModContext mod, IReadOnlyList<Func<BlastEffect, bool>>
             _seen[v.Id] = (v.BrokeTick, v.BlastTick);
             if (v.BlastTick > last.Item2) Blast(v);
             else if (v.BrokeTick > last.Item1)
-                Play(v.Definition.BreakVoice, () => new BreakSynth(Rate, Seed(v, v.BrokeTick)), BreakSynth.Seconds, v.Position, BreakDb, BreakReach,
+                Play(others, v.Definition.BreakVoice, () => new BreakSynth(Rate, Seed(v, v.BrokeTick)), BreakSynth.Seconds, v.Position, BreakDb, BreakReach,
                     $"the break sound of {v.Definition.Id}");
         }
 
@@ -189,7 +189,7 @@ sealed class BlastEffects(ModContext mod, IReadOnlyList<Func<BlastEffect, bool>>
     /// </summary>
     void Explode(BlastEffect effect, float sound, float db, string what)
     {
-        Play(effect.Blast.Voice, () => new ExplosionSynth(Rate, effect.Seed, sound), ExplosionSynth.Seconds, effect.Point, db, effect.Blast.HeardTo, what);
+        Play(explosions, effect.Blast.Voice, () => new ExplosionSynth(Rate, effect.Seed, sound), ExplosionSynth.Seconds, effect.Point, db, effect.Blast.HeardTo, what);
 
         if (Notify(handlers, _failed, effect, mod.LogError)) return;
 
@@ -228,15 +228,15 @@ sealed class BlastEffects(ModContext mod, IReadOnlyList<Func<BlastEffect, bool>>
     }
 
     /// <summary>
-    /// A sound played at <paramref name="at"/>: the mod's <paramref name="voice"/> when it has one, else the synthesizer <paramref name="synth"/> makes.
+    /// A sound of <paramref name="sounds"/> played at <paramref name="at"/>: the mod's <paramref name="voice"/> when it has one, else the synthesizer <paramref name="synth"/> makes.
     /// It is kept for as long as it lasts: a mod's voice by what it says, the synthesizer's <paramref name="seconds"/>.
     /// </summary>
-    void Play(Func<int, IOneShot>? voice, Func<OneShot> synth, float seconds, Vector3 at, float volumeDb, float reach, string what)
+    void Play(SoundGroup sounds, Func<int, IOneShot>? voice, Func<OneShot> synth, float seconds, Vector3 at, float volumeDb, float reach, string what)
     {
-        if (mod.Streams.HeardDistanceSquared(at) > reach * reach) return;
+        if (sounds.HeardDistanceSquared(at) > reach * reach) return;
 
         var guard = new GuardedStream<ISampleStream>(() => voice is not null ? voice(Rate) : new SynthStream(synth()), what);
-        if (mod.Streams.Play(guard, Rate, at, volumeDb, reach) is { } stream) _sounding.Add((stream, guard.Seconds(seconds) + Tail, guard));
+        if (sounds.Play(guard, Rate, at, volumeDb, reach) is { } stream) _sounding.Add((stream, guard.Seconds(seconds) + Tail, guard));
     }
 
     /// <summary>

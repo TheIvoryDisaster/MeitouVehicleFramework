@@ -30,13 +30,14 @@ Main types by area (in `Vehicles/` unless noted):
 - Damage: `VehicleCrashes`, `VehicleCollisions`, `VehicleSieges`, `VehicleBlasts`, `VehicleRepairs`.
 - Rocks and trees: `FoliageCollision` with `TrunkShape`, `RoughMesh` and `DriveThrough` (what of them stops a vehicle), `FoliagePosts` (for pilots), `VehicleRoom` (a vehicle found inside one).
 - State: `VehicleSave`, `VehicleSnapshot` (what the display gets), `VehicleOrders`, `PlayerMoves` and `VehicleCommands` (what comes in).
-- Interface, in `Display/`: `VehicleMenuRows`, `VehiclePicker`, `VehicleWindow`, `VehicleToolbar`, `VehicleHud`, `VehicleConsole`, `VehicleTools` with its window `VehicleToolsWindow`.
+- Interface, in `Display/`: `VehicleMenuRows`, `VehiclePicker`, `VehicleWindow`, `VehicleToolbar`, `VehicleHud`, `VehicleConsole`, `VehicleTools` with its window `VehicleToolsWindow`; `PlayerSettings` (the rows on the settings' Mods page).
 
 ## Invariants
 **Simulation and display**
 - The simulation is deterministic: nothing that decides behaviour reads the wall clock, unseeded randomness, the display or the audio. The one exception is the drawn waves (below).
 - New simulation state goes into the save (`VehicleSave`) and the state hash (`VehicleSystem` is `IStateHashed`). Older saves still load, and a vehicle that doesn't use a feature keeps its behaviour and its hash.
 - Display and audio run on the host thread and only read snapshots; they send orders and commands back. Why something is refused is worked out in the tick and read from the snapshot, never by a second copy of the rule.
+- A sound is played through the `SoundGroup` whose volume the player sets, never through the mod's streams.
 - What the display moves over time goes by the frame's game seconds: none while the game is paused.
 - Vehicles have a physics scene of their own, in game time (the ragdolls' runs in real time). Its ground and building tiles are built a few a tick: never make a vehicle wait for more of them and don't raise that budget. What lies far ahead comes from the terrain and survey data.
 - The list of vehicles changes only through `VehicleSystem`: one spawned or removed while they are stepped, or by a listener, comes or goes right after, in the same tick.
@@ -112,7 +113,7 @@ Keep them general, and add a new one rather than a special case for one mod. `US
 - `./build.sh test` needs no game or save, only the engine's assemblies. `Simulation/` steps a real `VehicleSystem` on flat ground. Two worlds compared bit for bit must have built the same tiles.
 - Test what would hurt if it broke silently (a rule, an invariant, the save format), as properties and not as copies of formulas. A change to such behaviour comes with its test.
 - The tests don't run `VehicleFrameworkMod.Initialize`: after touching what it registers, load the mod once, in the game or with the engine's `meitou-tools mod-check`, and look for `not loaded` in the output. Drawing, sound output and real terrain are not covered either.
-- In the game, the console's `vehicles` lists every vehicle's state and `vehicle ...` gives orders and prints the planners' maps; the dev tools (`vehicle-spawn` and others, and the window `vehicle-tools` opens) are on at every start, `vehicle-debug off|on` switches them. The help texts are in `VehicleConsole` and `VehicleTools`.
+- In the game, the console's `vehicles` lists every vehicle's state and `vehicle ...` gives orders and prints the planners' maps; the dev tools (`vehicle-spawn` and others, and the window `vehicle-tools` opens) are on unless the player's setting or `vehicle-debug off` switched them off, which is kept over a restart. The help texts are in `VehicleConsole` and `VehicleTools`.
 - `VEHICLE_ROUTE_TRACE=<file>` logs plans, drivers, hulls, flights and walkers (`RouteTrace`). Draw it with the plot tools in `tools/` and look at the pictures before reasoning from numbers.
 - `VEHICLE_COMBAT_TRACE=<file>` logs the combat AI (`CombatTrace`), `MEITOU_VF_CASUALTIES_REPORT=1` shows a casualty counter, and `HULL_TRACE_DIR=<folder>` has the tests of the hull's model write their runs, for `hullplot.py --model`.
 

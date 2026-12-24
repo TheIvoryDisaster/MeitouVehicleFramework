@@ -13,7 +13,7 @@ namespace VehicleFramework.Display;
 /// its vehicle's goal (arrived, called off, its driver out). The Faithful map draws the lines as screen controls; the Meitou one draws none, and
 /// takes them from <see cref="MapPatch"/> (<see cref="Draw"/>). Host thread; it only reads.
 /// </summary>
-sealed class MapRoutes(ModContext mod, Func<WorldSnapshot?> shown) : IUiExtension
+sealed class MapRoutes(ModContext mod, PlayerSettings settings, Func<WorldSnapshot?> shown) : IUiExtension
 {
     /// <summary>
     /// The most line pieces all routes share as screen controls (the engine keeps a mod's on a screen under <c>ScreenControls.MaxControls</c>) and
@@ -42,9 +42,9 @@ sealed class MapRoutes(ModContext mod, Func<WorldSnapshot?> shown) : IUiExtensio
 
     /// <summary>
     /// The vehicles whose routes show: under way to a goal, a ground or water one with its way planned (an air one flies straight), and
-    /// no follower of a convoy.
+    /// no follower of a convoy; none while the player wants no routes on the map (<see cref="PlayerSettings.MapRoutes"/>).
     /// </summary>
-    static IEnumerable<VehicleSnapshot> Routes(WorldSnapshot snapshot) => snapshot.Vehicles.Where(v =>
+    IEnumerable<VehicleSnapshot> Routes(WorldSnapshot snapshot) => !settings.MapRoutes ? [] : snapshot.Vehicles.Where(v =>
         v is { Goal: not null, Destroyed: false } && (v.PathAhead.Count > 0 && !v.Steered || v.Flight is not null) && !Follows(v.Column));
 
     /// <summary>
@@ -101,7 +101,7 @@ sealed class MapRoutes(ModContext mod, Func<WorldSnapshot?> shown) : IUiExtensio
     /// <summary>
     /// The routes to draw, each by its name and its world points: from the vehicle along what is left of its way to its goal.
     /// </summary>
-    static List<(string Id, Vector2[] Points)> Ways(WorldSnapshot snapshot)
+    List<(string Id, Vector2[] Points)> Ways(WorldSnapshot snapshot)
     {
         var ways = new List<(string, Vector2[])>();
         foreach (var v in Routes(snapshot))

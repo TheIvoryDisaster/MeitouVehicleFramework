@@ -7,10 +7,10 @@ using VehicleFramework.Vehicles;
 namespace VehicleFramework.Display;
 
 /// <summary>
-/// The toolbar's dock in the Meitou UI's HUD, there while a selected character drives: a row or a column (<see cref="HudSettings"/>) of
+/// The toolbar's dock in the Meitou UI's HUD, there while a selected character drives: a row or a column (<see cref="PlayerSettings"/>) of
 /// <see cref="ToolbarButtons"/>' icons with no background. It also has the vehicles go by the characters' speeds wherever it isn't shown (<see cref="SpeedControl"/>).
 /// </summary>
-sealed class VehicleToolbar(ModContext mod, DrivenVehicles driven, HudSettings settings)
+sealed class VehicleToolbar(ModContext mod, DrivenVehicles driven, PlayerSettings settings)
 {
     internal const string Dock = "toolbar";
 
@@ -39,12 +39,12 @@ sealed class VehicleToolbar(ModContext mod, DrivenVehicles driven, HudSettings s
     internal bool Sets(VehicleId vehicle, WorldSnapshot shown) => Shown && driven.Of(shown).Any(d => d.Vehicle.Id == vehicle);
 
     internal void Register(ModSettingsGroup group) => mod.MeitouUi.AddHudDock(Dock,
-        new(Texts.Tr(HudSettings.Toolbar), Anchor: HudAnchor.BottomCenter, OffsetX: 0, OffsetY: -Raised)
+        new(Texts.Tr(PlayerSettings.Toolbar), Anchor: HudAnchor.BottomCenter, OffsetX: 0, OffsetY: -Raised)
         {
             Bare = () => true,
             Measure = Measure,
             Placeholder = () => Size(ToolbarButtons.Most),
-            EditOptions = HudSettings.Options(group, HudSettings.Toolbar),
+            EditOptions = PlayerSettings.Options(group, PlayerSettings.Toolbar),
         },
         Draw);
 

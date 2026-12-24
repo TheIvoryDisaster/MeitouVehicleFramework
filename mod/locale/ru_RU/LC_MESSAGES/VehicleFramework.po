@@ -147,6 +147,12 @@ msgstr "Колонна остановилась: {1} застрял."
 msgid "The convoy stopped: {1} found no way on."
 msgstr "Колонна остановилась: {1} не нашёл пути."
 
+msgid "{1} found no way in time and stopped."
+msgstr "{1}: не успел найти путь и остановился."
+
+msgid "The convoy stopped: {1} found no way in time."
+msgstr "Колонна остановилась: {1} не успел найти путь."
+
 msgid "The convoy stopped: {1} is broken."
 msgstr "Колонна остановилась: {1} сломан."
 
@@ -212,6 +218,93 @@ msgstr "Без подложки; щелчки мимо значков попад
 
 msgid "The icons stand one under the other instead of side by side."
 msgstr "Значки стоят один под другим, а не в ряд."
+
+msgid "Behaviour"
+msgstr "Поведение"
+
+msgid "Effects"
+msgstr "Эффекты"
+
+msgid "Sounds"
+msgstr "Звуки"
+
+msgid "Tree and rock collisions"
+msgstr "Столкновения с деревьями и камнями"
+
+msgid "Trees, boulders and ruins stop vehicles. Off: only those the game itself gives a collision do. Takes effect after a restart of the game."
+msgstr "Деревья, валуны и руины останавливают машины. Выключено: только те, у которых столкновения есть в самой игре. Действует после перезапуска игры."
+
+msgid "Route search limit (seconds)"
+msgstr "Предел поиска пути (секунды)"
+
+msgid "How long the search for a ground vehicle's way may take. After that the best way found so far is taken, or the order is given up."
+msgstr "Сколько может длиться поиск пути для наземной машины. Затем берётся лучший из найденных путей, а если их нет, приказ отменяется."
+
+msgid "Show current routes on the map"
+msgstr "Показывать текущие маршруты на карте"
+
+msgid "The ways of the vehicles under way, as lines on the world map with a marker on each goal."
+msgstr "Пути машин в дороге: линии на карте мира с отметкой у каждой цели."
+
+msgid "Developer tools"
+msgstr "Инструменты разработчика"
+
+msgid "The Vehicles window that spawns vehicles and switches cheats, the test keys and the test commands. The same as vehicle-debug in the console."
+msgstr "Окно «Vehicles», где создают машины и включают читы, тестовые клавиши и тестовые команды. То же, что vehicle-debug в консоли."
+
+msgid "Tracks"
+msgstr "Следы"
+
+msgid "Tracks of tyres and belts and the footprints of walkers on soft ground. They need Ground trails in the graphics settings."
+msgstr "Следы шин и гусениц и отпечатки ног шагоходов на мягкой земле. Нужны «Следы на земле» в настройках графики."
+
+msgid "Dust"
+msgstr "Пыль"
+
+msgid "Dust from wheels that spin or slide, and from the ground under a helicopter's rotor."
+msgstr "Пыль из-под буксующих и скользящих колёс и с земли под винтом вертолёта."
+
+msgid "Water spray"
+msgstr "Брызги воды"
+
+msgid "Spray at the bow, waves breaking on the hull, and the water that side thrusters churn up."
+msgstr "Брызги у носа, волны, бьющие о корпус, и вода, взбитая подруливающими устройствами."
+
+msgid "Wakes"
+msgstr "Кильватерный след"
+
+msgid "The foam a moving hull leaves on the water."
+msgstr "Пена, которую движущийся корпус оставляет на воде."
+
+msgid "Exhaust smoke"
+msgstr "Дым выхлопа"
+
+msgid "Smoke from the exhausts of running engines."
+msgstr "Дым из выхлопных труб работающих двигателей."
+
+msgid "Engines (%)"
+msgstr "Двигатели (%)"
+
+msgid "Engines and rotors."
+msgstr "Двигатели и винты."
+
+msgid "Weapons (%)"
+msgstr "Оружие (%)"
+
+msgid "Shots of the vehicles' own weapons. The game's turrets on a vehicle go by the game's volume."
+msgstr "Выстрелы собственного оружия машин. Турели игры, стоящие на машине, следуют громкости игры."
+
+msgid "Explosions (%)"
+msgstr "Взрывы (%)"
+
+msgid "Exploding vehicles and shells."
+msgstr "Взрывы машин и снарядов."
+
+msgid "Other sounds (%)"
+msgstr "Прочие звуки (%)"
+
+msgid "Horns, walkers' steps, reloading, turret motors and breakdowns."
+msgstr "Гудки, шаги шагоходов, перезарядка, приводы турелей и поломки."
 
 msgid "Speed limit for move orders: none, the vehicle's full speed."
 msgstr "Ограничение скорости по приказам движения: нет, полный ход машины."

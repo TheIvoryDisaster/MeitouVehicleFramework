@@ -10,7 +10,7 @@ namespace VehicleFramework.Audio;
 /// (<see cref="VehicleSnapshot.HornTick"/> moves on) a <see cref="HornSynth"/> of its definition's <see cref="HornDefinition"/> plays on a
 /// sound object of its own at the vehicle and follows it, one at a time for a vehicle (a fast game's horns do not pile up). Display only, by the frame (<see cref="ModContext.Streams"/>).
 /// </summary>
-sealed class VehicleHornAudio(ModContext mod)
+sealed class VehicleHornAudio(ModContext mod, SoundGroup sounds)
 {
     const int Rate = 48000;
     /// <summary>
@@ -56,7 +56,7 @@ sealed class VehicleHornAudio(ModContext mod)
             long last = _heard.GetValueOrDefault(v.Id, -1);
             _heard[v.Id] = v.HornTick;
             if (v.HornTick > last) Sound(v);
-            if (_sounding.TryGetValue(v.Id, out var s)) mod.Streams.Move(s.Stream, v.Position);
+            if (_sounding.TryGetValue(v.Id, out var s)) sounds.Move(s.Stream, v.Position);
         }
 
         End(frame.Seconds);
@@ -64,7 +64,7 @@ sealed class VehicleHornAudio(ModContext mod)
 
     void Reset()
     {
-        foreach (var s in _sounding.Values) mod.Streams.Stop(s.Stream, 0);
+        foreach (var s in _sounding.Values) sounds.Stop(s.Stream, 0);
         _sounding.Clear();
         _guards.Clear();
         _heard.Clear();
@@ -76,12 +76,12 @@ sealed class VehicleHornAudio(ModContext mod)
     void Sound(VehicleSnapshot v)
     {
         if (v.Definition.Horn is not { } horn || _sounding.ContainsKey(v.Id)) return;
-        if (mod.Streams.HeardDistanceSquared(v.Position) > horn.Reach * horn.Reach) return;
+        if (sounds.HeardDistanceSquared(v.Position) > horn.Reach * horn.Reach) return;
 
         var guard = new GuardedStream<ISampleStream>(() => horn.Voice is { } make
             ? make(Rate)
             : new SynthStream(new HornSynth(Rate, horn.Pitch, horn.Interval, horn.Harmonics)), $"the horn of {v.Definition.Id}");
-        if (mod.Streams.Play(guard, Rate, v.Position, horn.VolumeDb, horn.Reach) is not { } stream) return;
+        if (sounds.Play(guard, Rate, v.Position, horn.VolumeDb, horn.Reach) is not { } stream) return;
 
         _guards[v.Id] = guard;
         _sounding[v.Id] = (stream, guard.Seconds(HornSynth.Seconds) + Tail);
@@ -102,7 +102,7 @@ sealed class VehicleHornAudio(ModContext mod)
                 continue;
             }
 
-            mod.Streams.Stop(stream, 0);
+            sounds.Stop(stream, 0);
             _sounding.Remove(id);
             _guards.Remove(id);
         }

@@ -147,6 +147,12 @@ msgstr "호송대가 멈췄습니다: {1}이(가) 갇혔습니다."
 msgid "The convoy stopped: {1} found no way on."
 msgstr "호송대가 멈췄습니다: {1}이(가) 길을 찾지 못했습니다."
 
+msgid "{1} found no way in time and stopped."
+msgstr "{1}이(가) 제한 시간 안에 길을 찾지 못해 멈췄습니다."
+
+msgid "The convoy stopped: {1} found no way in time."
+msgstr "호송대가 멈췄습니다: {1}이(가) 제한 시간 안에 길을 찾지 못했습니다."
+
 msgid "The convoy stopped: {1} is broken."
 msgstr "호송대가 멈췄습니다: {1}이(가) 고장 났습니다."
 
@@ -212,6 +218,93 @@ msgstr "배경이 없고, 아이콘 밖을 클릭하면 게임 세계에 전달�
 
 msgid "The icons stand one under the other instead of side by side."
 msgstr "아이콘을 옆으로 나란히 두지 않고 위아래로 늘어놓습니다."
+
+msgid "Behaviour"
+msgstr "동작"
+
+msgid "Effects"
+msgstr "효과"
+
+msgid "Sounds"
+msgstr "소리"
+
+msgid "Tree and rock collisions"
+msgstr "나무와 바위 충돌"
+
+msgid "Trees, boulders and ruins stop vehicles. Off: only those the game itself gives a collision do. Takes effect after a restart of the game."
+msgstr "나무, 큰 바위, 폐허가 차량을 막습니다. 끄면 게임 자체에서 충돌이 있는 것만 막습니다. 게임을 다시 시작하면 적용됩니다."
+
+msgid "Route search limit (seconds)"
+msgstr "경로 탐색 제한 시간(초)"
+
+msgid "How long the search for a ground vehicle's way may take. After that the best way found so far is taken, or the order is given up."
+msgstr "지상 차량의 길 찾기에 쓸 수 있는 시간. 지나면 그때까지 찾은 가장 좋은 길로 가거나 명령을 포기합니다."
+
+msgid "Show current routes on the map"
+msgstr "현재 경로를 지도에 표시"
+
+msgid "The ways of the vehicles under way, as lines on the world map with a marker on each goal."
+msgstr "이동 중인 차량의 길을 세계 지도에 선으로 그리고 목적지마다 표시를 남깁니다."
+
+msgid "Developer tools"
+msgstr "개발자 도구"
+
+msgid "The Vehicles window that spawns vehicles and switches cheats, the test keys and the test commands. The same as vehicle-debug in the console."
+msgstr "차량을 소환하고 치트를 켜고 끄는 'Vehicles' 창, 테스트 키와 테스트 명령어. 콘솔의 vehicle-debug와 같습니다."
+
+msgid "Tracks"
+msgstr "자국"
+
+msgid "Tracks of tyres and belts and the footprints of walkers on soft ground. They need Ground trails in the graphics settings."
+msgstr "부드러운 땅에 남는 타이어와 궤도 자국, 보행 기계의 발자국. 그래픽 설정의 '지면 흔적'이 필요합니다."
+
+msgid "Dust"
+msgstr "먼지"
+
+msgid "Dust from wheels that spin or slide, and from the ground under a helicopter's rotor."
+msgstr "헛돌거나 미끄러지는 바퀴와 헬리콥터 로터 아래 땅에서 이는 먼지."
+
+msgid "Water spray"
+msgstr "물보라"
+
+msgid "Spray at the bow, waves breaking on the hull, and the water that side thrusters churn up."
+msgstr "뱃머리의 물보라, 선체에 부서지는 파도, 측면 추진기가 휘젓는 물."
+
+msgid "Wakes"
+msgstr "항적"
+
+msgid "The foam a moving hull leaves on the water."
+msgstr "움직이는 선체가 물 위에 남기는 거품."
+
+msgid "Exhaust smoke"
+msgstr "배기 연기"
+
+msgid "Smoke from the exhausts of running engines."
+msgstr "작동 중인 엔진의 배기구에서 나오는 연기."
+
+msgid "Engines (%)"
+msgstr "엔진(%)"
+
+msgid "Engines and rotors."
+msgstr "엔진과 로터."
+
+msgid "Weapons (%)"
+msgstr "무기(%)"
+
+msgid "Shots of the vehicles' own weapons. The game's turrets on a vehicle go by the game's volume."
+msgstr "차량 자체 무기의 발사음. 차량에 실린 게임의 포탑은 게임 음량을 따릅니다."
+
+msgid "Explosions (%)"
+msgstr "폭발(%)"
+
+msgid "Exploding vehicles and shells."
+msgstr "차량과 포탄의 폭발."
+
+msgid "Other sounds (%)"
+msgstr "기타 소리(%)"
+
+msgid "Horns, walkers' steps, reloading, turret motors and breakdowns."
+msgstr "경적, 보행 기계의 발소리, 재장전, 포탑 모터, 고장."
 
 msgid "Speed limit for move orders: none, the vehicle's full speed."
 msgstr "이동 명령의 속도 제한: 없음, 차량의 최대 속력."

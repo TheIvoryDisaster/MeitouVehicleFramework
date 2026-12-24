@@ -9,7 +9,7 @@ namespace VehicleFramework.Audio;
 /// <see cref="RotorSoundDefinition"/> runs a <see cref="RotorSynth"/> on a sound object of its own at its place while its rotor turns,
 /// the <see cref="MaxRotors"/> nearest within their reach, on top of its engine's sound.
 /// </summary>
-sealed class VehicleRotorAudio(ModContext mod)
+sealed class VehicleRotorAudio(ModContext mod, SoundGroup sounds)
 {
     const int Rate = 48000, MaxRotors = 4;
     /// <summary>
@@ -35,7 +35,7 @@ sealed class VehicleRotorAudio(ModContext mod)
     {
         if (_world != frame.WorldNumber)
         {
-            foreach (var r in _running.Values) mod.Streams.Stop(r.Stream, 0);
+            foreach (var r in _running.Values) sounds.Stop(r.Stream, 0);
             _running.Clear();
             _world = frame.WorldNumber;
         }
@@ -46,7 +46,7 @@ sealed class VehicleRotorAudio(ModContext mod)
             // A wreck's rotors are off it: nothing beats, though the simulation still runs its rotor down.
             if (v.Destroyed || v.Flight is not { Rotor: > Heard } || v.Definition.Flight?.Sound is not { } sound) continue;
 
-            float d2 = mod.Streams.HeardDistanceSquared(v.Position), radius = sound.Reach * RadiusMargin;
+            float d2 = sounds.HeardDistanceSquared(v.Position), radius = sound.Reach * RadiusMargin;
             if (d2 <= radius * radius) _wanted.Add((v, d2 / (radius * radius)));
         }
 
@@ -57,7 +57,7 @@ sealed class VehicleRotorAudio(ModContext mod)
         {
             if (_running[id].Stream.Alive && _wanted.Exists(w => w.Vehicle.Id == id)) continue;
 
-            mod.Streams.Stop(_running[id].Stream, FadeSeconds);
+            sounds.Stop(_running[id].Stream, FadeSeconds);
             _running.Remove(id);
         }
 
@@ -69,12 +69,12 @@ sealed class VehicleRotorAudio(ModContext mod)
                 var voice = new GuardedStream<IRotorVoice>(() => sound.Voice is { } make
                     ? make(Rate)
                     : new SynthVoice(new RotorSynth(Rate, sound.Blades, sound.Rpm, sound.Tone)), $"the rotor sound of {v.Definition.Id}");
-                if (mod.Streams.Play(voice, Rate, v.Position, sound.VolumeDb, sound.Reach) is not { } stream) continue;
+                if (sounds.Play(voice, Rate, v.Position, sound.VolumeDb, sound.Reach) is not { } stream) continue;
 
                 _running[v.Id] = r = (stream, voice);
             }
 
-            mod.Streams.Move(r.Stream, v.Position);
+            sounds.Move(r.Stream, v.Position);
             r.Voice.Set(voice => (voice.Speed, voice.Lift) = (v.Flight!.Rotor, v.Flight.Lift));
             r.Voice.Report(mod);
         }

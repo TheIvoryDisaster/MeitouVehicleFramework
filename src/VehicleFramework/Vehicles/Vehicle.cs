@@ -688,6 +688,10 @@ internal enum RouteFailure
     /// </summary>
     NoWay,
     /// <summary>
+    /// The search for its way ran out of time (<see cref="RoutePlanner.Ask.Limit"/>).
+    /// </summary>
+    NoTime,
+    /// <summary>
     /// A hull ran aground on its way in a convoy.
     /// </summary>
     Aground,

@@ -11,7 +11,7 @@ namespace VehicleFramework.Display;
 /// <see cref="StepSynth"/> at the foot, lower for a heavier machine, louder and harder the faster it goes. The sounds are made
 /// once for each size and hardness, in a few variants, and played again. Display only, by the frame.
 /// </summary>
-sealed class StepSounds(ModContext mod)
+sealed class StepSounds(ModContext mod, SoundGroup sounds)
 {
     const int Rate = 48000, Variants = 5, Hardnesses = 3;
     const float Tail = 0.1f;
@@ -48,7 +48,7 @@ sealed class StepSounds(ModContext mod)
     {
         if (_world != frame.WorldNumber)
         {
-            foreach (var (stream, _, _) in _sounding) mod.Streams.Stop(stream, 0);
+            foreach (var (stream, _, _) in _sounding) sounds.Stop(stream, 0);
             _sounding.Clear();
             _planted.Clear();
             _world = frame.WorldNumber;
@@ -83,14 +83,14 @@ sealed class StepSounds(ModContext mod)
                 continue;
             }
 
-            mod.Streams.Stop(stream, 0);
+            sounds.Stop(stream, 0);
             _sounding.RemoveAt(k);
         }
     }
 
     void Step(VehicleSnapshot v, WalkerDefinition walker, Vector3 at)
     {
-        if (mod.Streams.HeardDistanceSquared(at) > StepReach * StepReach) return;
+        if (sounds.HeardDistanceSquared(at) > StepReach * StepReach) return;
 
         var d = v.Definition;
         float going = Math.Clamp(MathF.Abs(v.Speed) / MathF.Max(d.TopSpeed, 1), 0, 1);
@@ -104,7 +104,7 @@ sealed class StepSounds(ModContext mod)
                 _made[key] = samples = new StepSynth(Rate, key.GetHashCode(), key.Item1 / 10f, key.Item2 / (float)(Hardnesses - 1)).Whole;
             return new Played(samples);
         }, $"the step sound of {d.Id}");
-        if (mod.Streams.Play(guard, Rate, at, StepDb - SlowDb * (1 - going), StepReach) is { } stream)
+        if (sounds.Play(guard, Rate, at, StepDb - SlowDb * (1 - going), StepReach) is { } stream)
             _sounding.Add((stream, guard.Seconds(seconds) + Tail, guard));
     }
 }

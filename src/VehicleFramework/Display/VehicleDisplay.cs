@@ -8,7 +8,7 @@ namespace VehicleFramework.Display;
 /// The vehicles' display and interface: drawn, heard and put in the navmesh each frame, picked, selected and
 /// given their menus, their window and their build floors, through the engine's mod hooks. Host thread.
 /// </summary>
-sealed class VehicleDisplay(ModContext mod, IReadOnlyList<Func<BlastEffect, bool>> blastEffects, DrawnWaves waves)
+sealed class VehicleDisplay(ModContext mod, PlayerSettings settings, IReadOnlyList<Func<BlastEffect, bool>> blastEffects, DrawnWaves waves)
 {
     /// <summary>
     /// The snapshot of the last frame (immutable), what the menus, panels and window read between frames.
@@ -28,10 +28,9 @@ sealed class VehicleDisplay(ModContext mod, IReadOnlyList<Func<BlastEffect, bool
     internal VehiclePicker Picker => field ??= new VehiclePicker(mod);
 
     readonly DrivenVehicles _driven = new();
-    readonly HudSettings _hud = new();
     readonly GameClock _clock = new();
-    VehicleHud Hud => field ??= new VehicleHud(mod, _driven, _hud, vehicle => Info.Open(vehicle));
-    internal VehicleToolbar Toolbar => field ??= new VehicleToolbar(mod, _driven, _hud);
+    VehicleHud Hud => field ??= new VehicleHud(mod, _driven, settings, vehicle => Info.Open(vehicle));
+    internal VehicleToolbar Toolbar => field ??= new VehicleToolbar(mod, _driven, settings);
 
     /// <summary>
     /// The running engines' speed and load, which the drawing's exhaust and the engine sounds follow.
@@ -41,19 +40,21 @@ sealed class VehicleDisplay(ModContext mod, IReadOnlyList<Func<BlastEffect, bool
     /// The weapons' muzzles as last drawn, where their flashes are shown.
     /// </summary>
     readonly DrawnMuzzles _muzzles = new();
-    VehicleDrawing Drawing => field ??= new VehicleDrawing(mod, _revs, _muzzles);
-    VehicleEngineAudio Engines => field ??= new VehicleEngineAudio(mod, _revs);
-    VehicleRotorAudio Rotors => field ??= new VehicleRotorAudio(mod);
-    VehicleHornAudio Horns => field ??= new VehicleHornAudio(mod);
-    BlastEffects Blasts => field ??= new BlastEffects(mod, blastEffects);
-    WeaponEffects Shots => field ??= new WeaponEffects(mod, _muzzles);
-    VehicleSpinAudio Spins => field ??= new VehicleSpinAudio(mod);
-    VehicleMechanismAudio Mechanisms => field ??= new VehicleMechanismAudio(mod);
-    ShellDrawing Shells => field ??= new ShellDrawing(mod);
-    StepSounds Steps => field ??= new StepSounds(mod);
+    VehicleDrawing Drawing => field ??= new VehicleDrawing(mod, settings, _revs, _muzzles);
     /// <summary>
-    /// The waves' hits on the hulls as heard: the surf hands them to <see cref="HullSplashAudio.Hit"/>.
+    /// The sounds, by the volumes the player sets.
     /// </summary>
+    readonly SoundGroup _engineSounds = new(mod, () => settings.EngineVolume), _weaponSounds = new(mod, () => settings.WeaponVolume),
+        _explosionSounds = new(mod, () => settings.ExplosionVolume), _otherSounds = new(mod, () => settings.OtherVolume);
+    VehicleEngineAudio Engines => field ??= new VehicleEngineAudio(mod, _engineSounds, _revs);
+    VehicleRotorAudio Rotors => field ??= new VehicleRotorAudio(mod, _engineSounds);
+    VehicleHornAudio Horns => field ??= new VehicleHornAudio(mod, _otherSounds);
+    BlastEffects Blasts => field ??= new BlastEffects(mod, _explosionSounds, _otherSounds, blastEffects);
+    WeaponEffects Shots => field ??= new WeaponEffects(mod, _weaponSounds, _muzzles);
+    VehicleSpinAudio Spins => field ??= new VehicleSpinAudio(mod, _weaponSounds);
+    VehicleMechanismAudio Mechanisms => field ??= new VehicleMechanismAudio(_otherSounds);
+    ShellDrawing Shells => field ??= new ShellDrawing(mod);
+    StepSounds Steps => field ??= new StepSounds(mod, _otherSounds);
     TyreTracks Tracks { get; } = new();
     /// <summary>
     /// The drawn water handed to the simulation each frame, for the hulls to float on.
@@ -67,7 +68,10 @@ sealed class VehicleDisplay(ModContext mod, IReadOnlyList<Func<BlastEffect, bool
     long _frames, _panelFrame = -2;
     VehicleId _panelVehicle;
 
-    internal void Register()
+    /// <summary>
+    /// Registers all of it; <paramref name="registered"/> is the player's settings as the engine has them.
+    /// </summary>
+    internal void Register(ModSettingsGroup registered)
     {
         mod.AddFrame(Frame);
         mod.AddWorldObjects(VehiclePicks.Pick);
@@ -77,14 +81,13 @@ sealed class VehicleDisplay(ModContext mod, IReadOnlyList<Func<BlastEffect, bool
         mod.AddUi(menus);
         UiPatches.Install(mod);
         mod.AddUi(new RouteMap(mod));
-        var routes = new MapRoutes(mod, () => Shown);
+        var routes = new MapRoutes(mod, settings, () => Shown);
         mod.AddUi(routes);
         MapPatch.Install(mod, routes.Draw);
         Info.Register();
         Picker.Register();
-        var settings = mod.AddSettings(_hud);
-        Hud.Register(settings);
-        Toolbar.Register(settings);
+        Hud.Register(registered);
+        Toolbar.Register(registered);
         mod.AddPlacementRule(new PlacementRule { Refuse = Refuse });
         VehicleConsole.Register(mod, Info);
         TyreTracks.Install(mod);
@@ -179,7 +182,7 @@ sealed class VehicleDisplay(ModContext mod, IReadOnlyList<Func<BlastEffect, bool
         Mechanisms.Update(frame);
         Shells.Draw(frame);
         Steps.Update(frame);
-        Tracks.Update(frame);
+        if (settings.Tracks) Tracks.Update(frame);
         _nav.Update(frame.Snapshot);
         Info.Sync();
         Picker.Sync(frame);

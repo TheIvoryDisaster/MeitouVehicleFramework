@@ -11,7 +11,7 @@ namespace VehicleFramework.Audio;
 /// <see cref="MostHeard"/> nearest within their reach, and stops with a short fade once it stands. One stream instead of a sound a shot: a
 /// rotary gun's twenty shots a second would flood the mixer.
 /// </summary>
-sealed class VehicleSpinAudio(ModContext mod)
+sealed class VehicleSpinAudio(ModContext mod, SoundGroup sounds)
 {
     const int Rate = 48000, MostHeard = 6;
     /// <summary>
@@ -37,7 +37,7 @@ sealed class VehicleSpinAudio(ModContext mod)
     {
         if (_world != frame.WorldNumber)
         {
-            foreach (var r in _running.Values) mod.Streams.Stop(r.Stream, 0);
+            foreach (var r in _running.Values) sounds.Stop(r.Stream, 0);
             _running.Clear();
             _world = frame.WorldNumber;
         }
@@ -65,7 +65,7 @@ sealed class VehicleSpinAudio(ModContext mod)
                     if (stations[i].Weapons[k].Weapon.SpinSound is not { } sound || look.Spin <= Heard && !look.Firing) continue;
 
                     var at = WeaponEffects.MuzzleOf(v, stations[i], i, k);
-                    float d2 = mod.Streams.HeardDistanceSquared(at), radius = sound.Reach * RadiusMargin;
+                    float d2 = sounds.HeardDistanceSquared(at), radius = sound.Reach * RadiusMargin;
                     if (d2 <= radius * radius) _wanted.Add((v, i, k, at, d2 / (radius * radius)));
                 }
         }
@@ -80,7 +80,7 @@ sealed class VehicleSpinAudio(ModContext mod)
         {
             if (_running[key].Stream.Alive && _wanted.Exists(w => (w.Vehicle.Id, w.Station, w.Weapon) == key)) continue;
 
-            mod.Streams.Stop(_running[key].Stream, FadeSeconds);
+            sounds.Stop(_running[key].Stream, FadeSeconds);
             _running.Remove(key);
         }
     }
@@ -95,13 +95,13 @@ sealed class VehicleSpinAudio(ModContext mod)
             int seed = unchecked(v.Id.Value * 7919 + station * 131 + weapon * 17);
             var voice = new GuardedStream<ISpinVoice>(() => sound.Voice is { } make ? make(Rate) : new SynthVoice(new SpinGunSynth(Rate, sound.MotorHz, sound.Calibre, seed)),
                 $"the spin sound of {v.Definition.Stations[station].Id} on {v.Definition.Id}");
-            if (mod.Streams.Play(voice, Rate, at, sound.VolumeDb, sound.Reach) is not { } stream) return;
+            if (sounds.Play(voice, Rate, at, sound.VolumeDb, sound.Reach) is not { } stream) return;
 
             _running[key] = r = (stream, voice);
         }
 
         var look = v.Stations[station].Looks[weapon];
-        mod.Streams.Move(r.Stream, at);
+        sounds.Move(r.Stream, at);
         r.Voice.Set(voice => (voice.Spin, voice.Rate) = (look.Spin, look.Rate));
         r.Voice.Report(mod);
     }

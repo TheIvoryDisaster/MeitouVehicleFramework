@@ -20,7 +20,7 @@ The framework has no vehicles of its own: it is the base that vehicle mods are b
 - **Fuel**: engines burn the game's own Fuel item, and characters refuel vehicles by order or as a job, also from other vehicles
 - **Electricity**: a running engine powers lamps, weapons and the buildings on a deck, and what it can't supply is switched off
 - **Damage**: crashes, repairs through the Engineer job, explosions and wrecks
-- **Sound and effects**: synthesized engines and guns, lights, smoke, wakes, spray and tracks
+- **Sound and effects**: synthesized engines and guns, lights, smoke, wakes, spray and tracks, with volumes and switches in the game's settings under Mods
 
 ## Limitations of the preview
 - Vehicles are not part of the world yet: spawn them in the Vehicles window, opened with Ctrl+Shift+D (rebindable) or from Mods in the debug menu

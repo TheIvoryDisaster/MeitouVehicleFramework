@@ -147,6 +147,12 @@ msgstr "Le convoi s'est arrêté : {1} est bloqué."
 msgid "The convoy stopped: {1} found no way on."
 msgstr "Le convoi s'est arrêté : {1} n'a trouvé aucun passage."
 
+msgid "{1} found no way in time and stopped."
+msgstr "{1} n'a pas trouvé de passage à temps et s'est arrêté."
+
+msgid "The convoy stopped: {1} found no way in time."
+msgstr "Le convoi s'est arrêté : {1} n'a pas trouvé de passage à temps."
+
 msgid "The convoy stopped: {1} is broken."
 msgstr "Le convoi s'est arrêté : {1} est en panne."
 
@@ -212,6 +218,93 @@ msgstr "Pas de fond, et les clics à côté de ses icônes atteignent le monde."
 
 msgid "The icons stand one under the other instead of side by side."
 msgstr "Les icônes sont affichées l'une sous l'autre au lieu d'être côte à côte."
+
+msgid "Behaviour"
+msgstr "Comportement"
+
+msgid "Effects"
+msgstr "Effets"
+
+msgid "Sounds"
+msgstr "Sons"
+
+msgid "Tree and rock collisions"
+msgstr "Collisions avec les arbres et les rochers"
+
+msgid "Trees, boulders and ruins stop vehicles. Off: only those the game itself gives a collision do. Takes effect after a restart of the game."
+msgstr "Les arbres, les rochers et les ruines arrêtent les véhicules. Désactivé : seulement ceux auxquels le jeu lui-même donne une collision. Prend effet après un redémarrage du jeu."
+
+msgid "Route search limit (seconds)"
+msgstr "Limite de recherche d'itinéraire (secondes)"
+
+msgid "How long the search for a ground vehicle's way may take. After that the best way found so far is taken, or the order is given up."
+msgstr "Durée maximale de la recherche du chemin d'un véhicule terrestre. Ensuite, le meilleur chemin trouvé jusque-là est pris, ou l'ordre est abandonné."
+
+msgid "Show current routes on the map"
+msgstr "Afficher les itinéraires en cours sur la carte"
+
+msgid "The ways of the vehicles under way, as lines on the world map with a marker on each goal."
+msgstr "Les chemins des véhicules en route, en lignes sur la carte du monde avec un repère à chaque destination."
+
+msgid "Developer tools"
+msgstr "Outils de développement"
+
+msgid "The Vehicles window that spawns vehicles and switches cheats, the test keys and the test commands. The same as vehicle-debug in the console."
+msgstr "La fenêtre « Vehicles », qui crée des véhicules et active les triches, les touches de test et les commandes de test. Identique à vehicle-debug dans la console."
+
+msgid "Tracks"
+msgstr "Traces"
+
+msgid "Tracks of tyres and belts and the footprints of walkers on soft ground. They need Ground trails in the graphics settings."
+msgstr "Traces de pneus et de chenilles et empreintes des marcheurs sur sol meuble. Nécessite « Traces au sol » dans les réglages graphiques."
+
+msgid "Dust"
+msgstr "Poussière"
+
+msgid "Dust from wheels that spin or slide, and from the ground under a helicopter's rotor."
+msgstr "Poussière des roues qui patinent ou glissent, et du sol sous le rotor d'un hélicoptère."
+
+msgid "Water spray"
+msgstr "Projections d'eau"
+
+msgid "Spray at the bow, waves breaking on the hull, and the water that side thrusters churn up."
+msgstr "Embruns à la proue, vagues qui se brisent sur la coque et eau brassée par les propulseurs latéraux."
+
+msgid "Wakes"
+msgstr "Sillages"
+
+msgid "The foam a moving hull leaves on the water."
+msgstr "L'écume qu'une coque en mouvement laisse sur l'eau."
+
+msgid "Exhaust smoke"
+msgstr "Fumée d'échappement"
+
+msgid "Smoke from the exhausts of running engines."
+msgstr "Fumée des échappements des moteurs en marche."
+
+msgid "Engines (%)"
+msgstr "Moteurs (%)"
+
+msgid "Engines and rotors."
+msgstr "Moteurs et rotors."
+
+msgid "Weapons (%)"
+msgstr "Armes (%)"
+
+msgid "Shots of the vehicles' own weapons. The game's turrets on a vehicle go by the game's volume."
+msgstr "Tirs des armes propres aux véhicules. Les tourelles du jeu montées sur un véhicule suivent le volume du jeu."
+
+msgid "Explosions (%)"
+msgstr "Explosions (%)"
+
+msgid "Exploding vehicles and shells."
+msgstr "Véhicules et obus qui explosent."
+
+msgid "Other sounds (%)"
+msgstr "Autres sons (%)"
+
+msgid "Horns, walkers' steps, reloading, turret motors and breakdowns."
+msgstr "Klaxons, pas des marcheurs, rechargement, moteurs de tourelle et pannes."
 
 msgid "Speed limit for move orders: none, the vehicle's full speed."
 msgstr "Limite de vitesse des ordres de déplacement : aucune, pleine vitesse du véhicule."

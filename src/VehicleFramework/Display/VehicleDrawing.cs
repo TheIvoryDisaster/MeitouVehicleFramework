@@ -15,7 +15,7 @@ namespace VehicleFramework.Display;
 /// lamps (<see cref="ModMeshes.Lamps"/>), their glass glowing at night, and their navigation lights (<see cref="NavigationLights"/>); a hull's
 /// anchors and their chains (<see cref="AnchorDrawing"/>). Display only.
 /// </summary>
-sealed class VehicleDrawing(ModContext mod, EngineRevs revs, DrawnMuzzles muzzles)
+sealed class VehicleDrawing(ModContext mod, PlayerSettings settings, EngineRevs revs, DrawnMuzzles muzzles)
 {
     /// <summary>
     /// Half a turn about up: a mirrored wheel's mesh faces out.
@@ -122,8 +122,12 @@ sealed class VehicleDrawing(ModContext mod, EngineRevs revs, DrawnMuzzles muzzle
         foreach (var v in now)
         {
             var (position, rotation) = Pose(v, _before.GetValueOrDefault(v.Id), frame.Alpha);
-            Kick(frame, v, clock);
-            Wash(frame, v, position, clock);
+            if (settings.Dust)
+            {
+                Kick(frame, v, clock);
+                Wash(frame, v, position, clock);
+            }
+
             Meshes(v);
             _cargo.Draw(frame.Snapshot, v, position, rotation);
             _weapons.Draw(v, _before.GetValueOrDefault(v.Id), frame.Alpha, position, rotation, _simulated, _seconds, _recoil, muzzles);
@@ -137,12 +141,12 @@ sealed class VehicleDrawing(ModContext mod, EngineRevs revs, DrawnMuzzles muzzle
 
             // Its bottom in the drawn water; its wake and spray as far as its screw is in it (a hull thrown off a crest leaves none).
             bool afloat = WakeEffects.Afloat(v, _simulated.Position, mod.WaterSurface(_simulated.Position));
-            _exhaust.Offer(v, position, rotation, frame.CameraEye);
-            if (afloat) _wakes.Offer(v, position, rotation, frame.CameraEye, v.Immersion);
-            if (afloat) _surf.Offer(v, position, rotation, frame.CameraEye);
+            if (settings.ExhaustSmoke) _exhaust.Offer(v, position, rotation, frame.CameraEye);
+            if (afloat && settings.Wakes) _wakes.Offer(v, position, rotation, frame.CameraEye, v.Immersion);
+            if (afloat && settings.WaterSpray) _surf.Offer(v, position, rotation, frame.CameraEye);
             // Offered afloat or not: the spray it threw is carried on with its bow.
-            _bow.Offer(v, position, rotation, frame.CameraEye, afloat ? v.Immersion : 0);
-            _thrusters.Offer(v, position, rotation, frame.CameraEye);
+            _bow.Offer(v, position, rotation, frame.CameraEye, afloat && settings.WaterSpray ? v.Immersion : 0);
+            if (settings.WaterSpray) _thrusters.Offer(v, position, rotation, frame.CameraEye);
             Lamps(v, position, rotation);
         }
         mod.Meshes.Lamps(_lamps);

@@ -202,6 +202,11 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
     internal IHullWaves? Waves { get; set; }
 
     /// <summary>
+    /// The real seconds the search for a ground vehicle's way may take (<see cref="RoutePlanner.Ask.Limit"/>), asked at each search.
+    /// </summary>
+    internal Func<float> SearchLimit { get; init; } = () => float.PositiveInfinity;
+
+    /// <summary>
     /// The shells the registered weapons may launch, by id (<see cref="WeaponDefinition.Shells"/>): the first of an id is kept.
     /// </summary>
     static Dictionary<string, ShellDefinition> KnownShells(IEnumerable<VehicleDefinition> definitions, IEnumerable<ComponentDefinition> components)
@@ -916,7 +921,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
 
         _environment ??= new WalkabilityEnvironment(world.Walkability);
         // Without the game's data the world is not the game's (the tests' flat one): its searches read no heightmap of the install.
-        _paths ??= new VehiclePaths(world.Walkability, _environment, _ground, _data?.Roads, _synchronousPaths, heightmap: _data is not null);
+        _paths ??= new VehiclePaths(world.Walkability, _environment, _ground, _data?.Roads, _synchronousPaths, heightmap: _data is not null) { SearchLimit = SearchLimit };
         int budget = TileBudget;
         // An order given up when a search answered: its column stops with it, before the column would take the vehicle out.
         foreach (var v in _vehicles)
@@ -1204,6 +1209,8 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             (RouteFailure.Stuck, true) => Texts.Tr("The convoy stopped: {1} got stuck.", who),
             (RouteFailure.Aground, false) => Texts.Tr("{1} ran aground and stopped.", who),
             (RouteFailure.Aground, true) => Texts.Tr("The convoy stopped: {1} ran aground.", who),
+            (RouteFailure.NoTime, false) => Texts.Tr("{1} found no way in time and stopped.", who),
+            (RouteFailure.NoTime, true) => Texts.Tr("The convoy stopped: {1} found no way in time.", who),
             (_, false) => Texts.Tr("{1} found no way on and stopped.", who),
             (_, true) => Texts.Tr("The convoy stopped: {1} found no way on.", who),
         });

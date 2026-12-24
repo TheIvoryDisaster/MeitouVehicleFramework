@@ -11,7 +11,7 @@ namespace VehicleFramework.Audio;
 /// <see cref="WeaponLook.Loads"/> rises, and a <see cref="ServoSynth"/> on a sound object of its own while its <see cref="WeaponLook.Pose"/>
 /// moves between two snapshots, faded out once it rests.
 /// </summary>
-sealed class VehicleMechanismAudio(ModContext mod)
+sealed class VehicleMechanismAudio(SoundGroup sounds)
 {
     const int Rate = 48000;
     const float Tail = 0.2f, FadeSeconds = 0.25f, Moves = 1e-5f;
@@ -32,8 +32,8 @@ sealed class VehicleMechanismAudio(ModContext mod)
     {
         if (_world != frame.WorldNumber)
         {
-            foreach (var m in _motors.Values) mod.Streams.Stop(m.Stream, 0);
-            foreach (var (stream, _) in _loading) mod.Streams.Stop(stream, 0);
+            foreach (var m in _motors.Values) sounds.Stop(m.Stream, 0);
+            foreach (var (stream, _) in _loading) sounds.Stop(stream, 0);
             _motors.Clear();
             _loading.Clear();
             _seen.Clear();
@@ -52,7 +52,7 @@ sealed class VehicleMechanismAudio(ModContext mod)
         {
             if (_moving.Contains(key) && _motors[key].Stream.Alive) continue;
 
-            mod.Streams.Stop(_motors[key].Stream, FadeSeconds);
+            sounds.Stop(_motors[key].Stream, FadeSeconds);
             _motors.Remove(key);
         }
 
@@ -62,7 +62,7 @@ sealed class VehicleMechanismAudio(ModContext mod)
             if (stream.Alive && left > frame.Seconds) _loading[k] = (stream, left - frame.Seconds);
             else
             {
-                mod.Streams.Stop(stream, 0);
+                sounds.Stop(stream, 0);
                 _loading.RemoveAt(k);
             }
         }
@@ -85,7 +85,7 @@ sealed class VehicleMechanismAudio(ModContext mod)
                 if (!known) continue;
 
                 var at = WeaponEffects.MuzzleOf(v, stations[i], i, k);
-                bool heard = mod.Streams.HeardDistanceSquared(at) <= sound.Reach * sound.Reach;
+                bool heard = sounds.HeardDistanceSquared(at) <= sound.Reach * sound.Reach;
                 if (look.Loads > last.Loads && heard) Load(sound, at, unchecked(v.Id.Value * 7919 + i * 131 + k * 17 + look.Loads));
                 if (MathF.Abs(look.Pose - last.Pose) > Moves && heard) Motor(key, sound, at);
             }
@@ -94,7 +94,7 @@ sealed class VehicleMechanismAudio(ModContext mod)
     void Load(MechanismSoundDefinition sound, Vector3 at, int seed)
     {
         var synth = new LoadSynth(Rate, seed, sound.Size);
-        if (mod.Streams.Play(new Stream(synth.Read), Rate, at, sound.VolumeDb, sound.Reach) is { } stream)
+        if (sounds.Play(new Stream(synth.Read), Rate, at, sound.VolumeDb, sound.Reach) is { } stream)
             _loading.Add((stream, LoadSynth.Lasts(sound.Size) + Tail));
     }
 
@@ -104,11 +104,11 @@ sealed class VehicleMechanismAudio(ModContext mod)
         if (!_motors.TryGetValue(key, out var motor))
         {
             var synth = new ServoSynth(Rate, sound.MotorHz, key.GetHashCode()) { Run = 1 };
-            if (mod.Streams.Play(new Stream(synth.Read), Rate, at, sound.VolumeDb, sound.Reach) is not { } stream) return;
+            if (sounds.Play(new Stream(synth.Read), Rate, at, sound.VolumeDb, sound.Reach) is not { } stream) return;
 
             _motors[key] = motor = (stream, synth);
         }
 
-        mod.Streams.Move(motor.Stream, at);
+        sounds.Move(motor.Stream, at);
     }
 }

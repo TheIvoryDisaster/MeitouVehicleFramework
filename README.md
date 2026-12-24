@@ -80,6 +80,12 @@ Both can be moved, turned vertical or hidden in HUD Edit Mode, and the status al
 - Lights, smoke, wakes, spray, tyre tracks and footprints
 - Translated into nine languages
 
+### Settings
+On the game's settings screen, under Mods:
+- **Behaviour**: whether trees and rocks stop vehicles, how long the search for a route may take, routes on the world map, and the developer tools
+- **Effects**: tracks, dust, water spray, wakes and exhaust smoke, each on or off
+- **Sounds**: the volume of engines, weapons, explosions and everything else
+
 ### For mod authors
 - One definition per vehicle, with workable defaults; parts that fit any mod's vehicles
 - Your own sounds, poses, moving parts, weapons and explosion effects, and events for what happens to a vehicle

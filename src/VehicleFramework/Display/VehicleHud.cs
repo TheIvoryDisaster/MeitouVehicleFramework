@@ -10,10 +10,10 @@ namespace VehicleFramework.Display;
 
 /// <summary>
 /// The vehicles' dock in the Meitou UI's HUD, there while a selected character drives: how the driven vehicles are, laid out by
-/// <see cref="VehicleHudLayout"/> as the player wants it (<see cref="HudSettings"/>). It shows, with the figures in tooltips, and its one button opens a
+/// <see cref="VehicleHudLayout"/> as the player wants it (<see cref="PlayerSettings"/>). It shows, with the figures in tooltips, and its one button opens a
 /// vehicle's window (<paramref name="open"/>).
 /// </summary>
-sealed class VehicleHud(ModContext mod, DrivenVehicles driven, HudSettings settings, Action<VehicleId> open)
+sealed class VehicleHud(ModContext mod, DrivenVehicles driven, PlayerSettings settings, Action<VehicleId> open)
 {
     internal const string Dock = "vehicles";
 
@@ -56,11 +56,11 @@ sealed class VehicleHud(ModContext mod, DrivenVehicles driven, HudSettings setti
     HudMetrics _metrics = new(1, NameSize * LineShare, PilotSize * LineShare, 4 * DigitShare * PilotSize);
 
     internal void Register(ModSettingsGroup group) => mod.MeitouUi.AddHudDock(Dock,
-        new(Texts.Tr(HudSettings.Status), VehicleHudLayout.BlockWidth + 2 * VehicleHudLayout.Pad, OneHigh, HudAnchor.TopLeft, Margin, Margin)
+        new(Texts.Tr(PlayerSettings.Status), VehicleHudLayout.BlockWidth + 2 * VehicleHudLayout.Pad, OneHigh, HudAnchor.TopLeft, Margin, Margin)
         {
             Bare = () => settings.StatusFrameless,
             Measure = context => Plan(context)?.Size / _metrics.Scale,
-            EditOptions = HudSettings.Options(group, HudSettings.Status),
+            EditOptions = PlayerSettings.Options(group, PlayerSettings.Status),
         }, Draw);
 
     HudPlan? Plan(MeitouHudContext context) =>

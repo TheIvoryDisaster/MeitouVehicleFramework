@@ -13,7 +13,7 @@ namespace VehicleFramework.Display;
 /// one every <see cref="WeaponDefinition.FlashGap"/>, the flash at the muzzle as drawn (<see cref="DrawnMuzzles"/>). One of the game's turrets is the
 /// game's to sound. Display only, by the frame.
 /// </summary>
-sealed class WeaponEffects(ModContext mod, DrawnMuzzles muzzles)
+sealed class WeaponEffects(ModContext mod, SoundGroup sounds, DrawnMuzzles muzzles)
 {
     /// <summary>
     /// The sample rate the sounds are made at, and the real seconds a sound's object is kept after its end.
@@ -51,7 +51,7 @@ sealed class WeaponEffects(ModContext mod, DrawnMuzzles muzzles)
     {
         if (_world != frame.WorldNumber)
         {
-            foreach (var (stream, _, _) in _sounding) mod.Streams.Stop(stream, 0);
+            foreach (var (stream, _, _) in _sounding) sounds.Stop(stream, 0);
             _sounding.Clear();
             _seen.Clear();
             _flashed.Clear();
@@ -100,14 +100,14 @@ sealed class WeaponEffects(ModContext mod, DrawnMuzzles muzzles)
         var at = MuzzleOf(v, station, index, which);
 
         Flash(v.Id, index, which, weapon, muzzles.Of(v.Id, index, which) ?? at);
-        if (weapon.SpinSound is not null || weapon.Sound is not { } sound || mod.Streams.HeardDistanceSquared(at) > sound.Reach * sound.Reach) return;
+        if (weapon.SpinSound is not null || weapon.Sound is not { } sound || sounds.HeardDistanceSquared(at) > sound.Reach * sound.Reach) return;
 
         int seed = unchecked(v.Id.Value * 7919 + index * 131 + which * 17 + (int)tick);
         bool rocket = sound.Kind == ShotKind.Rocket;
         var guard = new GuardedStream<ISampleStream>(() => sound.Voice is { } voice ? voice(Rate) : new SynthStream(Synth(sound, seed, rocket)),
             $"the shot sound of {station.Id} on {v.Definition.Id}");
         float seconds = rocket ? WhooshSynth.Lasts(sound.Calibre) : GunShotSynth.Lasts(sound.Calibre);
-        if (mod.Streams.Play(guard, Rate, at, sound.VolumeDb, sound.Reach) is { } stream) _sounding.Add((stream, guard.Seconds(seconds) + Tail, guard));
+        if (sounds.Play(guard, Rate, at, sound.VolumeDb, sound.Reach) is { } stream) _sounding.Add((stream, guard.Seconds(seconds) + Tail, guard));
     }
 
     static OneShot Synth(ShotSoundDefinition sound, int seed, bool rocket) =>
@@ -137,7 +137,7 @@ sealed class WeaponEffects(ModContext mod, DrawnMuzzles muzzles)
                 continue;
             }
 
-            mod.Streams.Stop(stream, 0);
+            sounds.Stop(stream, 0);
             _sounding.RemoveAt(k);
         }
     }

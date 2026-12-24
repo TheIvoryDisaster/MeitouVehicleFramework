@@ -18,6 +18,11 @@ internal sealed class VehiclePaths(IWalkability walkability, Ragdolls.IRagdollEn
     const float HullMargin = 1, DraftShare = 0.15f, BeamShare = 0.25f, BeamMargin = 2;
 
     /// <summary>
+    /// The real seconds a plan may take (<see cref="RoutePlanner.Ask.Limit"/>).
+    /// </summary>
+    public Func<float> SearchLimit { get; init; } = () => float.PositiveInfinity;
+
+    /// <summary>
     /// The water searches' answers by request id, from the workers.
     /// </summary>
     readonly ConcurrentQueue<(long Id, IReadOnlyList<System.Numerics.Vector3> Points)> _water = new();
@@ -250,7 +255,7 @@ internal sealed class VehiclePaths(IWalkability walkability, Ragdolls.IRagdollEn
         if (!_worlds.TryGetValue(deep, out var world)) _worlds[deep] = world = new TripPaths.Map(Terrain, Kinds, Roads, deep);
         _world = world;
         var ask = new RoutePlanner.Ask(from, forward, goal, halfWidth, VehicleDriver.TurnRadius(v, goal), ClimbLimits.Of(v, vehicles),
-            Roads, Blocks(v, vehicles, tick)) { TopSpeed = v.Definition.TopSpeed, Length = v.Definition.Size.Z, Room = room, Circle = VehicleDriver.TurningCircle(v.Definition), Taken = taken, Placed = v.Route.Placed, Tilt = Stability.Across(MathF.Min(v.Tip, Stability.Tip(v.Definition))) };
+            Roads, Blocks(v, vehicles, tick)) { TopSpeed = v.Definition.TopSpeed, Length = v.Definition.Size.Z, Room = room, Circle = VehicleDriver.TurningCircle(v.Definition), Taken = taken, Placed = v.Route.Placed, Tilt = Stability.Across(MathF.Min(v.Tip, Stability.Tip(v.Definition))), Limit = SearchLimit() };
 
         // Every core but two works on a plan: the game's own threads keep theirs.
         int workers = synchronous ? 1 : Math.Max(1, Environment.ProcessorCount - SparedCores);
@@ -305,7 +310,7 @@ internal sealed class VehiclePaths(IWalkability walkability, Ragdolls.IRagdollEn
             {
                 Console.Error.WriteLine($"vehicles  {v.Definition.Id} {v.Id.Value}: no way from {v.Position} to {goal} ({plan.Why}); it stays");
                 RouteTrace.GiveUp(v, "no way planned: " + plan.Why);
-                Fail(v, RouteFailure.NoWay);
+                Fail(v, plan.OutOfTime ? RouteFailure.NoTime : RouteFailure.NoWay);
                 continue;
             }
 

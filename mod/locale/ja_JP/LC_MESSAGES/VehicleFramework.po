@@ -147,6 +147,12 @@ msgstr "車列が停止した：{1}が立ち往生した。"
 msgid "The convoy stopped: {1} found no way on."
 msgstr "車列が停止した：{1}は進む道が見つからなかった。"
 
+msgid "{1} found no way in time and stopped."
+msgstr "{1}は時間内に道が見つからず停止した。"
+
+msgid "The convoy stopped: {1} found no way in time."
+msgstr "車列が停止した：{1}は時間内に道が見つからなかった。"
+
 msgid "The convoy stopped: {1} is broken."
 msgstr "車列が停止した：{1}が故障した。"
 
@@ -212,6 +218,93 @@ msgstr "背景をなくし、アイコン以外の場所のクリックはゲー
 
 msgid "The icons stand one under the other instead of side by side."
 msgstr "アイコンを横ではなく縦に並べる。"
+
+msgid "Behaviour"
+msgstr "動作"
+
+msgid "Effects"
+msgstr "エフェクト"
+
+msgid "Sounds"
+msgstr "サウンド"
+
+msgid "Tree and rock collisions"
+msgstr "木や岩との衝突"
+
+msgid "Trees, boulders and ruins stop vehicles. Off: only those the game itself gives a collision do. Takes effect after a restart of the game."
+msgstr "木、大岩、廃墟が乗り物を止める。オフ：ゲーム本体が衝突判定を持たせているものだけが止める。ゲームの再起動後に反映される。"
+
+msgid "Route search limit (seconds)"
+msgstr "経路探索の制限時間（秒）"
+
+msgid "How long the search for a ground vehicle's way may take. After that the best way found so far is taken, or the order is given up."
+msgstr "地上の乗り物の経路探索にかけてよい時間。過ぎるとそれまでに見つかった最良の道を使うか、命令を取りやめる。"
+
+msgid "Show current routes on the map"
+msgstr "現在の経路を地図に表示"
+
+msgid "The ways of the vehicles under way, as lines on the world map with a marker on each goal."
+msgstr "移動中の乗り物の道筋を世界地図に線で示し、各目的地に印を付ける。"
+
+msgid "Developer tools"
+msgstr "開発者ツール"
+
+msgid "The Vehicles window that spawns vehicles and switches cheats, the test keys and the test commands. The same as vehicle-debug in the console."
+msgstr "乗り物を出しチートを切り替える「Vehicles」ウィンドウ、テスト用のキーとコマンド。コンソールの vehicle-debug と同じ。"
+
+msgid "Tracks"
+msgstr "わだちと足跡"
+
+msgid "Tracks of tyres and belts and the footprints of walkers on soft ground. They need Ground trails in the graphics settings."
+msgstr "柔らかい地面に残るタイヤや履帯の跡と歩行機の足跡。グラフィック設定の「地面の跡」が必要。"
+
+msgid "Dust"
+msgstr "土ぼこり"
+
+msgid "Dust from wheels that spin or slide, and from the ground under a helicopter's rotor."
+msgstr "空転や横滑りする車輪と、ヘリコプターのローターの下の地面から上がる土ぼこり。"
+
+msgid "Water spray"
+msgstr "水しぶき"
+
+msgid "Spray at the bow, waves breaking on the hull, and the water that side thrusters churn up."
+msgstr "船首のしぶき、船体に砕ける波、サイドスラスターがかき立てる水。"
+
+msgid "Wakes"
+msgstr "航跡"
+
+msgid "The foam a moving hull leaves on the water."
+msgstr "動く船体が水面に残す泡。"
+
+msgid "Exhaust smoke"
+msgstr "排気煙"
+
+msgid "Smoke from the exhausts of running engines."
+msgstr "動いているエンジンの排気管から出る煙。"
+
+msgid "Engines (%)"
+msgstr "エンジン（%）"
+
+msgid "Engines and rotors."
+msgstr "エンジンとローター。"
+
+msgid "Weapons (%)"
+msgstr "武器（%）"
+
+msgid "Shots of the vehicles' own weapons. The game's turrets on a vehicle go by the game's volume."
+msgstr "乗り物自身の武器の発射音。乗り物に載せたゲーム本体のタレットはゲームの音量に従う。"
+
+msgid "Explosions (%)"
+msgstr "爆発（%）"
+
+msgid "Exploding vehicles and shells."
+msgstr "乗り物や砲弾の爆発。"
+
+msgid "Other sounds (%)"
+msgstr "その他の音（%）"
+
+msgid "Horns, walkers' steps, reloading, turret motors and breakdowns."
+msgstr "クラクション、歩行機の足音、装填、砲塔のモーター、故障。"
 
 msgid "Speed limit for move orders: none, the vehicle's full speed."
 msgstr "移動命令の速度制限：なし（乗り物の全速）。"

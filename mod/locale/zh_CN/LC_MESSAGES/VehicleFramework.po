@@ -147,6 +147,12 @@ msgstr "车队已停下：{1}被卡住了。"
 msgid "The convoy stopped: {1} found no way on."
 msgstr "车队已停下：{1}找不到去路。"
 
+msgid "{1} found no way in time and stopped."
+msgstr "{1}未能及时找到去路并停下了。"
+
+msgid "The convoy stopped: {1} found no way in time."
+msgstr "车队已停下：{1}未能及时找到去路。"
+
 msgid "The convoy stopped: {1} is broken."
 msgstr "车队已停下：{1}已损坏。"
 
@@ -212,6 +218,93 @@ msgstr "没有背景板，点击图标以外的地方会作用于游戏世界。
 
 msgid "The icons stand one under the other instead of side by side."
 msgstr "图标上下排列，而不是左右并排。"
+
+msgid "Behaviour"
+msgstr "行为"
+
+msgid "Effects"
+msgstr "特效"
+
+msgid "Sounds"
+msgstr "声音"
+
+msgid "Tree and rock collisions"
+msgstr "树木与岩石碰撞"
+
+msgid "Trees, boulders and ruins stop vehicles. Off: only those the game itself gives a collision do. Takes effect after a restart of the game."
+msgstr "树木、巨石和废墟会挡住载具。关闭后，只有游戏本身带有碰撞的才会挡住。重启游戏后生效。"
+
+msgid "Route search limit (seconds)"
+msgstr "寻路时限（秒）"
+
+msgid "How long the search for a ground vehicle's way may take. After that the best way found so far is taken, or the order is given up."
+msgstr "地面载具寻路最多可用的时间。超时后采用目前找到的最佳路线，若没有则放弃命令。"
+
+msgid "Show current routes on the map"
+msgstr "在地图上显示当前路线"
+
+msgid "The ways of the vehicles under way, as lines on the world map with a marker on each goal."
+msgstr "行进中载具的路线，以线条显示在世界地图上，并在每个目的地加上标记。"
+
+msgid "Developer tools"
+msgstr "开发者工具"
+
+msgid "The Vehicles window that spawns vehicles and switches cheats, the test keys and the test commands. The same as vehicle-debug in the console."
+msgstr "用于生成载具和切换作弊的“Vehicles”窗口、测试按键和测试命令。与控制台中的 vehicle-debug 相同。"
+
+msgid "Tracks"
+msgstr "痕迹"
+
+msgid "Tracks of tyres and belts and the footprints of walkers on soft ground. They need Ground trails in the graphics settings."
+msgstr "轮胎和履带在松软地面上的痕迹，以及步行机的脚印。需要在图形设置中开启“地面痕迹”。"
+
+msgid "Dust"
+msgstr "扬尘"
+
+msgid "Dust from wheels that spin or slide, and from the ground under a helicopter's rotor."
+msgstr "打滑或侧滑的车轮以及直升机旋翼下方地面扬起的尘土。"
+
+msgid "Water spray"
+msgstr "水花"
+
+msgid "Spray at the bow, waves breaking on the hull, and the water that side thrusters churn up."
+msgstr "船头的浪花、拍击船体的波浪，以及侧推器搅起的水。"
+
+msgid "Wakes"
+msgstr "尾流"
+
+msgid "The foam a moving hull leaves on the water."
+msgstr "行进中的船体在水面留下的泡沫。"
+
+msgid "Exhaust smoke"
+msgstr "排气烟雾"
+
+msgid "Smoke from the exhausts of running engines."
+msgstr "运转中的发动机排气管冒出的烟。"
+
+msgid "Engines (%)"
+msgstr "发动机（%）"
+
+msgid "Engines and rotors."
+msgstr "发动机和旋翼。"
+
+msgid "Weapons (%)"
+msgstr "武器（%）"
+
+msgid "Shots of the vehicles' own weapons. The game's turrets on a vehicle go by the game's volume."
+msgstr "载具自带武器的射击声。装在载具上的游戏炮塔遵循游戏音量。"
+
+msgid "Explosions (%)"
+msgstr "爆炸（%）"
+
+msgid "Exploding vehicles and shells."
+msgstr "载具和炮弹的爆炸。"
+
+msgid "Other sounds (%)"
+msgstr "其他声音（%）"
+
+msgid "Horns, walkers' steps, reloading, turret motors and breakdowns."
+msgstr "喇叭、步行机的脚步、装填、炮塔电机和故障。"
 
 msgid "Speed limit for move orders: none, the vehicle's full speed."
 msgstr "移动命令的限速：无，载具全速。"

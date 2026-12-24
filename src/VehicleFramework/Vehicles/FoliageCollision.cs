@@ -112,17 +112,24 @@ static class FoliageCollision
     static int _odd, _ran;
 
     /// <summary>
+    /// Whether the player wants these collisions (<see cref="Display.PlayerSettings.TreeCollisions"/>, as the game started). If not, nothing
+    /// stands for what has no collision file, the engine's posts included.
+    /// </summary>
+    static bool _wanted = true;
+
+    /// <summary>
     /// Whether vehicles are stopped by the foliage object <paramref name="record"/>, one without a collision file.
     /// </summary>
-    internal static bool Stops(GameRecord record) => _on ? !DriveThrough.Has(record.StringId) : record.GetFloat("navmesh cutter") > 0;
+    internal static bool Stops(GameRecord record) => _on ? _wanted && !DriveThrough.Has(record.StringId) : record.GetFloat("navmesh cutter") > 0;
 
     /// <summary>
     /// Patches the gathering of the posts and the placing of what they stand for (from the framework's <see cref="IMod.Initialize"/>). False, with
-    /// the reason logged, when the engine no longer has what the patches need or Harmony refuses them.
+    /// the reason logged, when the engine no longer has what the patches need or Harmony refuses them. <paramref name="wanted"/>: whether the
+    /// player wants the collisions; it holds until the next start, since the engine keeps what it has gathered.
     /// </summary>
-    internal static bool Install(ModContext mod)
+    internal static bool Install(ModContext mod, bool wanted)
     {
-        _mod = mod;
+        (_mod, _wanted) = (mod, wanted);
         try
         {
             Patch(_engine = Reach(), mod.Harmony);
@@ -175,7 +182,7 @@ static class FoliageCollision
     /// </summary>
     static void AfterMeshes(FoliageZone __result)
     {
-        if (!_placing || !_on) return;
+        if (!_placing || !_on || !_wanted) return;
 
         try
         {
@@ -206,6 +213,13 @@ static class FoliageCollision
     static void AfterPosts(object __instance, ZoneCoordinate zone, List<Vector3> output, int __state)
     {
         if (!_on) return;
+
+        if (!_wanted)
+        {
+            output.RemoveRange(__state, output.Count - __state);
+            if (Interlocked.Exchange(ref _ran, 1) == 0) _mod?.Log("the foliage collision patch runs: the player wants no such collisions.");
+            return;
+        }
 
         try
         {

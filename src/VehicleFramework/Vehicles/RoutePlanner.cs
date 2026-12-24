@@ -57,6 +57,11 @@ internal static class RoutePlanner
         /// The steepest the ground may lean across the way (<see cref="GroundPaths.Ask.Tilt"/>).
         /// </summary>
         public float? Tilt { get; init; }
+        /// <summary>
+        /// The real seconds the plan may take: then the best way there is by then is taken, or it is given up (<see cref="Plan.OutOfTime"/>).
+        /// Not held to where nothing is waited for (a synchronous world, whose outcome may not hang on the clock).
+        /// </summary>
+        public float Limit { get; init; } = float.PositiveInfinity;
     }
 
     /// <summary>
@@ -101,10 +106,14 @@ internal static class RoutePlanner
         public float Seconds { get; init; }
         public float Risk { get; init; }
         public float Score { get; init; } = float.MaxValue;
+        /// <summary>
+        /// Whether it does not reach the goal because its time was up (<see cref="Ask.Limit"/>).
+        /// </summary>
+        public bool OutOfTime { get; init; }
     }
 
     /// <summary>
-    /// The plan <paramref name="ask"/> asks for; given up once <paramref name="cancelled"/> (the goal changed). <paramref name="wait"/>:
+    /// The plan <paramref name="ask"/> asks for; given up once <paramref name="cancelled"/> (the goal changed) or out of time. <paramref name="wait"/>:
     /// whether ground not read yet is waited for (false: none ever is, the synchronous world).
     /// </summary>
     public static Plan Find(TripPaths.Map world, CoarsePaths.Map coarse, GroundMap fine, Ask ask, Func<bool> cancelled, bool wait, int workers = 1,
@@ -134,13 +143,17 @@ internal static class RoutePlanner
         var watch = new Watch();
         bool stop = false;
         var outer = cancelled;
-        cancelled = () => Volatile.Read(ref stop) || outer();
+        float limit = wait ? ask.Limit : float.PositiveInfinity;
+        bool Late() => System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalSeconds >= limit;
+        cancelled = () => Volatile.Read(ref stop) || Late() || outer();
         void Run(int k, TripPaths.Found way, HashSet<(int X, int Z)> before)
         {
             // The host keeps the collision of 24 zones at a time besides the loaded ones, and one candidate driving ahead asks for up to
             // a dozen (its window's, and its far search's along a stage): more than two at once, each somewhere else, make the host
             // read the same zones over and over and all of them wait (three took four times as long each).
-            s_driving.Wait();
+            while (!s_driving.Wait(PollMillis))
+                if (cancelled()) return;
+
             try
             {
                 plans[k] = One(world, coarse, fine, ask, way, before, k, progress, watch, cancelled, wait);
@@ -195,7 +208,7 @@ internal static class RoutePlanner
         }
 
         // The candidates run until they end by themselves, or there are enough of them at the goal (fewer do once the plan took
-        // long), or the plan is given up: nothing got any farther for too long.
+        // long), or the plan is given up: nothing got any farther for too long, or its time is up.
         string gaveUp = "";
         while (threads.Any(t => t.IsAlive))
         {
@@ -229,10 +242,12 @@ internal static class RoutePlanner
         if (best >= 0) return plans[best]! with { Log = log, Millis = millis };
 
         // None reached: the one that got farthest tells why.
+        bool late = Late();
+        if (late) gaveUp = $"no way found within {limit:0} s";
         var nearest = plans.Where(p => p is not null).OrderBy(p => Vector2.Distance(Flat(p!.Points[^1]), Flat(ask.Goal))).FirstOrDefault();
         return nearest is null
-            ? new Plan([ask.From], [1], false, "no way across the world", 0, millis) { Log = log, FailedAt = ask.From }
-            : nearest with { Log = log, Millis = millis, Why = gaveUp.Length > 0 ? gaveUp : nearest.Why };
+            ? new Plan([ask.From], [1], false, gaveUp.Length > 0 ? gaveUp : "no way across the world", 0, millis) { Log = log, FailedAt = ask.From, OutOfTime = late }
+            : nearest with { Log = log, Millis = millis, Why = gaveUp.Length > 0 ? gaveUp : nearest.Why, OutOfTime = late };
     }
 
     /// <summary>

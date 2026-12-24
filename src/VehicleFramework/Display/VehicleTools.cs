@@ -29,18 +29,23 @@ sealed class VehicleTools(VehicleFrameworkMod framework, VehicleDisplay display)
     /// </summary>
     internal VehicleToolsWindow Window => field ??= new(framework, () => display.Shown, this);
 
-    internal void Register(ModContext mod)
+    /// <summary>
+    /// Registers the commands and the window; <paramref name="settings"/> is the player's settings as the engine has them, whose switch over these
+    /// tools the first command is.
+    /// </summary>
+    internal void Register(ModContext mod, ModSettingsGroup settings)
     {
-        mod.AddConsoleCommand("vehicle-debug", "vehicle-debug [on|off]", "the vehicles' test tools (the test keys, their window, vehicle-spawn, "
-            + "vehicle-recover, vehicle-despawn, the cheats, the vehicle command's damage, fuel, tip and launch) allowed or refused (off also ends the cheats); on at every start; "
-            + "without on or off it tells", c =>
-            {
-                string told = VehicleDebug.Set(Word(c, "vehicle-debug [on|off]"));
-                if (!VehicleDebug.On)
-                    foreach (var (cheat, _, _, _) in Cheats) c.Enqueue(new SetVehicleCheat(cheat, false) { Tick = c.Tick });
+        var allowed = settings.Settings.First(s => s.Key == nameof(PlayerSettings.DeveloperTools));
+        // Nothing would be left to switch the cheats off with. A new world has none on.
+        settings.Changed += changed =>
+        {
+            if (changed != allowed || VehicleDebug.On || display.Shown is null) return;
 
-                return told;
-            });
+            foreach (var (cheat, _, _, _) in Cheats) mod.Enqueue(new SetVehicleCheat(cheat, false) { Tick = mod.Tick });
+        };
+        mod.AddConsoleCommand("vehicle-debug", "vehicle-debug [on|off]", "the vehicles' test tools (the test keys, their window, vehicle-spawn, "
+            + "vehicle-recover, vehicle-despawn, the cheats, the vehicle command's damage, fuel, tip and launch) allowed or refused (off also ends the cheats); the same as "
+            + "Developer tools in the mod's settings, and kept with them; without on or off it tells", c => VehicleDebug.Set(Word(c, "vehicle-debug [on|off]"), allowed));
         mod.AddConsoleCommand("vehicle-spawn", "vehicle-spawn [vehicle[:template]]", "put an empty vehicle at the middle of the camera's view, with "
             + "its stock parts or a template's (a boat on the nearest water; a ground vehicle not in water deeper than 1 m), by its id or name; "
             + "without one, lists them; vehicle: lists its templates", c => VehicleDebug.Allowed() ? Spawn(Word(c, "vehicle-spawn [vehicle[:template]]"), c.Target, c.Tick, c.Enqueue) : "");

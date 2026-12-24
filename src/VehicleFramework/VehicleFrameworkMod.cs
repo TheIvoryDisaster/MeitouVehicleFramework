@@ -137,6 +137,11 @@ public sealed class VehicleFrameworkMod : IMod, IModDataPhase
     readonly DrawnWaves _waves = new();
 
     /// <summary>
+    /// What the player chose on the settings' Mods page.
+    /// </summary>
+    readonly PlayerSettings _settings = new();
+
+    /// <summary>
     /// The vehicle the player selected with a left click (its panel shown), null for none (host thread: a console command, a frame).
     /// </summary>
     public VehicleId? SelectedVehicle => _display?.Selected;
@@ -150,6 +155,8 @@ public sealed class VehicleFrameworkMod : IMod, IModDataPhase
         Texts.Mod = context;
         _data = context.Data;
         context.AddTranslations(Id);
+        // First of all: it gives the object what the player chose.
+        var settings = context.AddSettings(_settings);
         context.AddJobType(VehicleSeatJobs.Type, VehicleSeatJobs.Name, job => JobLabels.Seat(job, _display?.Shown));
         context.AddJobType(VehicleRepairs.Row, VehicleRepairs.RowName);
         context.AddJobType(VehicleRefuels.Type, VehicleRefuels.Name);
@@ -157,13 +164,13 @@ public sealed class VehicleFrameworkMod : IMod, IModDataPhase
         context.AddSystem("vehicle-walkers", build => build.Find<Movement.MovementSystem>() is null ? null! : new VehicleWalkers(),
             SystemAnchor.Before(StandardParts.Animation));
         if (CombatTrace.On) context.AddSystem("vehicle-combat-trace", _ => new CombatTrace(), SystemAnchor.End);
-        FoliageCollision.Install(context);
+        FoliageCollision.Install(context, _settings.TreeCollisions);
         FoliagePosts.Install(context);
         StoreReachPatch.Install(context);
-        _display = new VehicleDisplay(context, _blastEffects, _waves);
-        _display.Register();
+        _display = new VehicleDisplay(context, _settings, _blastEffects, _waves);
+        _display.Register(settings);
         var tools = new VehicleTools(this, _display);
-        tools.Register(context);
+        tools.Register(context, settings);
         VehicleIntro.Register(context, () => tools.Window.Keys);
         context.AddUi(new ComponentTexts(this));
         if (CasualtyWatch.On)
@@ -210,6 +217,7 @@ public sealed class VehicleFrameworkMod : IMod, IModDataPhase
         return new VehicleSystem(_definitions, o.RagdollEnvironment, AshGround.Over(o.GroundTypes), o.SynchronousPaths, build.Data, crashRolls, _listeners, _components, _fuels)
         {
             Waves = _waves,
+            SearchLimit = () => _settings.SearchLimit,
         };
     }
 }
