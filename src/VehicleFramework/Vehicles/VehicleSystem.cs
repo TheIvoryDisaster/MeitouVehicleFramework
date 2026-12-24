@@ -386,6 +386,69 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         // A walker stands on its feet where it is put (one put down past its fall tilt lies).
         if (v.Definition.Walker is not null) v.Walk = WalkerDynamics.Standing(v.Definition, place.Position, rotation);
         v.Crash.Clear();   // put there: no jolt
+        v.RoomChecked = null;
+    }
+
+    /// <summary>
+    /// Puts a vehicle that turns out to stand inside a rock or a tree (<see cref="VehicleRoom"/>) on the nearest free spot, upright, with whoever
+    /// and whatever is on it: once the scene round it is there after it was loaded or put there, and again when the collision changed round one
+    /// that stands. One that carries other vehicles stays.
+    /// </summary>
+    void Unstick(World world, Vehicle v)
+    {
+        var environment = _environment!;
+        if (v.RoomChecked == environment.Generation || v.RoomChecked is not null && v.GroundSpeed > MovingSpeed) return;
+        if (v.Destroyed || v.Airborne || v.Carrier is not null || v.Tilt is not null || v.Under != 0) return;
+        if (!_physics!.Tiles.Covered(v.Position, v.Definition.Radius + TileMargin)) return;
+
+        v.RoomChecked = environment.Generation;
+        if (!VehicleRoom.Stuck(environment, v.Definition, v.Position, v.Rotation) || _vehicles.Any(o => o.Under == v.Id.Value || o.Carrier?.Vehicle == v.Id)) return;
+
+        float yaw = VehicleRecovery.Heading(v.Rotation);
+        var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw);
+        Vector3 from = v.Position;
+        if (FreeSpot(world, v, yaw, turn) is not { } origin)
+        {
+            Console.Error.WriteLine($"vehicles  vehicle {v.Id.Value} is stuck in a rock or a tree at {from}, with no free spot near");
+            return;
+        }
+
+        Place(v, new PlaceVehicle(v.Id, origin, turn) { Tick = world.Tick });
+        v.RoomChecked = environment.Generation;
+        Console.Error.WriteLine($"vehicles  vehicle {v.Id.Value} was stuck in a rock or a tree at {from}: put at {origin}");
+    }
+
+    /// <summary>
+    /// Where <paramref name="v"/>'s origin goes on the nearest spot round it that it can stand or float on, clear of every collision and of the
+    /// other vehicles; null for none near.
+    /// </summary>
+    Vector3? FreeSpot(World world, Vehicle v, float yaw, Quaternion turn)
+    {
+        var d = v.Definition;
+        foreach (var p in VehicleRecovery.Round(v.Position))
+        {
+            bool water = d.Medium == VehicleMedium.Water;
+            if (!water && !VehicleRecovery.Level(world.Walkability, d, p, yaw) || !Apart(d, p, v) || Placed(world, d, p) is not { } origin) continue;
+
+            float ground = water ? origin.Y - d.Size.Y / 2 : world.Walkability.GroundHeight(p.X, p.Z, p.Y);
+            if (VehicleRoom.Free(_environment!, d, origin, turn, ground)) return origin;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Whether a vehicle of <paramref name="d"/> at <paramref name="p"/> is clear of every other but <paramref name="self"/>, by both bodies' radii.
+    /// </summary>
+    bool Apart(VehicleDefinition d, Vector3 p, Vehicle? self = null)
+    {
+        foreach (var other in _vehicles)
+        {
+            float apart = d.Radius + other.Definition.Radius;
+            if (other != self && Vector2.DistanceSquared(new(p.X, p.Z), new(other.Position.X, other.Position.Z)) < apart * apart) return false;
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -771,18 +834,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         if (!_definitions.TryGetValue(spawn.Definition, out var registered)) return spawn.Position;
 
         var d = Fitted(registered, spawn.Components);
-        bool Free(Vector3 p)
-        {
-            foreach (var other in _vehicles)
-            {
-                float apart = d.Radius + other.Definition.Radius;
-                if (Vector2.DistanceSquared(new(p.X, p.Z), new(other.Position.X, other.Position.Z)) < apart * apart) return false;
-            }
-
-            return true;
-        }
-
-        return VehicleRecovery.Spot(world.Walkability, d, spawn.Position, spawn.Yaw, Free, SpawnRings) ?? spawn.Position;
+        return VehicleRecovery.Spot(world.Walkability, d, spawn.Position, spawn.Yaw, p => Apart(d, p), SpawnRings) ?? spawn.Position;
     }
 
     /// <summary>
@@ -981,6 +1033,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         // the budget gives where every tile has trees, the ground under a fast car was not ready, and it was stopped dead for it.
         float reach = v.Definition.Radius + TileMargin;
         _physics!.Tiles.Cover(v.Position, reach + TileLead, _environment!, world.Tick, ref budget);
+        Unstick(world, v);
         if (v.GroundSpeed > VehicleExits.ExitSpeed && !v.Paused)
         {
             // An air vehicle goes any way, and needs the scene as far ahead as it takes to stop: its pilot flies no faster than it

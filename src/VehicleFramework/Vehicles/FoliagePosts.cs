@@ -12,9 +12,9 @@ using Meitou.Modding;
 namespace VehicleFramework.Vehicles;
 
 /// <summary>
-/// The foliage's posts for what flies (PATCHES.md "Foliage posts"): the engine stands a foliage object that has a navmesh cutter but no
-/// collision (most trees, many stones) in a mod's bodies' scene as a thin post up to its object's top, too thin for a pilot's look down
-/// to find. A postfix on the foliage placement notes each such object's place and top (its mesh's bounds, turned and scaled as placed).
+/// The foliage's trunks for what flies (PATCHES.md "Foliage posts"): most trees stand in the vehicles' scene as their trunk alone
+/// (<see cref="FoliageCollision"/>), too thin for a pilot's look down to find. A postfix on the foliage placement notes the place and top of each
+/// object without a collision file that stops vehicles (its mesh's bounds, turned and scaled as placed).
 /// Everything it needs is looked up by name and checked; with any fault nothing more is noted and the pilots fly by the scene alone.
 /// </summary>
 static class FoliagePosts
@@ -218,7 +218,7 @@ static class FoliagePosts
     }
 
     /// <summary>
-    /// The postfix: each cutter-only object's place and top noted, once per zone.
+    /// The postfix: the place and top of each object without a collision file that stops vehicles noted, once per zone.
     /// </summary>
     static void AfterZone(FoliageWorld __instance, FoliageZone __result)
     {
@@ -239,8 +239,7 @@ static class FoliagePosts
             foreach (var inst in __result.Instances)
             {
                 var record = inst.Mesh.Record;
-                if (record.GetPath("collision").Length != 0 || !(record.GetFloat("navmesh cutter") > 0)) continue;
-                if (Top(install, inst) is not { } top) continue;
+                if (record.GetPath("collision").Length != 0 || !FoliageCollision.Stops(record) || Top(install, inst) is not { } top) continue;
 
                 Cells.GetOrAdd(Cell(inst.Position.X, inst.Position.Z), _ => []).Add(new Vector4(inst.Position, inst.Position.Y + MathF.Max(top, MinTop)));
             }

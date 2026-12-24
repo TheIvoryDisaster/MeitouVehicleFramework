@@ -28,6 +28,7 @@ Main types by area (in `Vehicles/` unless noted):
 - Components, engine and fuel: `VehicleComponents`, `VehicleFitting`; `VehicleEngines`, `VehicleElectrics`, `VehicleFuel`, `FuelTanks`, `VehicleRefuels`.
 - Crew and cargo: `VehicleRiders`, `VehicleSeatJobs`, `VehicleDecks`, `VehicleRamps`, `VehicleDeckRoutes`, `VehicleCargo`, `VehicleInventories`, `VehicleAmmo`; `VehicleAnchors`.
 - Damage: `VehicleCrashes`, `VehicleCollisions`, `VehicleSieges`, `VehicleBlasts`, `VehicleRepairs`.
+- Rocks and trees: `FoliageCollision` with `TrunkShape`, `RoughMesh` and `DriveThrough` (what of them stops a vehicle), `FoliagePosts` (for pilots), `VehicleRoom` (a vehicle found inside one).
 - State: `VehicleSave`, `VehicleSnapshot` (what the display gets), `VehicleOrders`, `PlayerMoves` and `VehicleCommands` (what comes in).
 - Interface, in `Display/`: `VehicleMenuRows`, `VehiclePicker`, `VehicleWindow`, `VehicleToolbar`, `VehicleHud`, `VehicleConsole`, `VehicleTools` with its window `VehicleToolsWindow`.
 
@@ -65,6 +66,7 @@ Made on purpose: don't tune them away or "fix" them. Those marked (user) are the
 - Speed limit, flying height and combat stance are the vehicle's own, never its driver's (user). The speed limit holds for move orders only, not under direct control or in combat (user).
 - Vehicles sent by one order go together, and stop as a whole when any of them can't go on (user).
 - A move order is not acted on at once: the vehicle goes on with what it was doing until the button shows to be a click (then a planned move) or held (then direct control, with nothing planned). A stop, a refusal and the combat AI's letting go don't wait (user). `PlayerMoves` alone tells the two apart; everything after it is told which it is.
+- What the game gives a collision keeps it. Of the rest everything stops a vehicle but what is listed in `DriveThrough` (user), and of a plant only its trunk (user). The shapes are rough on purpose: few triangles matter more than a good fit (user). A vehicle found inside a rock or a tree after a load is moved beside it (user).
 - Direct control is simple: straight at the point, no path and no stuck handling. In flight it has no protection either: the player may fly into the ground (user).
 - A vehicle that lacks a required component, has too little power or is out of fuel is refused orders with the reason. Its seats, storage, damage and repair work as ever.
 

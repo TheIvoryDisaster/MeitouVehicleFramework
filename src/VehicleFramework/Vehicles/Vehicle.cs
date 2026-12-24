@@ -306,6 +306,11 @@ internal sealed class Vehicle(VehicleId id, VehicleDefinition definition, BodyHa
     internal long StowedAt = -1;
     internal int StowedGeneration;
     /// <summary>
+    /// The collision's generation it was last found to stand clear of rocks and trees at (null: not looked at since it was loaded or put
+    /// there; <see cref="VehicleRoom"/>). Not saved: a loaded vehicle is looked at anew.
+    /// </summary>
+    internal int? RoomChecked;
+    /// <summary>
     /// Whether its hull touched the ground at the last tick (a beaching hull's, <see cref="WaterHull.Beaches"/>).
     /// </summary>
     public bool Aground { get; set; }

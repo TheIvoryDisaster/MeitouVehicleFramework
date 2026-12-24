@@ -61,18 +61,26 @@ internal static class VehicleRecovery
     {
         if (d.Medium == VehicleMedium.Water) return at;
 
+        foreach (var p in Round(at, rings))
+            if (Level(walk, d, p, yaw) && free?.Invoke(p) != false) return p;
+
+        return null;
+    }
+
+    /// <summary>
+    /// The spots looked at round <paramref name="at"/>, itself first, then ring by ring outward.
+    /// </summary>
+    internal static IEnumerable<Vector3> Round(Vector3 at, int rings = Rings)
+    {
         for (int ring = 0; ring <= rings; ring++)
         {
             int count = ring == 0 ? 1 : Math.Min(PointsPerRing * ring, MaxRingPoints);
             for (int k = 0; k < count; k++)
             {
                 float angle = MathF.Tau * k / count;
-                var p = at + new Vector3(MathF.Cos(angle), 0, MathF.Sin(angle)) * (ring * RingStep);
-                if (Level(walk, d, p, yaw) && free?.Invoke(p) != false) return p;
+                yield return at + new Vector3(MathF.Cos(angle), 0, MathF.Sin(angle)) * (ring * RingStep);
             }
         }
-
-        return null;
     }
 
     internal static bool Level(IWalkability walk, VehicleDefinition d, Vector3 p, float yaw)

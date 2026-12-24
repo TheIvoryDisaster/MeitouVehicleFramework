@@ -157,6 +157,7 @@ public sealed class VehicleFrameworkMod : IMod, IModDataPhase
         context.AddSystem("vehicle-walkers", build => build.Find<Movement.MovementSystem>() is null ? null! : new VehicleWalkers(),
             SystemAnchor.Before(StandardParts.Animation));
         if (CombatTrace.On) context.AddSystem("vehicle-combat-trace", _ => new CombatTrace(), SystemAnchor.End);
+        FoliageCollision.Install(context);
         FoliagePosts.Install(context);
         StoreReachPatch.Install(context);
         _display = new VehicleDisplay(context, _blastEffects, _waves);
