@@ -1,7 +1,9 @@
 using System.Numerics;
+using Meitou.Data.Fcs;
 using Meitou.Simulation;
 using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Combat;
+using Meitou.Simulation.Movement;
 using VehicleFramework.Vehicles;
 
 namespace VehicleFramework.Tests.Simulation;
@@ -80,6 +82,71 @@ public class SeatedBodyTests
         Assert.True(v.Passive[DriverSeat]);
         Assert.True(v.Driver.IsNone);
         Assert.False(v.DrivenBy(animal));
+    }
+
+    const string Rider = "test-riding-animal", Other = "test-other-animal";
+
+    /// <summary>
+    /// The clips of two animals of the data, of which only <see cref="Rider"/> has a riding clip.
+    /// </summary>
+    static AnimationSystem Clips()
+    {
+        const uint NewRecord = 0x10;
+        const string Ride = "test-ride", Idle = "test-idle";
+        var file = new FcsFile();
+        FcsRecord Add(string id, FcsRecordType type, string name)
+        {
+            var record = new FcsRecord { StringId = id, Name = name, RecordType = type, Flags = NewRecord };
+            file.Records.Add(record);
+            return record;
+        }
+
+        Add(Ride, FcsRecordType.AnimalAnimation, SeatDefinition.AnimalClip).Bools["loop"] = true;
+        Add(Idle, FcsRecordType.AnimalAnimation, "idle1").Bools["idle"] = true;
+        Add(Rider, FcsRecordType.AnimalCharacter, Rider).References["animations"] = [new FcsReference(Idle, 0, 0, 0), new FcsReference(Ride, 0, 0, 0)];
+        Add(Other, FcsRecordType.AnimalCharacter, Other).References["animations"] = [new FcsReference(Idle, 0, 0, 0)];
+        var db = new Meitou.Data.GameDatabase();
+        db.Apply(file, "test.mod");
+        return new AnimationSystem(Meitou.Data.Gameplay.AnimationLibrary.FromDatabase(db), new Meitou.Data.Gameplay.AnimationLengths());
+    }
+
+    static CharacterId Animal(SimWorld sim, string record)
+    {
+        var id = Person(sim, -20, 0);
+        var cold = Cold(sim, id);
+        (cold.RecordId, cold.Fighter) = (record, new Fighter(null) { IsAnimal = true });
+        return id;
+    }
+
+    static float HeightOverSeat(SimWorld sim, Vehicle v, CharacterId id)
+    {
+        Assert.True(sim.World.Characters.TryResolveNext(id, out int slot));
+        return Vector3.Transform(sim.World.Characters.Next[slot].Position - v.Position, Quaternion.Conjugate(v.Rotation)).Y
+            - v.Definition.Seats[DriverSeat].Position.Y;
+    }
+
+    [Theory]
+    [InlineData(Rider, true)]
+    [InlineData(Other, false)]
+    public void OnlyAnAnimalWithARidingClipSitsOnTheCushion(string record, bool rides)
+    {
+        using var sim = new SimWorld(definitions: Definitions, animation: Clips());
+        var id = sim.Spawn(OpenCar);
+        var animal = Animal(sim, record);
+        Assert.True(sim.Seat(id, animal));
+        sim.RunSeconds(1);
+
+        var v = sim.Get(id);
+        float height = rides ? v.Definition.Seats[DriverSeat].Cushion : 0;
+        Assert.Equal(rides ? SeatDefinition.AnimalClip : null, Cold(sim, animal).ActionClip);
+        Assert.Equal(height, HeightOverSeat(sim, v, animal), 0.01f);
+
+        // One who is down lies there too, and nothing of the seat is left once it is out.
+        KnockOut(sim, animal);
+        sim.RunSeconds(1);
+        Assert.Equal(height, HeightOverSeat(sim, v, animal), 0.01f);
+        sim.InTick(world => Assert.True(sim.Vehicles.Unseat(world, animal)));
+        Assert.Null(Cold(sim, animal).ActionClip);
     }
 
     [Fact]

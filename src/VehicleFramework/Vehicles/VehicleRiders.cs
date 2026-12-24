@@ -168,7 +168,7 @@ internal static class VehicleRiders
         v.Riders[seat] = table.IdOf(slot);
         v.SeatedAt[seat] = world.Tick;
         v.Passive[seat] = !Acts(cold);
-        Hold(cold, v, seat);
+        Hold(world, cold, v, seat);
         Rest(cold, cold.Medical is { Incapacitated: true } && KeepsDown(v, seat));
         Keep(world, v, seat, slot);
         if (CombatTrace.On) CombatTrace.Seat(world, v, seat, v.Riders[seat], slot, null);
@@ -182,14 +182,16 @@ internal static class VehicleRiders
 
     /// <summary>
     /// Marks <paramref name="cold"/> as sitting in <paramref name="seat"/> of <paramref name="v"/>: the framework's seat, the engine's hold on it
-    /// (its own movement stops) and the seat's clip; a weapon station it works is the weapons' step's (<see cref="VehicleWeapons"/>).
+    /// (its own movement stops) and the seat's clip, an animal's its own (<see cref="Ride"/>); a weapon station it works is the weapons' step's
+    /// (<see cref="VehicleWeapons"/>).
     /// </summary>
-    static void Hold(CharacterCold cold, Vehicle v, int seat)
+    static void Hold(World world, CharacterCold cold, Vehicle v, int seat)
     {
         cold.SetMod(new VehicleSeat(v.Id, seat));
         if (cold.ModHold?.By != v.Id.Carrier) cold.ModHold = new CharacterHold(v.Id.Carrier);
         // A walker plays no clip of the seat's: the game's own gait, for the speed it is moved at.
         cold.ModClip = v.Definition.Seats[seat].Walks ? null : new ModClip(ClipOf(v, v.Definition.Seats[seat]), long.MaxValue);
+        Ride(cold, !v.Definition.Seats[seat].Walks && HasRide(world, cold));
 
         // The engine finds a character's water state in its own movement step, which a held one skips: whoever swam to a boat kept the
         // swimmer's state on its seat (the swimming idle clip, no shooting from its turret). A seat is dry.
@@ -205,8 +207,31 @@ internal static class VehicleRiders
         cold.SetMod<VehicleSeat>(null);
         cold.ModHold = null;
         cold.ModClip = null;
+        Ride(cold, false);
         VehicleWeapons.Left(cold);
     }
+
+    /// <summary>
+    /// An animal sits by its <see cref="SeatDefinition.AnimalClip"/> (<paramref name="on"/>; off: no more). The engine plays a mod's clip
+    /// (<c>ModClip</c>) on people only; an animal plays one of its own records, as its job's clip.
+    /// </summary>
+    static void Ride(CharacterCold cold, bool on)
+    {
+        if (on) cold.ActionClip = SeatDefinition.AnimalClip;
+        else if (Rides(cold)) cold.ActionClip = null;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="cold"/> sits by a clip of its own (<see cref="Ride"/>), on the cushion instead of with its feet at the seat's point.
+    /// </summary>
+    static bool Rides(CharacterCold cold) => cold.ActionClip == SeatDefinition.AnimalClip;
+
+    /// <summary>
+    /// Whether <paramref name="cold"/> is an animal with a riding clip among its records.
+    /// </summary>
+    static bool HasRide(World world, CharacterCold cold) =>
+        Animal(cold) && world.SystemOf<Movement.AnimationSystem>()?.Library.Animal(cold.RecordId) is { } clips
+        && clips.Actions.Any(a => a.Name == SeatDefinition.AnimalClip);
 
     /// <summary>
     /// Puts the character in <paramref name="seat"/> of <paramref name="v"/> (its slot <paramref name="slot"/>, -1 when it is gone) out of the
@@ -319,7 +344,7 @@ internal static class VehicleRiders
         if (v.Definition.Drives(from) && !v.Definition.Drives(seat) && v.Driver.IsNone) v.Route.Set(null);
         v.Riders[seat] = world.Characters.IdOf(slot);
         v.SeatedAt[seat] = v.SeatedAt[from];
-        Hold(cold, v, seat);
+        Hold(world, cold, v, seat);
         Keep(world, v, seat, slot);
         if (CombatTrace.On) CombatTrace.Seat(world, v, from, v.Riders[seat], slot, LeaveReason.Switch);
         if (CombatTrace.On) CombatTrace.Seat(world, v, seat, v.Riders[seat], slot, null);
@@ -349,7 +374,7 @@ internal static class VehicleRiders
         foreach (var (seat, slot) in new[] { (a, sb), (b, sa) })
         {
             var cold = table.Cold(slot)!;
-            Hold(cold, v, seat);
+            Hold(world, cold, v, seat);
             Rest(cold, cold.Medical is { Incapacitated: true } && KeepsDown(v, seat));
             Keep(world, v, seat, slot);
             if (CombatTrace.On) CombatTrace.Seat(world, v, seat == a ? b : a, v.Riders[seat], slot, LeaveReason.Switch);
@@ -378,10 +403,12 @@ internal static class VehicleRiders
         }
 
         ref var hot = ref world.Characters.Next[slot];
-        hot.Position = v.Position + Vector3.Transform(place.Position, v.Rotation);
+        var cold = world.Characters.Cold(slot);
+        var at = cold is not null && Rides(cold) ? place.Position + new Vector3(0, place.Cushion, 0) : place.Position;
+        hot.Position = v.Position + Vector3.Transform(at, v.Rotation);
         hot.Yaw = Facing(v, place.Yaw);
         hot.Velocity = Vector3.Zero;
-        if (world.Characters.Cold(slot) is not { ModHold: { } hold } cold) return;
+        if (cold is not { ModHold: { } hold }) return;
 
         hold.Lean = Lean(v, place.Yaw, place.Pitch);
         if (place.MovingClip is not null && ClipOf(v, place) is var clip && cold.ModClip?.Name != clip) cold.ModClip = new ModClip(clip, long.MaxValue);

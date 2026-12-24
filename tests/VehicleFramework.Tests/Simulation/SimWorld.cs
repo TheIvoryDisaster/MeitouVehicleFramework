@@ -31,11 +31,11 @@ sealed class SimWorld : IDisposable
     /// <summary>
     /// A new world, or one loaded from <paramref name="save"/> (what <see cref="Save"/> wrote). Its water is flat unless a test gives it
     /// <paramref name="waves"/> (<see cref="IHullWaves"/>; the game's come from the drawn water). <paramref name="components"/> are registered
-    /// besides <see cref="TestVehicles.Components"/>.
+    /// besides <see cref="TestVehicles.Components"/>. The characters play no clips unless a test gives their <paramref name="animation"/>.
     /// </summary>
     public SimWorld(IReadOnlyList<IVehicleListener>? listeners = null, IReadOnlyDictionary<string, VehicleDefinition>? definitions = null, float? lakeBed = null,
         byte[]? save = null, bool carrying = false, bool combat = false, Func<float, float, float>? shape = null, IHullWaves? waves = null,
-        IEnumerable<ComponentDefinition>? components = null)
+        IEnumerable<ComponentDefinition>? components = null, AnimationSystem? animation = null)
     {
         var registered = TestVehicles.Components.Values.Concat(components ?? []).ToDictionary(c => c.Id);
         definitions ??= TestVehicles.All;
@@ -55,6 +55,7 @@ sealed class SimWorld : IDisposable
         List<Meitou.Simulation.ITickSystem> systems = [new Meitou.Simulation.Player.PlayerSystem(), _serial, movement];
         if (carrying) systems.Add(new Meitou.Simulation.Carrying.CarrySystem(Meitou.Data.Gameplay.GameConstants.Default, Meitou.Simulation.Bodies.BodyOptions.Default));
         if (combat) systems.Add(Combat());
+        if (animation is not null) systems.Add(animation);
         systems.Add(Vehicles);
         World = new World(new WorldSettings { Threads = 1, PublishSnapshots = false }, Walk, [.. systems]);
         if (save is not null)

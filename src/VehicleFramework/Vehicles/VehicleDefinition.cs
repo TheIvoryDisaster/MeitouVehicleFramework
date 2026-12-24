@@ -852,6 +852,17 @@ public sealed record SeatDefinition(Vector3 Position)
     /// </summary>
     public string? MovingClip { get; init; }
     /// <summary>
+    /// The ANIMAL_ANIMATION record an animal holds while seated, when its own <c>animations</c> list has one of this name: a clip a mod's data adds
+    /// (docs/seats-and-cargo.md "Animals"), its origin on the cushion against the backrest. An animal without one stands in its idles, its feet at
+    /// <see cref="Position"/>.
+    /// </summary>
+    public const string AnimalClip = "vehicle ride";
+    /// <summary>
+    /// How high over <see cref="Position"/> the cushion's top is (units; the game's chair pose sits 4.5 over its feet): where an animal with an
+    /// <see cref="AnimalClip"/> sits.
+    /// </summary>
+    public float Cushion { get; init; } = 4.5f;
+    /// <summary>
     /// Which way its rider faces, turned from straight ahead about the vehicle's up (radians; a bench along a side: a quarter turn).
     /// A gunner's too: give it its station's yaw for one who faces along the gun.
     /// </summary>
