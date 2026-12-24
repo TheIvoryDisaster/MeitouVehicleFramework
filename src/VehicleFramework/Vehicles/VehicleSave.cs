@@ -41,6 +41,12 @@ static class VehicleSave
         public int FlightMode { get; init; }
         public bool Flying { get; init; }
         /// <summary>
+        /// Whether an air vehicle fell, its rotor's speed then and its engine's share of power (absent: not falling, and full power).
+        /// </summary>
+        public bool Falling { get; init; }
+        public float? Rotor { get; init; }
+        public float? Power { get; init; }
+        /// <summary>
         /// Who holds each seat as a job, by seat, as <see cref="Riders"/> are written (null: nobody).
         /// </summary>
         public string[]? SeatJobs { get; init; }
@@ -155,6 +161,9 @@ static class VehicleSave
             Engine = v.Engine,
             FlightMode = (int)v.FlightMode,
             Flying = v.Flying,
+            Falling = v.Falling,
+            Rotor = v.Rotor,
+            Power = v.Power,
             SeatJobs = v.SeatJobs is { } jobs && jobs.Any(j => !j.IsNone) ? [.. jobs.Select(j => j.ToString())] : null,
             Wheels = v.Wheels,
             Motion = v.Motion,
@@ -228,6 +237,9 @@ static class VehicleSave
                 Engine = e.Engine,
                 FlightMode = e.FlightMode == (int)FlightMode.Hover ? FlightMode.Hover : FlightMode.Land,
                 Flying = e.Flying,
+                Falling = e.Falling,
+                Rotor = e.Rotor,
+                Power = e.Power,
                 SeatJobs = e.SeatJobs?.Select(Rider).ToArray(),
                 Wheels = e.Wheels,
                 Motion = e.Motion,
