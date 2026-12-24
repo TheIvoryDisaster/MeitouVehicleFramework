@@ -146,6 +146,36 @@ public class SaveTests
         Assert.Equal(before.Vehicles.Scene!.Simulation.Bodies[car.Body].LocalInertia, after.Vehicles.Scene!.Simulation.Bodies[loaded.Body].LocalInertia);
     }
 
+    /// <summary>
+    /// A car saved while it waits, coasting, for the ground round it to be built (as at the first steps of a loaded world) coasts on in the world
+    /// loaded from that save as far as in the world it was saved from: saved held without its motion, it stood dead.
+    /// </summary>
+    [Fact]
+    public void ACarSavedWhileItWaitsForTheGroundCoastsOnWhenLoaded()
+    {
+        const float shove = 60, share = 0.9f;
+        using var first = new SimWorld();
+        var id = first.Spawn(TestVehicles.Car, x: 10, z: 5, yaw: 0.3f);
+        first.RunSeconds(3);
+        first.Send(tick => new ShoveVehicle(id, new Vector3(0, 0, shove)) { Tick = tick });
+        first.Run(10);
+
+        using var before = new SimWorld(save: first.Save());
+        before.Run(1);
+        var car = Assert.Single(before.Vehicles.All);
+        Assert.True(car.Paused);
+        var start = car.Position;
+
+        using var after = new SimWorld(save: before.Save());
+        var loaded = Assert.Single(after.Vehicles.All);
+        before.RunSeconds(3);
+        after.RunSeconds(3);
+
+        float went = Vector3.Distance(start, car.Position), loadedWent = Vector3.Distance(start, loaded.Position);
+        Assert.True(went > shove / 10, $"the car coasted only {went}");
+        Assert.True(loadedWent > share * went, $"the loaded car went {loadedWent}, the one it was saved from {went}");
+    }
+
     [Fact]
     public void TwoWorldsLoadedFromOneSaveStayInStep()
     {
