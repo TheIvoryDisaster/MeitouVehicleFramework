@@ -98,6 +98,54 @@ public class SaveTests
         Assert.True(loadedWent > share * went, $"the loaded car went {loadedWent}, the one it was saved from {went}");
     }
 
+    /// <summary>
+    /// A load changed by less than the least change the body is given (fuel burnt a little) is kept as it was, and so is it through a save: counted
+    /// anew in the loaded world, it was hashed otherwise there from the first tick and gave the body another mass once it moved.
+    /// </summary>
+    [Fact]
+    public void AParkedCarWhoseLoadWasKeptStaysInStepThroughASave()
+    {
+        const float burnt = 0.4f;
+        using var before = FuelTests.World();
+        var id = before.Spawn(FuelTests.FuelCar, 30, -20, 0.6f);
+        FuelTests.SetFuel(before, id, FuelTests.ChassisTank);
+        before.RunSeconds(2);
+        FuelTests.SetFuel(before, id, FuelTests.ChassisTank - burnt);
+        before.RunSeconds(3);
+        var car = before.Get(id);
+        Assert.NotEqual(FuelTests.InTanks(car) * VehicleDefinition.FuelDensity, car.Load);
+
+        using var after = FuelTests.World(before.Save());
+        Assert.Equal(car.Load, Assert.Single(after.Vehicles.All).Load);
+        for (int tick = 0; tick < 150; tick++)
+        {
+            before.Run(1);
+            after.Run(1);
+            Assert.True(before.Hash() == after.Hash(), $"the loaded world parted at tick {tick}");
+        }
+    }
+
+    /// <summary>
+    /// A car saved coasting with a load its body was given has that mass in its body in the loaded world, not its definition's.
+    /// </summary>
+    [Fact]
+    public void ACarSavedCoastingHasItsBodysMassInTheLoadedWorld()
+    {
+        using var before = FuelTests.World();
+        var id = before.Spawn(FuelTests.FuelCar, 30, -20, 0.6f);
+        before.RunSeconds(3);
+        before.Send(tick => new ShoveVehicle(id, new Vector3(0, 0, 40)) { Tick = tick });
+        before.Run(5);
+        var car = before.Get(id);
+        Assert.False(car.Held);
+        Assert.True(car.BodyMass > car.Definition.Mass);
+
+        using var after = FuelTests.World(before.Save());
+        var loaded = Assert.Single(after.Vehicles.All);
+        Assert.Equal(car.BodyMass, loaded.BodyMass);
+        Assert.Equal(before.Vehicles.Scene!.Simulation.Bodies[car.Body].LocalInertia, after.Vehicles.Scene!.Simulation.Bodies[loaded.Body].LocalInertia);
+    }
+
     [Fact]
     public void TwoWorldsLoadedFromOneSaveStayInStep()
     {
