@@ -2345,7 +2345,8 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
                 Wheels = [.. v.Wheels.Select(wheel => wheel.Compression)],
                 Motion = Motion(v),
                 Still = v.StillTicks,
-                Held = v.Held,
+                // One that waits for the ground with its motion kept is saved moving: saved held, it stood dead in the loaded world.
+                Held = v.Held && !v.Paused,
                 Load = v.Load > 0 ? v.Load : null,
                 BodyMass = v.BodyMass > 0 ? v.BodyMass : null,
                 Down = v.Down,
@@ -2382,13 +2383,13 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         : null;
 
     /// <summary>
-    /// A body's velocity to save, linear then angular (null: at rest or held).
+    /// A body's velocity to save, linear then angular: a paused one's kept motion (<see cref="Vehicle.Paused"/>; null: at rest or held).
     /// </summary>
     float[]? Motion(Vehicle v)
     {
-        if (v.Held || _physics is null) return null;
+        if (v.Held && v.Kept is null || _physics is null) return null;
 
-        var velocity = _physics.Simulation.Bodies[v.Body].Velocity;
+        var velocity = v.Kept ?? _physics.Simulation.Bodies[v.Body].Velocity;
         var (linear, angular) = (velocity.Linear, velocity.Angular);
         return linear == Vector3.Zero && angular == Vector3.Zero ? null : [linear.X, linear.Y, linear.Z, angular.X, angular.Y, angular.Z];
     }
