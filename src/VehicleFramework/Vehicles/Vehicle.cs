@@ -165,7 +165,8 @@ internal sealed class Vehicle(VehicleId id, VehicleDefinition definition, BodyHa
     }
     /// <summary>
     /// What it carries on top of its definition's mass, in kilograms (<see cref="VehicleWeights"/>): its riders, its deck
-    /// passengers, its inventory and its fuel. Not saved: counted again on the first tick after a load.
+    /// passengers, its inventory and its fuel. Saved with the mass its body was last given (<see cref="BodyMass"/>): counted anew
+    /// after a load, a load kept within the least change came back otherwise.
     /// </summary>
     public float Load { get; set; }
     public float Mass => Definition.Mass + Load;
