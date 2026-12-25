@@ -84,6 +84,75 @@ public class DeckNavmeshTests
         Assert.NotEmpty(nav.Path(ground, On(0, (WallNear + WallFar) / 2)));
     }
 
+    /// <summary>
+    /// A drawbridge that comes down well in on a wall's top, at a gentle slope.
+    /// </summary>
+    static readonly VehicleDefinition Drawbridge = Definition with { Ramp = new RampDefinition(new Vector3(0, Upper, -48), 20, 40) { Seconds = 1, Lowered = 0.6f } };
+
+    /// <summary>
+    /// With <paramref name="room"/> between the plate's free edge and the back parapet: rails to its very edge left no way off it onto such a
+    /// walkway, not even with 14 where it lay across the mesh's cells.
+    /// </summary>
+    [Theory]
+    [InlineData(0, 10)]
+    [InlineData(0, 14)]
+    [InlineData(0.2f, 10)]
+    [InlineData(0.2f, 14)]
+    [InlineData(0.4f, 8)]
+    [InlineData(0.4f, 10)]
+    [InlineData(0.4f, 14)]
+    [InlineData(0.785f, 8)]
+    [InlineData(0.785f, 10)]
+    [InlineData(0.785f, 14)]
+    public void OnANarrowWalkwayAWalkerGetsOffTheRampToBothSides(float yaw, float room)
+    {
+        const float Top = 30, Before = 30, Parapet = 14;
+        using var sim = new SimWorld(definitions: new Dictionary<string, VehicleDefinition> { [Tower] = Drawbridge });
+        sim.Walk.Floors = (_, z) => z < WallNear ? SimWorld.Ground + Top : null;
+        var tower = sim.Get(sim.Spawn(Tower));
+        sim.RunSeconds(3);
+        sim.Send(tick => new RampOrder(tower.Id, true) { Tick = tick });
+        sim.RunSeconds(4);
+
+        // The walkway between two parapets: the plate passes over the front one.
+        var edge = tower.Position + Vector3.Transform(Drawbridge.Ramps[0].Edge(1, tower.Ramps[0].Fit), tower.Rotation);
+        float back = edge.Z - room, front = edge.Z + Before;
+        NavBox Wall(float z) => new(new Vector3(0, SimWorld.Ground + Top + Parapet / 2, z), Quaternion.Identity, new Vector3(150, Parapet / 2, 5), Walkable: false);
+        var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw);
+        var shape = VehicleDeckNav.Shape(sim.Vehicles.View(sim.World, tower.Id)!)!;
+        shape = shape with
+        {
+            Position = Vector3.Transform(shape.Position, turn),
+            Boxes =
+            [
+                .. shape.Boxes.Append(Wall(back - 5)).Append(Wall(front + 5))
+                    .Select(b => b with { Centre = Vector3.Transform(b.Centre, turn), Rotation = turn * b.Rotation }),
+            ],
+        };
+        Vector3 On(float x, float z, float height) => Vector3.Transform(new Vector3(x, SimWorld.Ground + height, z), turn);
+        var ground = On(60, 20, 0);
+        var nav = new DeckNavmesh(shape, (x, z) =>
+        {
+            var at = Vector3.Transform(new Vector3(x, 0, z), Quaternion.Inverse(turn));
+            return SimWorld.Ground + (at.Z < front + 10 && at.Z > back - 10 ? Top : 0);
+        }, ground, On(140, edge.Z + 12, Top));
+
+        Assert.NotEmpty(nav.Path(ground, On(40, edge.Z + 12, Top)));
+        Assert.NotEmpty(nav.Path(ground, On(-40, edge.Z + 12, Top)));
+    }
+
+    [Fact]
+    public void ARampOnTheGroundHasNoStepsAtItsSides()
+    {
+        using var sim = new SimWorld(definitions: new Dictionary<string, VehicleDefinition> { [Tower] = Drawbridge });
+        var tower = sim.Get(sim.Spawn(Tower));
+        sim.RunSeconds(3);
+        sim.Send(tick => new RampOrder(tower.Id, true) { Tick = tick });
+        sim.RunSeconds(4);
+        Assert.True(tower.Ramps[0].Open);
+        Assert.Equal(default, tower.Ramps[0].OffSides);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(0.25f)]

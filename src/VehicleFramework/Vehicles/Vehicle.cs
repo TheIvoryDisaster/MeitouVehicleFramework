@@ -1089,6 +1089,12 @@ internal sealed class RampState
     /// </summary>
     public bool Fitted;
     /// <summary>
+    /// How far up from its free edge a plate lying on a building's floor (a wall's top) is low enough over the floor beside it to be left there, on
+    /// each side (units along it; X: the side of the lower x in the ramp's frame): there no rail stands and steps lead down in the navmesh
+    /// (<see cref="VehicleDeckNav"/>). 0 on the ground.
+    /// </summary>
+    public Vector2 OffSides;
+    /// <summary>
     /// Whether it is fully down and staying down: the deck is open from its side.
     /// </summary>
     public bool Open => Down && Lowered >= 1;

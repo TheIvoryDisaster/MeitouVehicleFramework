@@ -17,6 +17,17 @@ public static class VehicleDeckNav
     internal const float FenceHeight = 12, PlateThickness = 2;
     const float RailHalfWidth = 1;
     /// <summary>
+    /// The steps beside a plate lying on a wall's top (<see cref="SideSteps"/>): how many, and how high and wide each is (units). The engine's
+    /// mesh climbs 5 between two of its cells, which the plate's own slope across a cell 2 wide takes a good part of.
+    /// </summary>
+    const int SideStepCount = 3;
+    const float SideStep = 2.5f, SideStepWidth = 4;
+    /// <summary>
+    /// How high over the floor beside it a plate may lie for its steps to reach that floor, and how far beside it that floor is needed: past the
+    /// last step by the width a walker keeps from an edge (units).
+    /// </summary>
+    internal const float SideDrop = (SideStepCount + 1) * SideStep, SideRoom = SideStepCount * SideStepWidth + 3;
+    /// <summary>
     /// The thickness of a pocket's fence and of its floor slab (units).
     /// </summary>
     const float PocketWall = 1.5f, PocketFloor = 4;
@@ -83,7 +94,7 @@ public static class VehicleDeckNav
             boxes.Add(Box(v, b.Centre, b.Size / 2, walkable: false));
         Wheels(v, boxes);
         for (int i = 0; i < d.Ramps.Count && i < v.Ramps.Count; i++)
-            if (v.Ramps[i].Open) Plate(v, d.Ramps[i], v.Ramps[i].Fit, boxes);
+            if (v.Ramps[i].Open) Plate(v, d.Ramps[i], v.Ramps[i], boxes);
         Steps(v, boxes);
 
         return new NavRuntimeShape(Key(v.Id), v.Position, boxes);
@@ -483,20 +494,40 @@ public static class VehicleDeckNav
     }
 
     /// <summary>
-    /// A lowered plate as a slab under its surface, from the hinge to its free edge at its fitted length (<paramref name="fit"/>), with a rail
-    /// along each side (nobody steps off its sides into the air: the mesh over the plate reached past them).
+    /// A lowered plate as a slab under its surface, from the hinge to its free edge at its fitted length, with a rail along each side (nobody
+    /// steps off its sides into the air: the mesh over the plate reached past them). Low over a wall's top the rail ends
+    /// (<see cref="RampView.OffSides"/>) and steps lead down there: on a narrow walkway there is no way past the free edge.
     /// </summary>
-    static void Plate(VehicleSnapshot v, RampDefinition ramp, float fit, List<NavBox> boxes)
+    static void Plate(VehicleSnapshot v, RampDefinition ramp, RampView state, List<NavBox> boxes)
     {
-        var (origin, turn, length) = ramp.Plate(1, fit);
+        var (origin, turn, length) = ramp.Plate(1, state.Fit);
         var centre = origin + Vector3.Transform(new Vector3(0, -PlateThickness / 2, -length / 2), turn);
         boxes.Add(new NavBox(v.World(centre), v.Rotation * turn, new Vector3(ramp.Width / 2, PlateThickness / 2, length / 2), Walkable: true));
 
-        var rail = new Vector3(RailHalfWidth, FenceHeight / 2, length / 2);
         foreach (float side in (ReadOnlySpan<float>)[-1, 1])
         {
-            var middle = origin + Vector3.Transform(new Vector3(side * (ramp.Width / 2 + RailHalfWidth), FenceHeight / 2, -length / 2), turn);
-            boxes.Add(new NavBox(v.World(middle), v.Rotation * turn, rail, Walkable: false));
+            float off = MathF.Min(side < 0 ? state.OffSides.X : state.OffSides.Y, length);
+            var rail = new Vector3(RailHalfWidth, FenceHeight / 2, (length - off) / 2);
+            var middle = origin + Vector3.Transform(new Vector3(side * (ramp.Width / 2 + RailHalfWidth), FenceHeight / 2, -rail.Z), turn);
+            if (rail.Z > 0) boxes.Add(new NavBox(v.World(middle), v.Rotation * turn, rail, Walkable: false));
+            if (off > 0) SideSteps(v, ramp, side, off, (origin, turn, length), boxes);
+        }
+    }
+
+    /// <summary>
+    /// The steps beside the last <paramref name="off"/> units of a plate, down to the floor it lies on: strips along it, level with it at its free
+    /// edge and each <see cref="SideStep"/> lower than the one before where they begin.
+    /// </summary>
+    static void SideSteps(VehicleSnapshot v, RampDefinition ramp, float side, float off, (Vector3 Origin, Quaternion Turn, float Length) plate,
+        List<NavBox> boxes)
+    {
+        for (int step = 1; step <= SideStepCount; step++)
+        {
+            float drop = step * SideStep, run = MathF.Sqrt(off * off + drop * drop);
+            var lean = plate.Turn * Quaternion.CreateFromAxisAngle(Vector3.UnitX, -MathF.Atan2(drop, off));
+            var free = new Vector3(side * (ramp.Width / 2 + (step - 0.5f) * SideStepWidth), 0, -plate.Length);
+            var middle = plate.Origin + Vector3.Transform(free, plate.Turn) + Vector3.Transform(new Vector3(0, -PlateThickness / 2, run / 2), lean);
+            boxes.Add(new NavBox(v.World(middle), v.Rotation * lean, new Vector3(SideStepWidth, PlateThickness, run) / 2, Walkable: true));
         }
     }
 

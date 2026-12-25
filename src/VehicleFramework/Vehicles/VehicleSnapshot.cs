@@ -527,6 +527,10 @@ public readonly record struct SlotView(SlotDefinition Slot, ComponentDefinition?
 public readonly record struct RampView(float Lowered, bool Down, float Fit)
 {
     /// <summary>
+    /// How far up from its free edge it is left at each side (units; <see cref="RampState.OffSides"/>).
+    /// </summary>
+    public Vector2 OffSides { get; init; }
+    /// <summary>
     /// Whether it is fully down and staying down.
     /// </summary>
     public bool Open => Down && Lowered >= 1;

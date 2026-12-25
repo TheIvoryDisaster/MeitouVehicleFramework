@@ -31,6 +31,11 @@ internal static class VehicleRamps
     /// </summary>
     const float MarchStep = 5;
     /// <summary>
+    /// The step along a plate on a wall's top at which the floor beside it is looked at (<see cref="OffSide"/>), and how high a floor lies over the
+    /// terrain at least to be a building's (units).
+    /// </summary>
+    const float OffSideStep = 1, LeastFloor = 10;
+    /// <summary>
     /// How far under the water level the plate reaches at most (units; 1 m).
     /// </summary>
     const float WaterReach = 10;
@@ -233,7 +238,33 @@ internal static class VehicleRamps
             run = MathF.Max(run, RunToGround(world, v, ramp, ramp.FromRamp(new Vector3(side * ramp.Width, 0, 0))));
 
         state.Fit = Math.Clamp(run / ramp.Length, MinStretch, MaxStretch);
+        state.OffSides = new Vector2(OffSide(world, v, ramp, state.Fit, -1), OffSide(world, v, ramp, state.Fit, 1));
         state.Fitted = true;
+    }
+
+    /// <summary>
+    /// How far up from its free edge the plate lowered at <paramref name="fit"/> has a building's floor (a wall's top) no deeper beside it than
+    /// the steps there reach (<see cref="VehicleDeckNav.SideDrop"/>), on its <paramref name="side"/> (-1 or 1); 0 over the ground.
+    /// </summary>
+    static float OffSide(World world, Vehicle v, RampDefinition ramp, float fit, float side)
+    {
+        var (origin, turn, length) = ramp.Plate(1, fit);
+        var walk = world.Walkability;
+        float off = 0;
+        for (float up = 0; up < length; up += OffSideStep)
+        {
+            foreach (float beside in (ReadOnlySpan<float>)[0, VehicleDeckNav.SideRoom])
+            {
+                var local = new Vector3(side * (ramp.Width / 2 + beside), 0, up - length);
+                var at = v.Position + Vector3.Transform(origin + Vector3.Transform(local, turn), v.Rotation);
+                float floor = walk.GroundHeight(at.X, at.Z, at.Y);
+                if (at.Y - floor > VehicleDeckNav.SideDrop || floor - walk.TerrainHeight(at.X, at.Z) < LeastFloor) return off;
+            }
+
+            off = up;
+        }
+
+        return off;
     }
 
     /// <summary>

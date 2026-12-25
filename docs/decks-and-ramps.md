@@ -65,7 +65,7 @@ static readonly RampDefinition[] BargeRamps =
 ];
 ```
 
-A ramp hinged at a raised level's height comes to lie on the first ground under its slope, so beside a wall it lies on the wall's top. The top must be a little under the hinge: how far the ramp comes down is its `Lowered`.
+A ramp hinged at a raised level's height comes to lie on the first ground under its slope, so beside a wall it lies on the wall's top. The top must be a little under the hinge: how far the ramp comes down is its `Lowered`. People step off its last stretch to both sides as well as past its end, so a narrow walkway will do.
 
 ## What the player can do there
 - **Characters** walk on with a move order, stay on their feet while the vehicle drives, and use beds, seats and turrets built there.

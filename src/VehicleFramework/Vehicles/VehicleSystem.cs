@@ -2149,7 +2149,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             RampLowered = v.RampLowered,
             RampDown = v.RampDown,
             RampFit = v.RampFit,
-            Ramps = [.. v.Ramps.Select(r => new RampView(r.Lowered, r.Down, r.Fit))],
+            Ramps = [.. v.Ramps.Select(r => new RampView(r.Lowered, r.Down, r.Fit) { OffSides = r.OffSides })],
             DoorsOpen = v.DoorsOpen,
             Anchors = [.. Enumerable.Range(0, v.Anchors.Length).Select(i => VehicleAnchors.View(v, i))],
             Anchored = VehicleAnchors.Anchored(v),
@@ -2575,6 +2575,9 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
                 hasher.Add(v.Ramps[i].Lowered);
                 hasher.Add(v.Ramps[i].Down);
             }
+            // Only a plate on a building's floor has any: one on the ground keeps its hash.
+            foreach (var r in v.Ramps)
+                if (r.OffSides != default) hasher.Add(r.OffSides);
             hasher.Add(v.LightsOff);
             foreach (var w in v.Wheels) hasher.Add(w.Compression);
             foreach (var r in v.Riders) hasher.Add(r);

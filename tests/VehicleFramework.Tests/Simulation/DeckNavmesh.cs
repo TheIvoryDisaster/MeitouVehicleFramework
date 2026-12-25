@@ -30,9 +30,10 @@ sealed class DeckNavmesh
 
     /// <summary>
     /// Builds the navmesh of <paramref name="shape"/> on the ground <paramref name="ground"/> (the height at x, z in the shape's world). What
-    /// <paramref name="seed"/> (a place on the ground) can't be reached from is left out, as the game leaves out what no exit of the zone leads to.
+    /// none of <paramref name="seeds"/> (places on the ground, or on a wall with a way up of its own) can be reached from is left out, as the game
+    /// leaves out what no exit of the zone leads to.
     /// </summary>
-    public DeckNavmesh(NavRuntimeShape shape, Func<float, float, float> ground, Vector3 seed)
+    public DeckNavmesh(NavRuntimeShape shape, Func<float, float, float> ground, params Vector3[] seeds)
     {
         var (ox, oz) = WorldLayout.ZoneOrigin(Zone);
         var middle = new Vector3((float)ox + WorldLayout.ZoneSize / 2, 0, (float)oz + WorldLayout.ZoneSize / 2);
@@ -46,7 +47,7 @@ sealed class DeckNavmesh
         geometry.GetProperty("ZoneMax", Any)!.SetValue(g, new Vector2((float)ox + WorldLayout.ZoneSize, (float)oz + WorldLayout.ZoneSize));
         geometry.GetProperty("Margin", Any)!.SetValue(g, 72f);
         Ground(g, geometry, shape.Position, ground);
-        ((List<Vector3>)geometry.GetProperty("Seeds", Any)!.GetValue(g)!).Add(seed + _shift);
+        ((List<Vector3>)geometry.GetProperty("Seeds", Any)!.GetValue(g)!).AddRange(seeds.Select(s => s + _shift));
 
         var gatherer = Type("ZoneGeometryGatherer");
         var moved = shape with { Position = shape.Position + _shift, Boxes = [.. shape.Boxes.Select(b => b with { Centre = b.Centre + _shift })] };
