@@ -47,6 +47,8 @@ static readonly RampDefinition[] BargeRamps =
 ];
 ```
 
+A ramp is not raised while a bystander stands on the deck, who would be carried off. The player's own people, anybody carried, downed or held, and enemies who came aboard to fight don't keep it down.
+
 ## What the player can do there
 - **Characters** walk on with a move order, stay on their feet while the vehicle drives, and use beds, seats and turrets built there.
 - **Buildings** are built on the open deck and travel with the vehicle. Their power comes from [the vehicle](fuel-and-electricity.md#electricity).
