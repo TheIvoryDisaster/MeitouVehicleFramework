@@ -25,6 +25,10 @@ internal sealed class VehicleBlasts(PopulationData? data, RngPurpose rolls)
     /// </summary>
     const float DeckShare = 0.3f, LeastShare = 0.05f, OtherPush = 0.5f, KnockOutSeconds = 5;
     /// <summary>
+    /// The share of the game's debug explosion at its radius, as for the characters it strikes.
+    /// </summary>
+    const float DebugEdge = 0.35f;
+    /// <summary>
     /// Sets the blast's rolls apart from the crashes' (they share a purpose).
     /// </summary>
     const ulong Salt = 0xB1A57_0000_0000UL;
@@ -117,6 +121,26 @@ internal sealed class VehicleBlasts(PopulationData? data, RngPurpose rolls)
         Bystanders(world, blast, point, [], shooter, struck, key, at => sheltered?.Invoke(at) == true || system.Armour.Between(point, at, burst: true) is not null);
         if (physics is not null) Others(world, system, physics, null, blast, point, blast.Impulse, 0, sheltered);
         return struck;
+    }
+
+    /// <summary>
+    /// The game's debug explosion (the console's <c>explode</c>, "explode-click"), which itself strikes characters only: the vehicles within its
+    /// radius of its point on the ground, their plates first, take its damage by their distance and are pushed as much less or more than by a
+    /// destroyed vehicle's blast as it does less or more damage. One with numbers that are none does nothing, as in the game.
+    /// </summary>
+    public void Debug(World world, VehicleSystem system, VehiclePhysics physics, DebugExplode explosion)
+    {
+        if (!float.IsFinite(explosion.At.X) || !float.IsFinite(explosion.At.Y) || !float.IsFinite(explosion.Radius) || !float.IsFinite(explosion.Damage)
+            || explosion.Radius <= 0 || explosion.Damage <= 0)
+            return;
+
+        var usual = BlastDefinition.Default;
+        var blast = usual with
+        {
+            Reach = explosion.Radius, Damage = explosion.Damage, Edge = DebugEdge, Impulse = usual.Impulse * explosion.Damage / usual.Damage,
+        };
+        var point = new Vector3(explosion.At.X, world.Walkability.TerrainHeight(explosion.At.X, explosion.At.Y), explosion.At.Y);
+        Others(world, system, physics, null, blast, point, blast.Impulse, 0);
     }
 
     /// <summary>

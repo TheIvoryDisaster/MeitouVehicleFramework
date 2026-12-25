@@ -160,6 +160,33 @@ public sealed class ArmourTests
         Assert.True(sim.World.Characters.TryResolveNext(behind, out _));
     }
 
+    /// <summary>
+    /// The game's own debug explosion strikes characters only: the framework has it strike vehicles, their plates first.
+    /// </summary>
+    [Fact]
+    public void TheGamesDebugExplosionHurtsPlatesThenTheVehicleWithinItsRadius()
+    {
+        using var sim = World();
+        var v = sim.Get(sim.Spawn(Armoured));
+        var beside = new Vector2(v.Position.X + Side + 6, v.Position.Z);
+        void Explode(Vector2 at, float damage) => sim.Send(tick => new DebugExplode(at, Radius: 60, Damage: damage) { Tick = tick });
+
+        Explode(beside + new Vector2(200, 0), 100);
+        Explode(beside, float.NaN);
+        sim.Run(2);
+        Assert.Equal((0, 0), (v.Damage, v.PlateDamage[Right]));
+
+        Explode(beside, 100);
+        sim.Run(2);
+        Assert.InRange(v.PlateDamage[Right], 35, 100);
+        Assert.Equal(0, v.Damage);
+
+        sim.Send(tick => new DamagePlate(v.Id, Right, PlateHealth) { Tick = tick });
+        Explode(beside, 100);
+        sim.Run(2);
+        Assert.InRange(v.Damage, 35, 100);
+    }
+
     [Fact]
     public void PlatesKeepTheirDamageInASaveAndAreMendedAfterTheBody()
     {

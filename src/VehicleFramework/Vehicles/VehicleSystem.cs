@@ -748,6 +748,7 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
             else if (command is DamageVehicle hit && Find(hit.Vehicle) is { } hurt && hit.Damage > 0) Hurt(world, hurt, hit.Damage, DamageCause.Command);
             else if (command is DamagePlate struck && Find(struck.Vehicle) is { Destroyed: false } plated && struck.Plate >= 0 && struck.Plate < plated.PlateDamage.Length)
                 Armour.Hurt(world, plated, struck.Plate, struck.Damage, plated.Position);
+            else if (command is DebugExplode explosion && _physics is { } struckIn) _blasts.Debug(world, this, struckIn, explosion);
             else if (command is SetVehicleFuel fill && Find(fill.Vehicle) is { Destroyed: false } filled && float.IsFinite(fill.Litres))
                 FuelTanks.Fill(filled, fill.Litres, fill.Slot, world.Tick);
             else if (command is SetWeaponSwitch weapon && Find(weapon.Vehicle) is { Destroyed: false } switched) VehicleWeapons.Set(switched, weapon);
