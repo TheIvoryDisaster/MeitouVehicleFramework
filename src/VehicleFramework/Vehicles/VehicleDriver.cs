@@ -392,9 +392,7 @@ internal static class VehicleDriver
         }
         else
         {
-            bool behind = MathF.Abs(angle) > MathF.PI / 2;
-            full = MathF.Min(MathF.Min(Full(v), CornerSpeed(v, turn)), behind ? TurningSpeed : float.MaxValue);
-            steer = behind ? MathF.Sign(angle) : Math.Clamp(turn / d.MaxSteer, -1, 1);
+            (steer, full) = Turned(v, angle, turn, speed);
         }
 
         float top = Full(v), asked = share < 1 ? v.Makes * share : top;
@@ -407,6 +405,7 @@ internal static class VehicleDriver
         float hold = wanted > StuckSpeed ? Holding(v, speed, wanted, way) : 0;
         float throttle = wanted >= top && StopSpeed(v, far, way) >= v.Makes ? 1 : Math.Clamp(hold + (wanted - speed) * Gain(false), 0, 1);
         float brake = Brake(v, speed, wanted, way);
+        if (!route.Backing && Tippy(v)) brake = MathF.Min(brake, TipBrake(v, Downhill(v, way) / MathF.Max(d.Braking, 1)));
         route.Stall = MathF.Abs(v.Speed) < StuckSpeed && wanted > StuckSpeed && brake <= 0 ? route.Stall + dt : 0;
         throttle = MathF.Max(throttle, MathF.Min(1, route.Stall * StallGain));
         return new DriveInput(brake > 0 ? 0 : way * throttle, brake, steer);
@@ -807,11 +806,7 @@ internal static class VehicleDriver
         }
         else
         {
-            bool behind = MathF.Abs(angle) > MathF.PI / 2;
-            full = MathF.Min(MathF.Min(Full(v), CornerSpeed(v, turn)), behind ? TurningSpeed : float.MaxValue);
-            steer = behind ? MathF.Sign(angle) : Math.Clamp(turn / d.MaxSteer, -1, 1);
-            steer = Math.Clamp(steer, -TippyLock(v, speed), TippyLock(v, speed));
-            if (behind && TippyPull(v) is { } pull) full = MathF.Min(full, TippyTurnShare * MathF.Sqrt(pull * VehiclePhysics.Gravity * TurningCircle(d)));
+            (steer, full) = Turned(v, angle, turn, speed);
         }
 
         if (!tactic.Reverse && map is not null && MindsGround(v)) full = MathF.Min(full, GroundAhead(v, map, at, to / length));
@@ -842,10 +837,25 @@ internal static class VehicleDriver
     }
 
     /// <summary>
+    /// The steering (-1 .. 1) of a vehicle steered by its wheels toward an aim <paramref name="angle"/> off its nose
+    /// (<paramref name="turn"/> the wheels' for it, <see cref="Pursuit"/>), and the fastest it goes there: all it may turn toward one behind
+    /// it, and one that goes over before its tyres slide no more than it takes at the <paramref name="speed"/> it has
+    /// (<see cref="TippyLock"/>). For who drives straight at a point: the combat AI and direct control.
+    /// </summary>
+    static (float Steer, float Full) Turned(Vehicle v, float angle, float turn, float speed)
+    {
+        var d = v.Definition;
+        bool behind = MathF.Abs(angle) > MathF.PI / 2;
+        float full = MathF.Min(MathF.Min(Full(v), CornerSpeed(v, turn)), behind ? TurningSpeed : float.MaxValue), most = TippyLock(v, speed);
+        if (behind && TippyPull(v) is { } pull) full = MathF.Min(full, TippyTurnShare * MathF.Sqrt(pull * VehiclePhysics.Gravity * TurningCircle(d)));
+        return (Math.Clamp(behind ? MathF.Sign(angle) : turn / d.MaxSteer, -most, most), full);
+    }
+
+    /// <summary>
     /// The share of its lock (1: all of it) its driver may turn the wheels of <paramref name="v"/> at <paramref name="speed"/>, for one
     /// that goes over before its tyres slide (<see cref="Grip"/> under <see cref="CornerGrip"/>): the turn whose pull at the speed it has now,
     /// not the one asked, is its grip, less the ground's tilt under it. The combat AI's point jumps behind it as a manoeuvre ends; turned to at once
-    /// while it braked, a sidecar rig at 8-14 m/s went over toward its sidecar in 20 of 39 losses.
+    /// while it braked, a sidecar rig at 8-14 m/s went over toward its sidecar in 20 of 39 losses; under a held button it did the same.
     /// </summary>
     static float TippyLock(Vehicle v, float speed)
     {

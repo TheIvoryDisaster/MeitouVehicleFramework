@@ -131,7 +131,10 @@ static class VehicleConsole
         string sub = a.Count > 0 ? a[0] : "";
         if (sub == "info" && a.Count == 2)
         {
-            info.Open((Find(c, a) ?? throw new ArgumentException("no such vehicle")).Id);
+            var asked = Find(c, a) ?? throw new ArgumentException("no such vehicle");
+            if (asked.Destroyed) throw new ArgumentException($"vehicle {asked.Id.Value} is a wreck");
+
+            info.Open(asked.Id);
             return "info opened";
         }
 

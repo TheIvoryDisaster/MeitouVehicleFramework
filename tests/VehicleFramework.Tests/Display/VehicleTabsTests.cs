@@ -24,10 +24,17 @@ public class VehicleTabsTests
     }
 
     [Fact]
-    public void AWreckKeepsNeitherWeaponsNorInventoriesNorParts()
+    public void TheWindowHasNothingToShowOnceItsVehicleIsDestroyedOrGone()
     {
-        var wreck = WindowScene.Snapshot(WindowScene.Armed) with { Destroyed = true, Stores = [] };
-        Assert.Equal([VehicleTab.Overview, VehicleTab.Fuel, VehicleTab.Drive], VehicleTabs.Of(wreck));
+        var shown = WindowScene.Snapshot(WindowScene.Armed);
+        var other = shown with { Id = new VehicleId(shown.Id.Value + 1) };
+        Assert.Same(shown, VehicleWindow.Find([other, shown], shown.Id));
+        Assert.Same(shown, VehicleWindow.Find([other with { Destroyed = true }, shown], shown.Id));
+        // A breakdown can be repaired: the window stays.
+        Assert.NotNull(VehicleWindow.Find([other, shown with { Broken = true, Health = 0 }], shown.Id));
+
+        Assert.Null(VehicleWindow.Find([other, shown with { Destroyed = true }], shown.Id));
+        Assert.Null(VehicleWindow.Find([other], shown.Id));
     }
 
     [Fact]

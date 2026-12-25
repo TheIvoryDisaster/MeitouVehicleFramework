@@ -428,9 +428,10 @@ public sealed record BalanceDefinition
     public float FeetSpeed { get; init; } = 30;
     public float FeetHold { get; init; } = 3;
     /// <summary>
-    /// The tilt past which it is down (radians off upright, 50 degrees).
+    /// The tilt past which it is down (radians off upright, 65 degrees; decided by the user: a rider holds on tight). At 50 its rider was
+    /// thrown from leans it comes back from, and the body, not on its side yet, rocked back upright without them.
     /// </summary>
-    public float FallTilt { get; init; } = 50 * MathF.PI / 180;
+    public float FallTilt { get; init; } = 65 * MathF.PI / 180;
     /// <summary>
     /// How quickly its rider leans it (Hz): the lean follows the one wanted at this many turns of what it lacks a second.
     /// </summary>

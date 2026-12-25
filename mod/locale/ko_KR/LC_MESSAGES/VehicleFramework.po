@@ -408,9 +408,6 @@ msgstr "{1}이(가) 파괴되어 수리할 수 없습니다."
 msgid "The vehicle is destroyed and can't be repaired."
 msgstr "차량이 파괴되어 수리할 수 없습니다."
 
-msgid "Destroyed"
-msgstr "파괴됨"
-
 msgid "The convoy stopped: {1} was thrown from {2}."
 msgstr "호송대가 멈췄습니다: {1}이(가) {2}에서 튕겨 나갔습니다."
 

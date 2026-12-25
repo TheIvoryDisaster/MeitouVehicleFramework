@@ -39,8 +39,7 @@ sealed class VehicleTabs
     VehicleTab _last;
 
     /// <summary>
-    /// The tabs a vehicle has: Overview and Drive always, the others with something to show on them (a wreck keeps neither weapons, stores nor
-    /// slots).
+    /// The tabs a vehicle has: Overview and Drive always, the others with something to show on them.
     /// </summary>
     internal static IReadOnlyList<VehicleTab> Of(VehicleSnapshot v) => [.. s_all.Where(tab => Has(v, tab))];
 
@@ -50,7 +49,7 @@ sealed class VehicleTabs
         VehicleTab.Inventory => v.Stores.Length > 0,
         VehicleTab.Fuel => v.Definition.Fuelled || v.Definition.FuelCargoCapacity > 0,
         VehicleTab.Electricity => VehicleWindow.Electricity(v).Any(),
-        VehicleTab.Parts => !v.Destroyed && v.Slots.Any(s => s.Slot.Host is null),
+        VehicleTab.Parts => v.Slots.Any(s => s.Slot.Host is null),
         _ => true,
     };
 

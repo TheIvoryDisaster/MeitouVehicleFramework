@@ -408,9 +408,6 @@ msgstr "{1} foi destruído e não pode ser consertado."
 msgid "The vehicle is destroyed and can't be repaired."
 msgstr "O veículo foi destruído e não pode ser consertado."
 
-msgid "Destroyed"
-msgstr "Destruído"
-
 msgid "The convoy stopped: {1} was thrown from {2}."
 msgstr "O comboio parou: {1} foi arremessado de {2}."
 

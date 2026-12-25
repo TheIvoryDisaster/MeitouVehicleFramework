@@ -17,7 +17,7 @@ namespace VehicleFramework.Display;
 /// after the slot and what is installed there under it, or "Not installed", in red where the vehicle can't move without it. A slot's
 /// button opens its view in the doll's place: the slot as an item slot of the vehicle's components inventory at the game's own cell
 /// size (smaller only when it does not fit), so a component is dragged in and out as in any inventory, with its component's own slots
-/// in a row at the bottom, and a back button. It closes when the vehicle is gone.
+/// in a row at the bottom, and a back button. It closes when the vehicle is gone or destroyed.
 /// </summary>
 sealed class VehicleWindow(ModContext mod, VehicleDisplay display, EngineRevs revs)
 {
@@ -131,7 +131,7 @@ sealed class VehicleWindow(ModContext mod, VehicleDisplay display, EngineRevs re
 
         if (action == VehicleWindowLayout.Back) _open = null;
         else if (action.StartsWith(OpenAction, StringComparison.Ordinal)) _open = action[OpenAction.Length..];
-        else if (Snapshot() is { Destroyed: false } v)
+        else if (Snapshot() is { } v)
         {
             if (InventoryTab.Opened(v, action) is { } store) mod.Interface.OpenContainer(store);
             foreach (var command in WeaponsTab.Commands(v, action, mod.Tick)) mod.Enqueue(command);
@@ -259,8 +259,7 @@ sealed class VehicleWindow(ModContext mod, VehicleDisplay display, EngineRevs re
     static void BindWarning(UiWindowBind bind, VehicleSnapshot v, int rows)
     {
         var d = v.Definition;
-        string? warning = v.Destroyed ? null
-            : !v.Operable ? Texts.Tr("{1} can't move without: {2}.", d.Text(d.Name), string.Join(", ", v.Missing.Select(s => SlotName(d, s))))
+        string? warning = !v.Operable ? Texts.Tr("{1} can't move without: {2}.", d.Text(d.Name), string.Join(", ", v.Missing.Select(s => SlotName(d, s))))
             : d.Powerless ? VehicleSystem.PowerlessText(d)
             : v.Dry ? VehicleSystem.DryText(d, v.Tanks.Any(t => t.Litres > 0))
             : null;
@@ -693,7 +692,7 @@ sealed class VehicleWindow(ModContext mod, VehicleDisplay display, EngineRevs re
     internal static string Condition(VehicleSnapshot v)
     {
         string health = N(v.Health * v.Definition.Health), most = N(v.Definition.Health);
-        return v.Destroyed ? Texts.Tr("Destroyed") : v.Broken ? Texts.Tr("{1} of {2}, broken", health, most) : Texts.Tr("{1} of {2}", health, most);
+        return v.Broken ? Texts.Tr("{1} of {2}, broken", health, most) : Texts.Tr("{1} of {2}", health, most);
     }
 
     /// <summary>
@@ -884,7 +883,12 @@ sealed class VehicleWindow(ModContext mod, VehicleDisplay display, EngineRevs re
     internal static string Named(VehicleDefinition d, ComponentDefinition component) =>
         component.Name.Length == 0 ? component.Id : component.Translate is null ? d.Text(component.Name) : component.Text(component.Name);
 
-    VehicleSnapshot? Snapshot() => _vehicle.IsNone ? null : display.Shown?.Vehicles.FirstOrDefault(v => v.Id == _vehicle);
+    VehicleSnapshot? Snapshot() => _vehicle.IsNone || display.Shown is not { } shown ? null : Find(shown.Vehicles, _vehicle);
+
+    /// <summary>
+    /// The vehicle the window shows for <paramref name="vehicle"/>: null, which closes it, once it is gone or a wreck.
+    /// </summary>
+    internal static VehicleSnapshot? Find(IEnumerable<VehicleSnapshot> vehicles, VehicleId vehicle) => vehicles.FirstOrDefault(v => v.Id == vehicle && !v.Destroyed);
 
     static string N(float v) => MathF.Round(v).ToString("0", CultureInfo.InvariantCulture);
 }

@@ -950,6 +950,10 @@ public sealed class VehicleSystem : ITickSystem, IStateHashed, IDisposable, ISna
         foreach (var v in _vehicles)
             if (v.Definition.Medium == VehicleMedium.Water) Calm(world, v);
 
+        // A wreck has lost its wheels.
+        foreach (var v in _vehicles)
+            if (v.Definition.Balance is not null) _physics!.Lay(v, v.Down && !v.Destroyed);
+
         float dt = world.TickSeconds / Steps;
         var surfaces = new VehicleDynamics.Surfaces(_ground, world.Walkability);
         for (int step = 0; step < Steps; step++)

@@ -87,14 +87,14 @@ static class WeaponsTab
         """;
 
     /// <summary>
-    /// The weapons' rows (none for a wreck), no two alike: of several of one name worked from one place each says where it is, and what still
+    /// The weapons' rows, no two alike: of several of one name worked from one place each says where it is, and what still
     /// reads the same is numbered.
     /// </summary>
     internal static List<Row> Rows(VehicleSnapshot v)
     {
         var d = v.Definition;
         var rows = new List<(Row Row, string Place)>();
-        for (int s = 0; !v.Destroyed && s < Math.Min(d.Stations.Count, v.Stations.Length); s++)
+        for (int s = 0; s < Math.Min(d.Stations.Count, v.Stations.Length); s++)
             for (int k = 0; k < Math.Min(d.Stations[s].Weapons.Count, v.Stations[s].Weapons.Length); k++)
                 rows.Add((RowOf(v, s, k), Place(v, d.Stations[s], d.Stations[s].Weapons[k])));
 

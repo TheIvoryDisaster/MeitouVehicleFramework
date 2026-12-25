@@ -8,7 +8,8 @@ namespace VehicleFramework.Vehicles;
 /// does, with a torque about its length that brings its lean to the one wanted: into the turn asked for, by the sideways pull of its speed
 /// on that arc (there the ground's push and the tyres' grip pass through its centre of mass, and the torque has nothing to hold), upright
 /// standing. The steering follows the lean (<see cref="Lock"/>): it turns only as far as the lean it has holds, and into a lean it
-/// did not ask for, which brings it back up at speed. The torque is no more than holds its weight leaning
+/// did not ask for, which brings it back up at speed; and the fork's trail turns it into a slide (<see cref="Trail"/>). Its rider brakes
+/// with the grip the lean leaves (<see cref="Braking"/>). The torque is no more than holds its weight leaning
 /// <see cref="BalanceDefinition.Hold"/> (more at a crawl, where the rider's feet come down): pushed further off its balance (struck,
 /// landing askew) it tips on. With nobody
 /// driving, one left standing is held upright by its stand; one that rolls on or leans has nothing and falls.
@@ -35,6 +36,14 @@ internal static class VehicleBalance
     /// The share of the rider's push counted on to stop a lean that is under way.
     /// </summary>
     const float BrakeShare = 0.5f;
+    /// <summary>
+    /// The share of its tyres' grip a rider leans on before leaving the brakes alone, and the braking always left (g).
+    /// </summary>
+    const float LeanGripShare = 0.85f, LeastBraking = 0.1f;
+    /// <summary>
+    /// The speed ahead (units per second) from which the fork's trail turns it all the way into a slide, less under it.
+    /// </summary>
+    const float TrailSpeed = 20;
 
     /// <summary>
     /// How far a body turned by <paramref name="rotation"/> leans to its right of the upright through its length (radians).
@@ -91,6 +100,25 @@ internal static class VehicleBalance
     }
 
     /// <summary>
+    /// How far the trail of its fork turns the steering wheels into a slide (radians, positive to the right), beside what its rider asks:
+    /// by the angle its rear end slides off its length at, going <paramref name="ahead"/> and <paramref name="aside"/> to the right (units per
+    /// second) where its rear wheel touches. Without it nothing caught a rear wheel that had stepped out: the bike went round until its
+    /// tyres held again and threw it over to the outside, on flat ground too.
+    /// </summary>
+    public static float Trail(float ahead, float aside) => ahead > 0 ? MathF.Atan2(aside, MathF.Max(ahead, TrailSpeed)) : 0;
+
+    /// <summary>
+    /// The most of its brakes (0 .. 1) the rider of a vehicle of <paramref name="d"/> puts on leaning <paramref name="lean"/> on tyres that
+    /// hold <paramref name="grip"/> of their load: upright all they hold, leaning what the lean's pull leaves of it.
+    /// </summary>
+    public static float Braking(VehicleDefinition d, float lean, float grip)
+    {
+        float used = MathF.Tan(MathF.Min(MathF.Abs(lean), d.Balance!.FallTilt)) / (LeanGripShare * MathF.Max(grip, float.Epsilon));
+        float left = MathF.Max(LeastBraking, grip * MathF.Sqrt(MathF.Max(0, 1 - used * used)));
+        return MathF.Min(1, left * VehiclePhysics.Gravity / MathF.Max(d.Braking, 1));
+    }
+
+    /// <summary>
     /// The lean its rider wants (radians to the right) going at <paramref name="speed"/> with <paramref name="steer"/> asked of
     /// the steering (-1 .. 1): the one that balances the pull of that turn, within the largest lean. Backing too: it was thrown to
     /// the outside of a turn it backed through upright.
@@ -103,9 +131,10 @@ internal static class VehicleBalance
 
     /// <summary>
     /// One step of <paramref name="dt"/> seconds of the balance on <paramref name="body"/>, its driver asking <paramref name="steer"/>
-    /// of the steering; nothing for a vehicle without one, down or destroyed.
+    /// of the steering and the ground bearing on its wheels or not (<paramref name="carried"/>); nothing for a vehicle without one, down or
+    /// destroyed.
     /// </summary>
-    public static void Step(Vehicle v, BodyReference body, float steer, float dt)
+    public static void Step(Vehicle v, BodyReference body, float steer, bool carried, float dt)
     {
         var d = v.Definition;
         if (d.Balance is not { } balance || v.Down || v.Destroyed) return;
@@ -116,7 +145,8 @@ internal static class VehicleBalance
         var velocity = body.Velocity;
         var forward = Vector3.Transform(Vector3.UnitZ, body.Pose.Orientation);
         bool ridden = !v.Driver.IsNone;
-        float wanted = ridden ? Wanted(d, balance, Vector3.Dot(velocity.Linear, forward), steer) : 0;
+        // Off the ground it is brought upright to land on its wheels: leaned on into its turn there, it came down on its side.
+        float wanted = ridden && carried ? Wanted(d, balance, Vector3.Dot(velocity.Linear, forward), steer) : 0;
         float off = wanted - Lean(body.Pose.Orientation);
         // The stand holds only one that stands (settling on its springs it does).
         if (!ridden && ((velocity.Linear with { Y = 0 }).Length() > VehicleExits.ExitSpeed || MathF.Abs(off) > balance.Hold)) return;

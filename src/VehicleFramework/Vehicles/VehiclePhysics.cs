@@ -37,6 +37,10 @@ internal struct VehicleTag
     /// The other vehicle it touched last (its id's value; 0: a static or none), whose motion the impact is measured against.
     /// </summary>
     public int TouchedVehicle;
+    /// <summary>
+    /// Whether its shape has its wheels too (<see cref="VehiclePhysics.Lay"/>).
+    /// </summary>
+    public bool Lying;
 }
 
 /// <summary>
@@ -407,13 +411,34 @@ internal sealed class VehiclePhysics : IDisposable
     /// </summary>
     public void Reshape(BodyHandle handle, VehicleDefinition definition, Vector3 origin)
     {
+        Swap(handle, definition, false);
+        var body = Simulation.Bodies[handle];
+        body.Pose.Position = origin + Vector3.Transform(definition.CentreOfMass, body.Pose.Orientation);
+    }
+
+    void Swap(BodyHandle handle, VehicleDefinition definition, bool lying)
+    {
         var body = Simulation.Bodies[handle];
         var old = body.Collidable.Shape;
-        body.SetShape(Shape(definition, out int ghosts));
+        body.SetShape(Shape(definition, out int ghosts, lying));
         Simulation.Shapes.RecursivelyRemoveAndDispose(old, Pool);
-        body.Pose.Position = origin + Vector3.Transform(definition.CentreOfMass, body.Pose.Orientation);
-        _tags[handle].Ghosts = ghosts;
+        (_tags[handle].Ghosts, _tags[handle].Lying) = (ghosts, lying);
     }
+
+    /// <summary>
+    /// Has the body of <paramref name="v"/> lie with its wheels solid, or stand on their springs again
+    /// (<paramref name="lying"/>; nothing when it does already). A balanced vehicle that is down has no springs to stand on: on its box
+    /// alone a third of those that fell at speed came to rest upright on it, their wheels half in the ground.
+    /// </summary>
+    public void Lay(Vehicle v, bool lying)
+    {
+        if (_tags[v.Body].Lying != lying) Swap(v.Body, v.Definition, lying);
+    }
+
+    /// <summary>
+    /// The thickness of a lying vehicle's wheels (units): thin, so that it doesn't come to stand on their treads.
+    /// </summary>
+    const float RimWidth = 0.2f;
 
     /// <summary>
     /// Adds a body of vehicle <paramref name="owner"/> besides its own (a fallen walker's leg bones): it touches the statics and the
@@ -429,31 +454,43 @@ internal sealed class VehiclePhysics : IDisposable
 
     /// <summary>
     /// The compound shape of a body for <paramref name="definition"/> (see <see cref="AddBody"/>), and the first of its children that
-    /// touches only other vehicles (int.MaxValue: none).
+    /// touches only other vehicles (int.MaxValue: none); <paramref name="lying"/>, with its wheels where they hang on their springs.
     /// </summary>
-    TypedIndex Shape(VehicleDefinition definition, out int ghosts)
+    TypedIndex Shape(VehicleDefinition definition, out int ghosts, bool lying = false)
     {
         var solid = definition.Boxes.Prepend(new BodyBox(Vector3.Zero, definition.Size)).Concat(VehicleDeckNav.Fence(definition))
             .Concat(VehicleDeckNav.PocketFloors(definition)).Select(b => (b.Centre, b.Size, Rotation: Quaternion.Identity)).ToList();
         solid.AddRange(VehicleDeckNav.LevelSlabs(definition));
-        ghosts = solid.Count;
+        int rims = lying ? definition.Wheels.Count : 0, boxes = solid.Count;
+        ghosts = boxes + rims;
         solid.AddRange(VehicleDeckNav.Skirt(definition).Select(b => (b.Centre, b.Size, Quaternion.Identity)));
 
-        Pool.Take<CompoundChild>(solid.Count, out var children);
+        int count = solid.Count + rims;
+        Pool.Take<CompoundChild>(count, out var children);
         bool ground = definition.Medium == VehicleMedium.Ground;
         if (ground) children[0] = Chamfered(definition);
         for (int i = ground ? 1 : 0; i < solid.Count; i++)
         {
             var (centre, size, rotation) = solid[i];
-            children[i] = new CompoundChild
+            children[i < boxes ? i : i + rims] = new CompoundChild
             {
                 LocalPose = new RigidPose(centre - definition.CentreOfMass, rotation),
                 ShapeIndex = Simulation.Shapes.Add(new Box(size.X, size.Y, size.Z)),
             };
         }
 
-        var shape = Simulation.Shapes.Add(new Compound(children.Slice(solid.Count)));
-        if (solid.Count == ghosts) ghosts = int.MaxValue;
+        for (int i = 0; i < rims; i++)
+        {
+            var wheel = definition.Wheels[i];
+            children[boxes + i] = new CompoundChild
+            {
+                LocalPose = new RigidPose(wheel.Mount - new Vector3(0, wheel.Travel, 0) - definition.CentreOfMass, VehicleDynamics.AxleTurn),
+                ShapeIndex = Simulation.Shapes.Add(new Cylinder(wheel.Radius, RimWidth)),
+            };
+        }
+
+        var shape = Simulation.Shapes.Add(new Compound(children.Slice(count)));
+        if (count == ghosts) ghosts = int.MaxValue;
         return shape;
     }
 

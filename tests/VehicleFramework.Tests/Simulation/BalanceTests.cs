@@ -11,6 +11,7 @@ namespace VehicleFramework.Tests.Simulation;
 public class BalanceTests
 {
     const float Degree = MathF.PI / 180;
+    static readonly float FallTilt = TestVehicles.BikeDefinition.Balance!.FallTilt / Degree;
 
     static Quaternion Rolled(float degrees) => Quaternion.CreateFromAxisAngle(Vector3.UnitZ, degrees * Degree);
 
@@ -87,7 +88,7 @@ public class BalanceTests
         Assert.Null(bike.Route.Goal);
         Assert.True(Vector2.Distance(new(bike.Position.X, bike.Position.Z), new(goal.X, goal.Z)) < 40, $"stopped at {bike.Position}");
         Assert.True(into > 5, $"leaned only {into:0.0} degrees into its turn");
-        Assert.True(most < TestVehicles.BikeDefinition.Balance!.FallTilt / Degree, $"leaned {most:0.0} degrees");
+        Assert.True(most < FallTilt, $"leaned {most:0.0} degrees");
         Assert.False(bike.Down);
         Assert.Equal(rider, bike.Driver);
         Assert.InRange(Lean(bike), -2, 2);
@@ -131,8 +132,10 @@ public class BalanceTests
         Assert.InRange(Lean(bike), -3, 3);
     }
 
-    [Fact]
-    public void AStandingRiderHoldsABikePushedOffItsBalance()
+    [Theory]
+    [InlineData(35)]
+    [InlineData(60)]
+    public void AStandingRiderHoldsABikePushedOffItsBalance(float degrees)
     {
         using var sim = new SimWorld();
         var id = sim.Spawn(TestVehicles.Bike);
@@ -141,7 +144,7 @@ public class BalanceTests
         sim.RunSeconds(2);
         var bike = sim.Get(id);
 
-        Roll(sim, bike, 35);
+        Roll(sim, bike, degrees);
         sim.RunSeconds(3);
 
         Assert.InRange(Lean(bike), -2, 2);
@@ -162,7 +165,7 @@ public class BalanceTests
         sim.RunSeconds(6);
         Assert.True(bike.Speed > 100, $"going {bike.Speed:0}");
 
-        sim.Send(tick => new PlaceVehicle(bike.Id, bike.Position, bike.Rotation * Rolled(60)) { Tick = tick, Velocity = bike.Velocity });
+        sim.Send(tick => new PlaceVehicle(bike.Id, bike.Position, bike.Rotation * Rolled(FallTilt + 10)) { Tick = tick, Velocity = bike.Velocity });
         sim.RunSeconds(4);
 
         Assert.True(bike.Down);
@@ -228,6 +231,110 @@ public class BalanceTests
         Assert.True(most > 10, $"leaned only {most:0.0} degrees");
     }
 
+    /// <summary>
+    /// How far <paramref name="v"/> slides off its nose (degrees).
+    /// </summary>
+    static float Slide(Vehicle v) => MathF.Abs(MathF.IEEERemainder(MathF.Atan2(v.Velocity.X, v.Velocity.Z) - v.Yaw, MathF.Tau)) / Degree;
+
+    [Theory]
+    [InlineData(10)]
+    [InlineData(-20)]
+    [InlineData(40)]
+    [InlineData(110)]
+    public void ARiderSlowingForATurnKeepsTheRearWheelBehind(float degrees)
+    {
+        using var sim = new SimWorld(definitions: SteeredByHand.Quick);
+        var id = sim.Spawn(TestVehicles.Bike);
+        var rider = sim.AddCharacter(-20, 0);
+        Assert.True(sim.Seat(id, rider));
+        sim.RunSeconds(2);
+        var bike = sim.Get(id);
+        SteeredByHand.UpTo(sim, bike, 230);
+
+        // Too fast for the turn asked: it brakes and leans at once.
+        float slid = 0;
+        for (int tick = 0; tick < 120 && !bike.Down; tick++)
+        {
+            SteeredByHand.Hold(sim, bike, tick < 60 ? degrees : 0);
+            slid = MathF.Max(slid, Slide(bike));
+        }
+
+        Assert.False(bike.Down, $"fell; slid {slid:0} degrees off its nose");
+        Assert.Equal(rider, bike.Driver);
+        Assert.True(slid < 15, $"slid {slid:0} degrees off its nose");
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void ItsForkTurnsIntoASlideAndCatchesIt(int side)
+    {
+        using var sim = new SimWorld();
+        var id = sim.Spawn(TestVehicles.Bike);
+        var rider = sim.AddCharacter(-20, 0);
+        Assert.True(sim.Seat(id, rider));
+        sim.RunSeconds(2);
+        var bike = sim.Get(id);
+        SteeredByHand.UpTo(sim, bike, 150);
+
+        var aside = Vector3.Transform(bike.Velocity, Quaternion.CreateFromAxisAngle(Vector3.UnitY, side * 20 * Degree));
+        sim.Send(tick => new PlaceVehicle(bike.Id, bike.Position, bike.Rotation) { Tick = tick, Velocity = aside });
+        float into = 0;
+        for (int tick = 0; tick < 90 && !bike.Down; tick++)
+        {
+            SteeredByHand.Hold(sim, bike, 0);
+            if (tick < 10) into = MathF.Max(into, side * bike.Wheels[0].Steer / Degree);
+        }
+
+        Assert.True(into > 5, $"its fork turned only {into:0.0} degrees into the slide");
+        Assert.False(bike.Down);
+        Assert.Equal(rider, bike.Driver);
+        Assert.True(Slide(bike) < 5, $"still slides {Slide(bike):0} degrees off its nose");
+    }
+
+    [Fact]
+    public void ABikeTurnedInTheAirComesDownUpright()
+    {
+        // Off an edge 2 m high, the turn asked once it has left the ground.
+        const float edge = 1500;
+        using var sim = new SimWorld(shape: (_, z) => z < edge ? 0 : -20);
+        var id = sim.Spawn(TestVehicles.Bike);
+        var rider = sim.AddCharacter(-20, 0);
+        Assert.True(sim.Seat(id, rider));
+        sim.RunSeconds(2);
+        var bike = sim.Get(id);
+
+        float leaned = 0;
+        int flown = 0;
+        for (int tick = 0; tick < 900 && !bike.Down && bike.Position.Z < edge + 1000; tick++)
+        {
+            bool flies = bike.Position.Z > edge && bike.Wheels.All(w => !w.Grounded);
+            SteeredByHand.Hold(sim, bike, flies ? 60 : 0);
+            if (!flies) continue;
+
+            flown++;
+            leaned = MathF.Max(leaned, MathF.Abs(Lean(bike)));
+        }
+
+        Assert.True(flown > 5, $"flew only {flown} ticks");
+        Assert.True(leaned < 10, $"leaned {leaned:0} degrees in the air");
+        Assert.False(bike.Down);
+        Assert.Equal(rider, bike.Driver);
+    }
+
+    [Fact]
+    public void ItsRiderBrakesWithWhatTheLeanLeaves()
+    {
+        var bike = TestVehicles.BikeDefinition;
+        const float grip = 0.6f;
+        float upright = VehicleBalance.Braking(bike, 0, grip), leaning = VehicleBalance.Braking(bike, 15 * Degree, grip), most = VehicleBalance.Braking(bike, 45 * Degree, grip);
+
+        Assert.Equal(grip * VehiclePhysics.Gravity / bike.Braking, upright, 3);
+        Assert.True(upright > leaning && leaning > most && most > 0, $"{upright}, {leaning}, {most}");
+        Assert.Equal(leaning, VehicleBalance.Braking(bike, -15 * Degree, grip));
+        Assert.Equal(1, VehicleBalance.Braking(bike, 0, 2));
+    }
+
     static readonly Dictionary<string, VehicleDefinition> s_tall = new(TestVehicles.All) { [TestVehicles.TallBike] = TestVehicles.TallBikeDefinition };
 
     [Fact]
@@ -285,6 +392,58 @@ public class BalanceTests
         Assert.True(highest < 30, $"its nose rose {highest:0} degrees over the climb");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ABikeJustPastItsFallTiltLiesDownOnItsSide(bool ridden)
+    {
+        using var sim = new SimWorld();
+        var id = sim.Spawn(TestVehicles.Bike);
+        if (ridden) Assert.True(sim.Seat(id, sim.AddCharacter(-20, 0)));
+        sim.RunSeconds(2);
+        var bike = sim.Get(id);
+
+        Roll(sim, bike, FallTilt + 2);
+        sim.RunSeconds(6);
+
+        Assert.True(bike.Down);
+        Assert.True(bike.Driver.IsNone);
+        Assert.True(MathF.Abs(Lean(bike)) > 60, $"rests leaning {Lean(bike):0} degrees");
+    }
+
+    [Theory]
+    [InlineData(70, 0)]
+    [InlineData(-78, 0)]
+    [InlineData(85, 0)]
+    [InlineData(70, 0.27f)]
+    [InlineData(-85, 0.27f)]
+    public void ABikeThatCrashedAtSpeedLiesOnTheGroundNotInIt(float degrees, float slope)
+    {
+        float Height(float x, float z) => slope * x;
+        using var sim = new SimWorld(shape: Height);
+        var id = sim.Spawn(TestVehicles.Bike);
+        Assert.True(sim.Seat(id, sim.AddCharacter(-20, 0)));
+        sim.RunSeconds(2);
+        var bike = sim.Get(id);
+        SteeredByHand.UpTo(sim, bike, 120);
+
+        sim.Send(tick => new PlaceVehicle(bike.Id, bike.Position + Vector3.UnitY, bike.Rotation * Rolled(degrees)) { Tick = tick, Velocity = bike.Velocity });
+        sim.RunSeconds(8);
+
+        Assert.True(bike.Down);
+        var up = Vector3.Transform(Vector3.UnitY, bike.Rotation);
+        float off = MathF.Acos(Math.Clamp(Vector3.Dot(up, Vector3.Normalize(new Vector3(-slope, 1, 0))), -1, 1)) / Degree;
+        Assert.True(off > 45, $"rests upright, {off:0} degrees off the ground's normal");
+        foreach (var wheel in bike.Definition.Wheels)
+            for (int k = 0; k < 16; k++)
+            {
+                var (sin, cos) = MathF.SinCos(k * MathF.Tau / 16);
+                var rim = bike.Position + Vector3.Transform(wheel.Mount + new Vector3(0, wheel.Radius * cos - wheel.Travel, wheel.Radius * sin), bike.Rotation);
+                float under = SimWorld.Ground + Height(rim.X, rim.Z) - rim.Y;
+                Assert.True(under < 1, $"a wheel is {under:0.0} units in the ground");
+            }
+    }
+
     [Fact]
     public void TakingTheSeatOfAFallenBikeStandsItUp()
     {
@@ -303,6 +462,10 @@ public class BalanceTests
         Assert.False(bike.Down);
         Assert.InRange(Lean(bike), -2, 2);
         Assert.Equal(rider, bike.Driver);
+        // On its springs again, not on the solid wheels it lay with.
+        SteeredByHand.UpTo(sim, bike, 60);
+        Assert.False(bike.Touching);
+        Assert.All(bike.Wheels, w => Assert.True(w.Grounded));
     }
 
     [Fact]
@@ -317,7 +480,9 @@ public class BalanceTests
         using var loaded = new SimWorld(save: sim.Save());
         loaded.RunSeconds(1);
 
-        Assert.True(loaded.Vehicles.All.Single().Down);
+        var still = loaded.Vehicles.All.Single();
+        Assert.True(still.Down);
+        Assert.True(Vector3.Distance(still.Position, bike.Position) < 1, $"moved from {bike.Position} to {still.Position}");
     }
 
     [Fact]
@@ -335,6 +500,43 @@ public class BalanceTests
         }
 
         Assert.Equal(Ride(), Ride());
+    }
+}
+
+/// <summary>
+/// A vehicle steered as a player does with the button held (direct control).
+/// </summary>
+static class SteeredByHand
+{
+    /// <summary>
+    /// The test vehicles with a bike quick enough to have to slow for its turns (100 km/h).
+    /// </summary>
+    public static readonly Dictionary<string, VehicleDefinition> Quick = new(TestVehicles.All)
+    {
+        [TestVehicles.Bike] = TestVehicles.BikeDefinition with { Power = VehiclePower.Engine(40000), TopSpeed = 280 },
+    };
+
+    /// <summary>
+    /// One tick with the point held 40 m away, <paramref name="degrees"/> off the nose.
+    /// </summary>
+    public static void Hold(SimWorld sim, Vehicle v, float degrees)
+    {
+        float yaw = v.Yaw + degrees * MathF.PI / 180;
+        var goal = v.Position + new Vector3(MathF.Sin(yaw), 0, MathF.Cos(yaw)) * 400;
+        sim.InTick(_ =>
+        {
+            v.Route.Set(goal);
+            (v.Route.Steering, v.Route.SinceOrder) = (true, 0);
+        });
+    }
+
+    /// <summary>
+    /// Straight on until it goes <paramref name="speed"/>.
+    /// </summary>
+    public static void UpTo(SimWorld sim, Vehicle v, float speed)
+    {
+        for (int tick = 0; tick < 1200 && v.Speed < speed; tick++) Hold(sim, v, 0);
+        Assert.True(v.Speed >= speed, $"made only {v.Speed:0}");
     }
 }
 
@@ -430,6 +632,31 @@ public class SidecarTests
         }
 
         Assert.True(most < tip, $"turned at {most:0.00} g, tipping at {tip:0.00}");
+    }
+
+    [Theory]
+    [InlineData(40)]
+    [InlineData(-40)]
+    [InlineData(110)]
+    [InlineData(-110)]
+    public void TheRigSteeredByHandAtSpeedStaysOnItsWheels(float degrees)
+    {
+        using var sim = new SimWorld(definitions: SteeredByHand.Quick);
+        var rig = Rig(sim);
+        var driver = sim.AddCharacter(-20, 0);
+        Assert.True(sim.Seat(rig.Id, driver));
+        sim.RunSeconds(2);
+        SteeredByHand.UpTo(sim, rig, 200);
+
+        float most = 0;
+        for (int tick = 0; tick < 120; tick++)
+        {
+            SteeredByHand.Hold(sim, rig, tick < 60 ? degrees : 0);
+            most = MathF.Max(most, Tilt(rig));
+        }
+
+        Assert.True(most < 15, $"tilted {most:0} degrees");
+        Assert.Equal(driver, rig.Driver);
     }
 
     [Fact]
