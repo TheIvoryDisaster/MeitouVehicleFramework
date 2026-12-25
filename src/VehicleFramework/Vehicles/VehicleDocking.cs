@@ -122,12 +122,6 @@ internal static class VehicleDocking
         int index = DockPlan.RampOf(v.Definition);
         if (index < 0) return;
 
-        if (v.Broken)
-        {
-            world.Post(Texts.Tr("{1} is broken and needs repair.", v.Definition.Text(v.Definition.Name)));
-            return;
-        }
-
         if (v.Carrier is not null)
         {
             world.Post(Texts.Tr("{1} can't dock at a wall from here.", VehicleSystem.Who(world, v)));

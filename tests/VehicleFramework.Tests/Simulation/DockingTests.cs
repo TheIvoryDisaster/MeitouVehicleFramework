@@ -93,21 +93,6 @@ public class DockingTests
         return (v, driver);
     }
 
-    [Fact]
-    public void ABrokenVehicleSaysWhyItDoesNotDock()
-    {
-        using var sim = World();
-        Raise(sim, Walkway);
-        var (v, _) = Crewed(sim, Front, 0, 300, 0);
-        sim.Hit(v.Id, v.Definition.Health * (v.Definition.BrokenAt + 1) / 2);
-        sim.World.TakeMessages();
-        Dock(sim, v, 0);
-        sim.Run(2);
-
-        Assert.True(v.Broken && v.Route.Dock is null);
-        Assert.Contains(sim.World.TakeMessages(), m => m.Contains("is broken and needs repair"));
-    }
-
     static void Dock(SimWorld sim, Vehicle v, float x, float height = 0) =>
         sim.Send(tick => new DockOrder(v.Id, new Vector3(x, SimWorld.Ground + height, Wall)) { Tick = tick });
 
