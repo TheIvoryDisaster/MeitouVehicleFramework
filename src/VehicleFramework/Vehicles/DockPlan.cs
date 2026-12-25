@@ -61,10 +61,10 @@ internal static class DockPlan
     /// </summary>
     const float Clear = 6, PlateClear = 3;
     /// <summary>
-    /// How far past the plate's edge the wall's top is walked on at least and as good as any more (units; the plate's last stretch lies within a
-    /// step of the floor, so people get off it at its sides too), and how far its floor may lie from the plate's edge in height.
+    /// How far past the plate's edge the wall's top is walked on at least and as good as any more (units; people get off its last stretch
+    /// at its sides too, <see cref="VehicleRamps"/>, but need some room before it to get round what stands there), and how far its floor may lie from the plate's edge in height.
     /// </summary>
-    const float Beyond = 6, Roomy = 14, Step = 5;
+    const float Beyond = 8, Roomy = 14, Step = 5;
     /// <summary>
     /// How far one side of the plate may run on under the wall's top before the other comes down (units): on a top that slopes across it.
     /// </summary>
