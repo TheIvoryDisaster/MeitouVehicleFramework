@@ -1,5 +1,7 @@
 using System.Numerics;
 using Meitou.Data.World;
+using Meitou.Simulation.Bodies;
+using Meitou.Simulation.Combat;
 
 namespace VehicleFramework.Vehicles;
 
@@ -8,7 +10,7 @@ namespace VehicleFramework.Vehicles;
 /// vehicle drives only with all of them fully raised (its driver holds it meanwhile); it lowers only while the vehicle stands (a goal it had is dropped), made long enough
 /// for both of its free corners to reach the ground, and a hull's not on a sea too rough for it (<see cref="HullSea.TooRough"/>; once down it
 /// stays down and the hull calm however the sea rises, what stands on its open deck being in the world), and a hull's with anchors only at
-/// anchor or touching the bottom (<see cref="VehicleAnchors.RampRefusal"/>); it rises only while nobody but the player's characters stands on the deck, and whoever
+/// anchor or touching the bottom (<see cref="VehicleAnchors.RampRefusal"/>); it rises only while no bystander stands on the deck (<see cref="StrangerAboard"/>), and whoever
 /// stands on the plate then is put down on the ground behind it.
 /// </summary>
 internal static class VehicleRamps
@@ -343,20 +345,44 @@ internal static class VehicleRamps
     }
 
     /// <summary>
-    /// Whether a character not of the player's stands on the deck (riders in seats aside).
+    /// Whether a bystander stands on the deck (riders in seats aside) whom the raised ramp would carry off: a character not of the player's on its
+    /// feet (<see cref="VehicleDecks.Free"/>: not one carried, held, down or dead) and no enemy of the player's aboard, who came to fight.
     /// </summary>
     static bool StrangerAboard(World world, Vehicle v)
     {
         if (v.Definition.Deck is not { } deck) return false;
 
         var table = world.Characters;
+        var own = new List<int>();
+        var strangers = new List<int>();
         for (int s = 0; s < table.HighWater; s++)
         {
-            if (!table.Next[s].Alive || table.Cold(s) is not { IsPlayer: false, Riding: null }) continue;
-            if (deck.Holds(Local(v, table.Next[s].Position))) return true;
+            if (!table.Next[s].Alive || table.Cold(s) is not { } cold) continue;
+            if (cold.Riding?.Vehicle != v.Id && !deck.Holds(Local(v, table.Next[s].Position))) continue;
+
+            if (cold.IsPlayer) own.Add(s);
+            else if (VehicleDecks.Free(cold)) strangers.Add(s);
         }
 
-        return false;
+        return strangers.Exists(s => !own.Exists(o => Enemies(world, s, o)));
+    }
+
+    /// <summary>
+    /// Whether one of the two regards the other as an enemy; in a world without relations only by the squads' memory.
+    /// </summary>
+    static bool Enemies(World world, int a, int b)
+    {
+        var memory = world.SystemOf<CombatSystem>()?.Memory;
+        var relations = world.SystemOf<VehicleSystem>()?.Data?.Relations;
+        return Regards(a, b) || Regards(b, a);
+
+        bool Regards(int of, int other)
+        {
+            CharacterCold cold = world.Characters.Cold(of)!, its = world.Characters.Cold(other)!;
+            return relations is not null
+                ? CharacterFacts.RegardsEnemy(world, memory, relations, of, cold, other, its)
+                : CharacterFacts.SquadMemoryEnemy(world, memory, of, cold, other, its) == true;
+        }
     }
 
     /// <summary>

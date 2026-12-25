@@ -175,7 +175,7 @@ internal static class VehicleDecks
     /// <summary>
     /// Whether a character may stand aboard: not seated, carried, held, down or dead.
     /// </summary>
-    static bool Free(CharacterCold cold) =>
+    internal static bool Free(CharacterCold cold) =>
         cold is { Riding: null, CarriedBy.IsNone: true, InSomething: Locks.HeldState.None } && cold.Medical is not { Incapacitated: true };
 
     /// <summary>
