@@ -448,7 +448,8 @@ public static class VehicleDeckNav
 
     /// <summary>
     /// Each doorway's steps (<see cref="DeckDefinition.Doors"/>) as a slab under their slope, from the doorway out and down to the ground (and
-    /// <see cref="StepsInto"/> on into it, so they meet it on a slope, and as much farther as they have to where its braces raise the vehicle). No rails: a doorway is as narrow as a flight.
+    /// <see cref="StepsInto"/> on into it, so they meet it on a slope, and as much farther as they have to where its braces raise the vehicle). No
+    /// rails: a doorway is as narrow as a flight.
     /// </summary>
     static void Steps(VehicleSnapshot v, List<NavBox> boxes)
     {

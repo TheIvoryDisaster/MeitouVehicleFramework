@@ -10,8 +10,8 @@ namespace VehicleFramework.Vehicles;
 /// vehicle drives only with all of them fully raised (its driver holds it meanwhile); it lowers only while the vehicle stands (a goal it had is dropped), made long enough
 /// for both of its free corners to reach the ground, and a hull's not on a sea too rough for it (<see cref="HullSea.TooRough"/>; once down it
 /// stays down and the hull calm however the sea rises, what stands on its open deck being in the world), and a hull's with anchors only at
-/// anchor or touching the bottom (<see cref="VehicleAnchors.RampRefusal"/>); it rises only while no bystander stands on the deck (<see cref="StrangerAboard"/>), and whoever
-/// stands on the plate then is put down on the ground behind it.
+/// anchor or touching the bottom (<see cref="VehicleAnchors.RampRefusal"/>); it rises only while no bystander stands on the deck
+/// (<see cref="StrangerAboard"/>), and whoever stands on the plate then is put down on the ground behind it.
 /// </summary>
 internal static class VehicleRamps
 {
@@ -191,8 +191,8 @@ internal static class VehicleRamps
     /// </summary>
     public static void Fall(World world, Vehicle v)
     {
-        // Not in the air: there they fall once the vehicle is down (Move).
-        if (v.Ramps.Length == 0 || v.Airborne || HullSea.TooRough(v) || !VehicleAnchors.RampFalls(world, v, VehicleSystem.Grounded)) return;
+        // Not in the air, nor while its braces move it: they fall once it is down, or stands still (Move).
+        if (v.Ramps.Length == 0 || v.Airborne || VehicleBraces.Moving(v) || HullSea.TooRough(v) || !VehicleAnchors.RampFalls(world, v, VehicleSystem.Grounded)) return;
 
         foreach (var r in v.Ramps)
         {
@@ -209,7 +209,7 @@ internal static class VehicleRamps
     {
         if (v.Ramps.Length == 0) return;
 
-        if (v.Broken && v.Flight is { Airborne: false }) Fall(world, v);
+        if (v.Broken && (v.Flight is { Airborne: false } || v.Definition.Braces is not null)) Fall(world, v);
 
         for (int i = 0; i < v.Ramps.Length && i < v.Definition.Ramps.Count; i++)
         {
@@ -217,6 +217,8 @@ internal static class VehicleRamps
             var state = v.Ramps[i];
             // A sliding plate is fitted once it is out and the body has knelt, just before it tilts.
             if (state.Down && !state.Fitted && (!ramp.Slides || state.Lowered >= ramp.TiltStart)) Fit(world, v, ramp, state);
+
+            if (!state.Down) state.OffSides = default;
 
             float step = dt / ramp.Seconds * (v.Broken && state.Down ? FallSpeed : 1);
             state.Lowered = Math.Clamp(state.Lowered + (state.Down ? step : -step), 0, 1);
@@ -386,13 +388,15 @@ internal static class VehicleRamps
     }
 
     /// <summary>
-    /// Everyone standing on ramp <paramref name="index"/>'s plate is put down on the ground behind its free edge, where they stood across it.
+    /// Everyone standing on ramp <paramref name="index"/>'s plate is put down on the ground behind its free edge, where they stood across it; under
+    /// the edge when it lies on a wall's top that is no deeper than that.
     /// </summary>
     static void DropOffPlate(World world, Vehicle v, int index)
     {
         var ramp = v.Definition.Ramps[index];
         var state = v.Ramps[index];
         var edge = ramp.ToRamp(ramp.Edge(state.Lowered, state.Fit));
+        var walk = world.Walkability;
         var table = world.Characters;
         for (int s = 0; s < table.HighWater; s++)
         {
@@ -402,9 +406,15 @@ internal static class VehicleRamps
             var local = ramp.ToRamp(Local(v, hot.Position));
             if (!OnPlate(ramp, edge, local)) continue;
 
-            var spot = v.Position + Vector3.Transform(ramp.FromRamp(new Vector3(local.X, edge.Y, edge.Z - DropGap)), v.Rotation);
-            hot.Position = new Vector3(spot.X, world.Walkability.GroundHeight(spot.X, spot.Z, spot.Y), spot.Z);
+            var (spot, under) = (Behind(DropGap), Behind(0));
+            hot.Position = under.Y - walk.TerrainHeight(under.X, under.Z) >= LeastFloor && under.Y - spot.Y > VehicleDeckNav.SideDrop ? under : spot;
             hot.Velocity = Vector3.Zero;
+
+            Vector3 Behind(float gap)
+            {
+                var at = v.Position + Vector3.Transform(ramp.FromRamp(new Vector3(local.X, edge.Y, edge.Z - gap)), v.Rotation);
+                return at with { Y = walk.GroundHeight(at.X, at.Z, at.Y) };
+            }
         }
     }
 

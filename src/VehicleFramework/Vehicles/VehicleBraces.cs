@@ -158,8 +158,8 @@ internal static class VehicleBraces
         (Vector3.Lerp(from.Position, to.Position, share), Quaternion.Normalize(Quaternion.Slerp(from.Rotation, to.Rotation, share)));
 
     /// <summary>
-    /// Where leg <paramref name="index"/> is mounted and where its foot is, <paramref name="share"/> on its way, with the vehicle at <paramref name="position"/>
-    /// turned <paramref name="rotation"/>: drawn in, straight down its side; standing, to where it stands on the ground.
+    /// Where leg <paramref name="index"/> is mounted and where its foot is, <paramref name="share"/> on its way, with the vehicle at
+    /// <paramref name="position"/> turned <paramref name="rotation"/>: drawn in, straight down its side; standing, to where it stands on the ground.
     /// </summary>
     public static (Vector3 Mount, Vector3 Foot) Leg(BracesDefinition braces, int index, Vector3 foot, float share, Vector3 position, Quaternion rotation)
     {

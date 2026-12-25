@@ -60,6 +60,7 @@ static class VehicleConsole
         int spinning = v.Wheels.Count(w => w.Spinning);
         string ramp = Ramps(v) + Braces(v) + Anchors(v) + Set(v);
         string health = string.Create(CultureInfo.InvariantCulture, $" health {v.Health:0.00}{(v.Destroyed ? " destroyed" : v.Broken ? " broken" : "")}{(v.Down ? " down" : "")}{(v.Recoverable ? " recoverable" : "")}");
+        if (v.Plates.Length > 0) health += $" plates {v.Plates.Count(p => p > 0)}/{v.Plates.Length}";
         if (v.Stranded) health += " stranded";
         if (v.Definition.EngineSound is not null) health += " engine " + (!v.EngineOn ? "off" : v.EngineAge < VehicleEngines.StartFor(v.Definition) ? "starting" : "on");
         var up = Vector3.Transform(Vector3.UnitY, v.Rotation);

@@ -90,6 +90,12 @@ public sealed class ArmourTests
         Assert.Equal(50, v.PlateDamage[Right]);
         Assert.False(Lands(sim, archer, other, 50, sequence: 8));
         Assert.Equal(100, v.PlateDamage[Right]);
+
+        // One that breaks the plate is spent as well, though nothing stands before the next one now.
+        var within = sim.AddCharacter(-5, 0);
+        Assert.False(Lands(sim, archer, one, PlateHealth, sequence: 9));
+        Assert.False(Lands(sim, archer, within, 50, sequence: 9));
+        Assert.True(Lands(sim, archer, within, 50, sequence: 10));
     }
 
     [Fact]
@@ -126,13 +132,15 @@ public sealed class ArmourTests
         using var sim = World();
         var v = sim.Get(sim.Spawn(Armoured));
         var side = v.Position + new Vector3(Side, -5, 0);
+        var basher = sim.AddCharacter(20, 0);
 
         bool taken = false;
-        sim.InTick(world => taken = sim.Vehicles.Armour.Bashed(world, v, side, 14, PlateHealth));
+        sim.InTick(world => taken = sim.Vehicles.Armour.Bashed(world, v, side, 14, PlateHealth, basher));
         Assert.True(taken);
         Assert.Equal(PlateHealth, v.PlateDamage[Right]);
+        Assert.NotEqual(long.MinValue, v.Combat?.HurtTick ?? long.MinValue);
 
-        sim.InTick(world => taken = sim.Vehicles.Armour.Bashed(world, v, side, 14, PlateHealth));
+        sim.InTick(world => taken = sim.Vehicles.Armour.Bashed(world, v, side, 14, PlateHealth, basher));
         Assert.False(taken);
     }
 

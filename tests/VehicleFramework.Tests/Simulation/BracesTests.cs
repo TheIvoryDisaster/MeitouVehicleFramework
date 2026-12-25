@@ -199,6 +199,90 @@ public class BracesTests
         Assert.False(BraceState.Read(null, 4, 6).Down);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void BrokenWhileTheyMoveItsRampFallsOnceTheyStandStill(bool down)
+    {
+        using var sim = World(across: 0.2f);
+        var (v, _) = Crewed(sim);
+        if (!down) Brace(sim, v);
+        sim.Send(tick => new BraceOrder(v.Id, down) { Tick = tick });
+        sim.RunSeconds(1);
+        sim.Hit(v.Id, v.Definition.Health * (v.Definition.BrokenAt + 1) / 2);
+        sim.RunSeconds(1);
+        Assert.True(v.Broken && VehicleBraces.Moving(v) && !v.RampDown);
+
+        sim.RunSeconds(Seconds);
+
+        Assert.Equal(down, VehicleBraces.Set(v));
+        Assert.True(v.RampOpen);
+    }
+
+    /// <summary>
+    /// On a walkway that ends just behind the ramp's free edge whoever stands on the plate as it rises is left on the wall, not put down past it.
+    /// </summary>
+    [Fact]
+    public void WhoStandsOnThePlateIsLeftOnTheWallAsItRises()
+    {
+        using var sim = World();
+        DockingTests.Raise(sim, Walkway, parapet: 0);
+        var (v, _) = Crewed(sim, 0, 300);
+        var walker = sim.AddCharacter(100, 300, player: true);
+        sim.Send(tick => new DockOrder(v.Id, new Vector3(0, SimWorld.Ground, Wall)) { Tick = tick });
+        DockingTests.Finish(sim, v);
+        Assert.True(v.RampOpen);
+
+        var edge = v.Position + Vector3.Transform(v.Definition.Ramps[0].Edge(1, v.RampFit), v.Rotation);
+        sim.Walk.Floors = (_, z) => z > Wall && z < edge.Z + 2 ? SimWorld.Ground + Walkway : null;
+        sim.InTick(world =>
+        {
+            Assert.True(world.Characters.TryResolveNext(walker, out int slot));
+            world.Characters.Next[slot].Position = edge - new Vector3(0, 0, 6);
+            VehicleRamps.Order(world, v, lower: false);
+            Assert.Equal(SimWorld.Ground + Walkway, world.Characters.Next[slot].Position.Y, 0.1f);
+        });
+    }
+
+    /// <summary>
+    /// Parked with its doorway open, on its braces, docked, and with the ramp up again: the loaded world stays in step with the one it was saved from.
+    /// </summary>
+    [Theory]
+    [InlineData("parked")]
+    [InlineData("braced")]
+    [InlineData("docked")]
+    [InlineData("raised")]
+    public void ALoadedTowerStaysInStep(string state)
+    {
+        using var before = World(across: state == "braced" ? 0.2f : 0);
+        DockingTests.Raise(before, Walkway, parapet: 0);
+        var (v, driver) = Crewed(before, 0, 300);
+        if (state == "braced") Brace(before, v);
+        if (state is "docked" or "raised")
+        {
+            before.Send(tick => new DockOrder(v.Id, new Vector3(0, SimWorld.Ground, Wall)) { Tick = tick });
+            DockingTests.Finish(before, v);
+            Assert.True(v.RampOpen && v.Ramps[0].OffSides != default);
+        }
+
+        if (state == "raised") before.Send(tick => new RampOrder(v.Id, false) { Tick = tick });
+        // Its driver is no part of the vehicles' save.
+        before.Send(tick => new LeaveVehicleOrder([driver]) { Tick = tick });
+        before.RunSeconds(5);
+        Assert.Equal(state != "docked", VehicleRamps.Up(v));
+
+        using var after = World(across: state == "braced" ? 0.2f : 0, save: before.Save());
+        DockingTests.Raise(after, Walkway, parapet: 0);
+        before.Run(1);
+        after.Run(1);
+        for (int tick = 0; tick < 150; tick++)
+        {
+            Assert.True(before.Hash() == after.Hash(), $"the loaded world parted at tick {tick}");
+            before.Run(1);
+            after.Run(1);
+        }
+    }
+
     [Fact]
     public void AWreckStandsOnThemNoMore()
     {

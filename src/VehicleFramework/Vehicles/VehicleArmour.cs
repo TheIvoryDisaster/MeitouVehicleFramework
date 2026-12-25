@@ -12,7 +12,7 @@ namespace VehicleFramework.Vehicles;
 internal sealed class VehicleArmour(VehicleSystem vehicles)
 {
     /// <summary>
-    /// How many of the last bolts stopped are remembered: a stopped one flies on, and is stopped again at the next one behind the plate.
+    /// How many of the last bolts stopped are remembered: a stopped one flies on, and is stopped again at the next one it meets.
     /// </summary>
     const int Remembered = 64;
 
@@ -26,6 +26,14 @@ internal sealed class VehicleArmour(VehicleSystem vehicles)
     {
         if (hit.Source == CombatHitSource.Execution) return;
 
+        // Before the plates are asked: the plate it was stopped by may have broken under it.
+        bool bolt = hit.Source == CombatHitSource.Projectile;
+        if (bolt && _stopped.Contains(hit.Sequence))
+        {
+            hit.Cancelled = true;
+            return;
+        }
+
         var table = world.Characters;
         if (!table.TryResolveNext(hit.Attacker, out int a) || !table.TryResolveNext(hit.Victim, out int d)) return;
 
@@ -33,16 +41,14 @@ internal sealed class VehicleArmour(VehicleSystem vehicles)
         if (Between(table.Next[a].Position + chest, table.Next[d].Position + chest) is not var (v, plate, at)) return;
 
         hit.Cancelled = true;
-        if (hit.Source == CombatHitSource.Projectile)
+        if (bolt)
         {
-            if (_stopped.Contains(hit.Sequence)) return;
-
             _stopped.Enqueue(hit.Sequence);
             if (_stopped.Count > Remembered) _stopped.Dequeue();
         }
 
         var packet = hit.Packet;
-        Hurt(world, v, plate, packet.Cut + packet.Blunt + packet.Pierce, at);
+        Hurt(world, v, plate, packet.Cut + packet.Blunt + packet.Pierce, at, hit.Attacker);
     }
 
     /// <summary>
@@ -117,20 +123,20 @@ internal sealed class VehicleArmour(VehicleSystem vehicles)
 
     /// <summary>
     /// A besieger's blow of <paramref name="damage"/> on <paramref name="v"/>'s side at <paramref name="at"/> (world, its feet's height): the plate
-    /// before its chest takes it, no farther than <paramref name="reach"/>. False when none there stands or it is one that never breaks: the blow is
-    /// the vehicle's.
+    /// before its chest takes it, no farther than <paramref name="reach"/>, by <paramref name="by"/>. False when none there stands or it is one that
+    /// never breaks: the blow is the vehicle's.
     /// </summary>
-    public bool Bashed(World world, Vehicle v, Vector3 at, float reach, float damage)
+    public bool Bashed(World world, Vehicle v, Vector3 at, float reach, float damage, CharacterId by)
     {
         if (Nearest(v, at + new Vector3(0, BuildingCover.Chest, 0), whole: true) is not var (plate, distance) || distance > reach) return false;
 
-        Hurt(world, v, plate, damage, at);
+        Hurt(world, v, plate, damage, at, by);
         return true;
     }
 
     /// <summary>
-    /// A burst of <paramref name="blast"/> at <paramref name="point"/>: every plate it has a share of <paramref name="least"/> or more in takes that share of its
-    /// damage to vehicles. Whether the plate nearest the point stood before it: the vehicle behind it is spared.
+    /// A burst of <paramref name="blast"/> at <paramref name="point"/>: every plate it has a share of <paramref name="least"/> or more in takes that
+    /// share of its damage to vehicles. Whether the plate nearest the point stood before it: the vehicle behind it is spared.
     /// </summary>
     public bool Burst(World world, Vehicle v, BlastDefinition blast, Vector3 point, float least)
     {
@@ -148,7 +154,8 @@ internal sealed class VehicleArmour(VehicleSystem vehicles)
     }
 
     /// <summary>
-    /// The plate (a <paramref name="whole"/> one that can break, or any) of <paramref name="v"/> nearest the world's <paramref name="point"/>, and how far off it is.
+    /// The plate (a <paramref name="whole"/> one that can break, or any) of <paramref name="v"/> nearest the world's <paramref name="point"/>, and
+    /// how far off it is.
     /// </summary>
     static (int Plate, float Distance)? Nearest(Vehicle v, Vector3 point, bool whole)
     {
@@ -173,11 +180,13 @@ internal sealed class VehicleArmour(VehicleSystem vehicles)
 
     /// <summary>
     /// <paramref name="damage"/> taken by the plate <paramref name="index"/> of <paramref name="v"/> at <paramref name="at"/> (world), shown as a
-    /// building's hit; one with endless health takes none.
+    /// building's hit; one with endless health takes none. Struck by <paramref name="by"/> (null: nobody), its vehicle is attacked as by a blow on
+    /// its body.
     /// </summary>
-    public void Hurt(World world, Vehicle v, int index, float damage, Vector3 at)
+    public void Hurt(World world, Vehicle v, int index, float damage, Vector3 at, CharacterId? by = null)
     {
         float health = v.Definition.Plates[index].Health;
+        if (damage > 0 && by is { IsNone: false } attacker && !v.Riders.Contains(attacker)) VehicleCombat.Hurt(world, v);
         if (!(damage > 0) || float.IsInfinity(health) || vehicles.Unharmed) return;
 
         v.PlateDamage[index] = MathF.Min(v.PlateDamage[index] + damage, health);

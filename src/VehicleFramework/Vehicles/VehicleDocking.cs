@@ -11,10 +11,10 @@ namespace VehicleFramework.Vehicles;
 /// then along the line, slower and slower, to the place (backing off along it to come again while it is not straight on it,
 /// <see cref="MaxPasses"/>); standing there the ramp is tried as the vehicle really stands and lowered. Where the ground leans it otherwise than
 /// planned and the ramp would miss, it feels its way on and back along its line until the ramp lies on the wall (<see cref="Feel"/>), and then
-/// comes again to another place, as when it can't keep to its line (<see cref="Elsewhere"/>, <see cref="MaxTries"/>). A raised ramp is needed to drive: one that is down goes up
-/// first. A vehicle with braces (<see cref="VehicleBraces"/>) is planned and tried as they will stand it upright, and once the ramp would lie on the
-/// wall so they are extended, and the ramp lowered when they stand; to drive they are drawn in first. Any other order, a stop, a lost driver or a
-/// breakdown ends it (<see cref="VehicleRoute.Set"/> drops it). Not saved, as no move order is.
+/// comes again to another place, as when it can't keep to its line (<see cref="Elsewhere"/>, <see cref="MaxTries"/>). A raised ramp is needed to
+/// drive: one that is down goes up first. A vehicle with braces (<see cref="VehicleBraces"/>) is planned and tried as they will stand it upright, and
+/// once the ramp would lie on the wall so they are extended, and the ramp lowered when they stand; to drive they are drawn in first. Any other order,
+/// a stop, a lost driver or a breakdown ends it (<see cref="VehicleRoute.Set"/> drops it). Not saved, as no move order is.
 /// Serial phases.
 /// </summary>
 internal static class VehicleDocking
@@ -121,6 +121,12 @@ internal static class VehicleDocking
 
         int index = DockPlan.RampOf(v.Definition);
         if (index < 0) return;
+
+        if (v.Broken)
+        {
+            world.Post(Texts.Tr("{1} is broken and needs repair.", v.Definition.Text(v.Definition.Name)));
+            return;
+        }
 
         if (v.Carrier is not null)
         {

@@ -245,7 +245,7 @@ internal sealed class VehicleSieges(VehicleSystem vehicles)
 
         var packet = locks.Packet(c);
         float damage = packet is var (cut, blunt, animal) ? LockSystem.BlowDamage(cut, blunt, animal) : BareBlow;
-        if (vehicles.Armour.Bashed(world, v, side, ArmReach, damage)) return;
+        if (vehicles.Armour.Bashed(world, v, side, ArmReach, damage, world.Characters.IdOf(s))) return;
 
         if (Exposed(world, v, target, side, c) is { } rider)
         {

@@ -48,7 +48,7 @@ sealed class VehicleMenus(ModContext mod, VehicleDisplay display, EngineRevs rev
         string value = ((int)MathF.Ceiling(v.Health * v.Definition.Health)).ToString(CultureInfo.InvariantCulture);
         string tip = v.Destroyed ? Texts.Tr("The vehicle is destroyed and can't be repaired.")
             : v.Broken ? Texts.Tr("The vehicle is broken and needs repair.")
-            : v.Health >= 1 ? Texts.Tr("The vehicle is in good condition.") : Texts.Tr("The vehicle is damaged.");
+            : v.Health >= 1 && v.Plates.All(p => p >= 1) ? Texts.Tr("The vehicle is in good condition.") : Texts.Tr("The vehicle is damaged.");
         return new UiObjectPanel(v.Definition.Text(v.Definition.Name))
         {
             Lines = PanelLines(v),

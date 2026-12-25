@@ -111,7 +111,8 @@ internal sealed class VehicleBlasts(PopulationData? data, RngPurpose rolls)
     /// thrown as by a vehicle's blast (own side included), and the vehicles within it are pushed and damaged, all by their distance; a victim not
     /// of the <paramref name="shooter"/>'s faction (a slot; -1: nobody) blames it as for a blow (<see cref="Combat.CombatSystem.ModBlow"/>).
     /// Those riding a vehicle or on its deck are sheltered by it, whoever and whatever has a building of <paramref name="cover"/> between it and
-    /// the point by that (null: no buildings), and a bystander behind an armour plate by the plate. <paramref name="key"/> sets its rolls apart. The characters it struck, with their shares of it.
+    /// the point by that (null: no buildings), and a bystander behind an armour plate by the plate. <paramref name="key"/> sets its rolls apart. The
+    /// characters it struck, with their shares of it.
     /// </summary>
     public List<(int Slot, float Share)> Burst(World world, VehicleSystem system, VehiclePhysics? physics, BlastDefinition blast, Vector3 point,
         int shooter, ulong key, BuildingCover? cover = null)

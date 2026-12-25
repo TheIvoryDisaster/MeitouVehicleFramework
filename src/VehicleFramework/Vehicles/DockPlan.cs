@@ -29,8 +29,9 @@ internal enum DockRefusal
 /// Finds the place before a wall from which a ramp hung high on a vehicle (<see cref="Reaches"/>) comes to lie on its top. The wall's face is
 /// found from its heights along several lines toward the ordered point (<see cref="Face"/>), and with it the way to face. Then places along the
 /// face and away from it are tried (<see cref="Find"/>): the body stands clear on the ground as it lies there, the plate lowered at its angle
-/// (from the vehicle straightened by its braces, <see cref="VehicleBraces"/>, when it has some) passes over everything on its way (a battlement stops it, a gap between two lets it by), and what it comes down on is walked on, well past
-/// its edge (<see cref="Lands"/>). The nearest to the ordered point with the shortest plate is taken. Pure: heights in, a place out.
+/// (from the vehicle straightened by its braces, <see cref="VehicleBraces"/>, when it has some) passes over everything on its way (a battlement
+/// stops it, a gap between two lets it by), and what it comes down on is walked on, well past its edge (<see cref="Lands"/>). The nearest to the
+/// ordered point with the shortest plate is taken. Pure: heights in, a place out.
 /// </summary>
 internal static class DockPlan
 {
@@ -62,7 +63,8 @@ internal static class DockPlan
     const float Clear = 6, PlateClear = 3;
     /// <summary>
     /// How far past the plate's edge the wall's top is walked on at least and as good as any more (units; people get off its last stretch
-    /// at its sides too, <see cref="VehicleRamps"/>, but need some room before it to get round what stands there), and how far its floor may lie from the plate's edge in height.
+    /// at its sides too, <see cref="VehicleRamps"/>, but need some room before it to get round what stands there), and how far its floor may lie from
+    /// the plate's edge in height.
     /// </summary>
     const float Beyond = 8, Roomy = 14, Step = 5;
     /// <summary>
