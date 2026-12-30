@@ -1,0 +1,21 @@
+# Runs the tests of the rule that decides which Claude branches the "Delete Claude branches" workflow may delete.
+name: Claude branch check tests
+
+on:
+  pull_request:
+    paths:
+      - .github/scripts/claude-branch-check*
+      - .github/workflows/delete-claude-branches.yml
+      - .github/workflows/claude-branch-check-tests.yml
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: .github/scripts
+      - run: bash .github/scripts/claude-branch-check.test.sh

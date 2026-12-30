@@ -1,5 +1,7 @@
 # Deletes a Claude branch (claude/*) when its pull request closes, merged or not. Run it by hand to list (or, with "delete" ticked,
 # delete) the claude/* branches whose pull requests are all closed; a branch with no pull request or an open one is kept.
+# A branch that is the head of an open pull request in the repository this one is a fork of (an upstream PR) is kept too, and so
+# is any branch whose pull requests can't be read. The rule is .github/scripts/claude-branch-check.sh (tested by its .test.sh).
 # Integration and promotion branches are never touched: only claude/* names, and their rulesets block deletion anyway.
 name: Delete Claude branches
 
@@ -24,13 +26,19 @@ jobs:
       && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.base.ref }}
+          sparse-checkout: .github/scripts
+      - name: Test the rule
+        run: bash .github/scripts/claude-branch-check.test.sh
       - name: Delete the head branch
         env:
           GH_TOKEN: ${{ github.token }}
           REF: ${{ github.event.pull_request.head.ref }}
         run: |
-          open=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=${GITHUB_REPOSITORY_OWNER}:$REF" --jq length)
-          if [ "$open" != 0 ]; then echo "::notice::$REF still has an open pull request: kept."; exit 0; fi
+          verdict=$(bash .github/scripts/claude-branch-check.sh "$REF" closed)
+          if [ "$verdict" != delete ]; then echo "::notice::$REF kept: ${verdict#keep }."; exit 0; fi
           gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$REF" && echo "Deleted $REF" \
             || echo "::warning::$REF was not deleted (already gone?)"
 
@@ -38,6 +46,12 @@ jobs:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref }}
+          sparse-checkout: .github/scripts
+      - name: Test the rule
+        run: bash .github/scripts/claude-branch-check.test.sh
       - name: Closed Claude branches
         env:
           GH_TOKEN: ${{ github.token }}
@@ -56,8 +70,8 @@ jobs:
           while read -r ref; do
             [ -z "$ref" ] && continue
             name=${ref#refs/heads/}
-            states=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=all&head=${GITHUB_REPOSITORY_OWNER}:$name&per_page=100" --jq '[.[].state] | unique | join(",")')
-            if [ "$states" != closed ]; then kept=$((kept + 1)); echo "keep   $name (${states:-no pull request})"; continue; fi
+            verdict=$(bash .github/scripts/claude-branch-check.sh "$name" sweep)
+            if [ "$verdict" != delete ]; then kept=$((kept + 1)); echo "keep   $name (${verdict#keep })"; continue; fi
             gone=$((gone + 1))
             if [ "$DELETE" = true ]; then
               gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$name" && echo "delete $name" || echo "::warning::$name not deleted"
